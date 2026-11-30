@@ -33,7 +33,8 @@
     <div id="refus" class="hidden card text-center text-gray-500 font-bold">Cette page est réservée à m.mokhtari@hecg.fr et a.mhoudini@hecg.fr.</div>
     <div id="app" class="hidden">
       <div class="flex gap-2 flex-wrap mb-4">
-        <button class="tab on" data-t="groupes" onclick="onglet('groupes')">👥 Groupes de classes</button>
+        <button class="tab on" data-t="existants" onclick="onglet('existants')">🔎 Groupes existants</button>
+        <button class="tab" data-t="groupes" onclick="onglet('groupes')">👥 Groupes de classes (préparer / importer)</button>
         <button class="tab" data-t="drive" onclick="onglet('drive')">🗂️ Drive — rapatriement GED</button>
         <button class="tab" data-t="comptes" onclick="onglet('comptes')">🚪 Comptes des étudiants sortis</button>
         <button class="tab" data-t="contacts" onclick="onglet('contacts')">📇 Contacts Google : 1 fiche, 1 numéro</button>
@@ -47,7 +48,7 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec";
 const U = JSON.parse(localStorage.getItem('user') || '{}');
 const ADMINS = ['m.mokhtari@hecg.fr', 'a.mhoudini@hecg.fr'];
-const S = { sauv: null, ct: null, ctCompte: '', annu: null, selAnn: new Set(), t: 'groupes', etat: null, plan: null, verif: null, ouvert: null, rap: null, comptes: null, selPlan: new Set(), selRap: {}, selCpt: new Set() };
+const S = { gw: null, gwFiltre: '', gwCat: 'tous', gwOuvert: {}, sauv: null, ct: null, ctCompte: '', annu: null, selAnn: new Set(), t: 'existants', etat: null, plan: null, verif: null, ouvert: null, rap: null, comptes: null, selPlan: new Set(), selRap: {}, selCpt: new Set() };
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
 function msg(t, ok = true) { const m = $('msg'); m.textContent = t; m.style.background = ok ? '#065f46' : '#b91c1c'; m.style.color = '#fff'; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = 'none', 6000); }
@@ -59,8 +60,50 @@ async function api(action, data = {}) {
   } catch (e) { return { success: false, message: 'Erreur de connexion : ' + e.message }; }
 }
 function occupe(btn, txt) { if (!btn) return () => {}; const a = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ ' + txt; return () => { btn.disabled = false; btn.innerHTML = a; }; }
-function onglet(t) { S.t = t; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t)); rendre(); if (t === 'comptes' && !S.comptes) chargerComptes(); if (t === 'annuaire' && !S.annu) chargerAnnuaire(); if (t === 'contacts' && !S.ct) { chargerContacts(); chargerSauv(); } }
-function rendre() { $('corps').innerHTML = S.t === 'groupes' ? vGroupes() : S.t === 'drive' ? vDrive() : S.t === 'annuaire' ? vAnnuaire() : S.t === 'contacts' ? vContacts() : vComptes(); }
+function onglet(t) { S.t = t; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t)); rendre(); if (t === 'comptes' && !S.comptes) chargerComptes(); if (t === 'annuaire' && !S.annu) chargerAnnuaire(); if (t === 'contacts' && !S.ct) { chargerContacts(); chargerSauv(); } if (t === 'existants' && !S.gw) chargerGw(); }
+function rendre() { $('corps').innerHTML = S.t === 'existants' ? vGw() : S.t === 'groupes' ? vGroupes() : S.t === 'drive' ? vDrive() : S.t === 'annuaire' ? vAnnuaire() : S.t === 'contacts' ? vContacts() : vComptes(); }
+
+/* ───────── 0. Groupes existants (état réel de Google Workspace) ───────── */
+const CATS = { classe: ['Groupes de classe (CRM)', '#047857', '#dcfce7'], liste: ['Listes de diffusion (CRM)', '#7c3aed', '#ede9fe'], ancien: ['Anciens groupes de classe (créés à la main)', '#b45309', '#fef3c7'], autre: ['Autres groupes (pôles, services…)', '#1d4ed8', '#dbeafe'] };
+async function chargerGw(btn) {
+  const fin = occupe(btn, 'Lecture de Google Workspace…');
+  const r = await api('pilotage', { op: 'groupesWs' }); fin();
+  S.gw = r.success ? r : { erreur: r.message }; S.gwOuvert = {}; if (S.t === 'existants') rendre();
+}
+async function voirMembres(mail) {
+  if (S.gwOuvert[mail]) { delete S.gwOuvert[mail]; rendre(); return; }
+  S.gwOuvert[mail] = 'chargement'; rendre();
+  const r = await api('pilotage', { op: 'membresGroupe', groupe: mail });
+  S.gwOuvert[mail] = r.success ? r.membres : { erreur: r.message }; rendre();
+}
+function filtreGw(v) { S.gwFiltre = v; rendre(); const i = $('gwF'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
+function copier(t) { navigator.clipboard && navigator.clipboard.writeText(t).then(() => msg(t + ' copiée ✓')); }
+function vGw() {
+  const G = S.gw;
+  if (!G) return '<div class="card text-gray-400">Lecture des groupes dans Google Workspace…</div>';
+  if (G.erreur) return `<div class="card text-red-600 font-bold">${esc(G.erreur)} <button class="btn" onclick="chargerGw(this)">Réessayer</button></div>`;
+  const f = S.gwFiltre.toLowerCase();
+  const L = G.groupes.filter(g => (S.gwCat === 'tous' || g.categorie === S.gwCat) && (!f || (g.email + ' ' + g.nom + ' ' + g.classe).toLowerCase().includes(f)));
+  const nb = c => G.groupes.filter(g => g.categorie === c).length;
+  const puce = (k, lib, n) => `<button class="tab ${S.gwCat === k ? 'on' : ''}" style="padding:.35rem .8rem" onclick="S.gwCat='${k}';rendre()">${lib} (${n})</button>`;
+  const membres = g => {
+    const M = S.gwOuvert[g.email]; if (!M) return '';
+    const corps = M === 'chargement' ? '<span class="text-gray-400">Chargement…</span>' : M.erreur ? `<span class="text-red-600">${esc(M.erreur)}</span>`
+      : M.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 12px">${M.map(m => `<div class="text-xs">${esc(m.email)}${m.role !== 'MEMBER' ? ` <b class="text-[#F26522]">${m.role === 'OWNER' ? 'propriétaire' : 'gestionnaire'}</b>` : ''}${m.type === 'GROUP' ? ' <i>(groupe)</i>' : ''}</div>`).join('')}</div>` : '<span class="text-gray-400">Aucun membre.</span>';
+    return `<tr><td colspan="5" style="background:#f8fafc">${corps}</td></tr>`;
+  };
+  const lignes = L.map(g => `<tr><td><b>${esc(g.nom || g.email)}</b><br><span class="text-xs text-gray-500">${esc(g.email)}</span> <button class="text-xs text-blue-600 underline" onclick="copier('${esc(g.email)}')">copier</button>${g.alias.length ? `<br><span class="text-[11px] text-gray-400">alias : ${g.alias.map(esc).join(', ')}</span>` : ''}</td>
+    <td><span class="pill" style="background:${CATS[g.categorie][2]};color:${CATS[g.categorie][1]}">${g.categorie === 'classe' ? 'classe CRM' : g.categorie === 'liste' ? 'liste CRM' : g.categorie === 'ancien' ? 'ancien' : 'autre'}</span></td>
+    <td class="text-sm">${g.classe ? `<b>${esc(g.classe)}</b> — ${esc(g.role)}` : '<span class="text-gray-400">—</span>'}${g.description ? `<br><span class="text-[11px] text-gray-400">${esc(g.description)}</span>` : ''}</td>
+    <td style="text-align:center"><b>${g.membres}</b></td>
+    <td><button class="btn" style="height:30px" onclick="voirMembres('${esc(g.email)}')">👁 ${S.gwOuvert[g.email] ? 'masquer' : 'membres'}</button></td></tr>${membres(g)}`).join('');
+  return `<div class="card"><div class="flex flex-wrap items-center gap-2 mb-2"><h3 class="font-black text-[#1A4E8A] flex-1">Groupes présents aujourd'hui dans Google Workspace — ${G.groupes.length}</h3>
+      <span class="text-xs text-gray-400">lu à ${new Date(G.lu).toLocaleTimeString('fr-FR')}</span><button class="btn" onclick="chargerGw(this)">🔄 Actualiser</button></div>
+    <p class="text-xs text-gray-500 mb-3">Cette page montre ce qui existe <b>réellement</b> dans Workspace (lecture seule). Pour créer, purger ou remplir les groupes de classe : onglet « Groupes de classes (préparer / importer) ».</p>
+    <div class="flex flex-wrap gap-2 mb-3">${puce('tous', 'Tous', G.groupes.length)}${Object.keys(CATS).map(k => puce(k, CATS[k][0], nb(k))).join('')}
+      <input id="gwF" class="i" style="width:240px" placeholder="🔎 nom, adresse ou classe" value="${esc(S.gwFiltre)}" oninput="filtreGw(this.value)"></div>
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th>Groupe</th><th>Type</th><th>Classe / description</th><th>Membres</th><th></th></tr></thead><tbody>${lignes || '<tr><td colspan="5" class="text-gray-400">Aucun groupe.</td></tr>'}</tbody></table></div></div>`;
+}
 
 /* ───────── 1. Groupes ───────── */
 async function charger() {
@@ -145,7 +188,7 @@ async function appliquer(btn) {
     tot += r.resultats.length; ko += r.resultats.filter(x => !x.ok).length; S.plan = r.plan;
     if (!r.restant) break;
   }
-  fin(); S.selPlan = new Set([...S.selPlan].filter(id => (S.plan.find(a => a.id === id) || {}).statut !== 'Fait')); rendre();
+  fin(); S.selPlan = new Set([...S.selPlan].filter(id => (S.plan.find(a => a.id === id) || {}).statut !== 'Fait')); S.gw = null; rendre();
   msg(`${tot - ko} action(s) réussie(s)${ko ? ', ' + ko + ' échec(s) (détail dans la liste)' : ''}.`, !ko);
 }
 
@@ -344,7 +387,7 @@ async function corrigerContacts(btn) {
   rendre();
 }
 
-if (ADMINS.includes(String(U.email || '').toLowerCase())) { $('app').classList.remove('hidden'); charger(); }
+if (ADMINS.includes(String(U.email || '').toLowerCase())) { $('app').classList.remove('hidden'); charger(); chargerGw(); }
 else $('refus').classList.remove('hidden');
 </script>
 </body>

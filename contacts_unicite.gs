@@ -75,7 +75,8 @@ function sc2Fusionner_(g) {
 }
 
 // Liste CRM consolidée + rapport (fusions, numéros partagés). Remplit SC2_TELS_CRM.
-function sc2PersonnesCrm(ss) {
+function sc2PersonnesCrm(ss, opts) {
+  opts = opts || {};
   ss = ss || SpreadsheetApp.getActiveSpreadsheet();
   var tous = [];
   sc2ExtractEtudiants(ss).forEach(function (c, i) { c._cat = 'etu'; c._rang = i; tous.push(c); });
@@ -121,18 +122,19 @@ function sc2PersonnesCrm(ss) {
     if (k.indexOf('ETU_') === 0) id = 'etu:' + k.slice(4);
     else if (k.indexOf('FORM_') === 0) id = 'perso:' + k.slice(5);
     else { var cl = String(d.labels[0]).replace(/^FORM-/, ''), r = k.slice('FORMCLASSE_'.length); id = 'perso:' + r.slice(0, r.length - cl.length - 1); }
+    if (k.indexOf('ETU_') === 0 && d.emails[0]) mailHecgEtu[id] = d.emails[0];
+    var c = parId[id];
+    if (c) {
+      // L'adresse @hecg.fr reste AUSSI sur la fiche de la personne : constaté le 2026-11-27, sans elle Google relie le
+      // profil d'annuaire Workspace à la fiche « Liste », qui affiche alors les téléphones des étudiants.
+      var mails = sc2Mails_(c);
+      d.emails.forEach(function (e) { if (/@hecg\.fr$/i.test(String(e)) && mails.indexOf(String(e).toLowerCase()) === -1) { c.emails = (c.emails || []).concat([e]); mails.push(String(e).toLowerCase()); } });
+    } else sansFiche++;
     d.labels.forEach(function (l) {
       if (!l) return;
       var L = listes[l] = listes[l] || { prenom: '📧 Liste', nom: l, emails: [], labels: [l], diffusionKey: 'LISTE_' + l, _vus: {} };
       d.emails.forEach(function (e) { ajouterListe_(L, e, d); });
     });
-    if (k.indexOf('ETU_') === 0 && d.emails[0]) mailHecgEtu[id] = d.emails[0];
-    var c = parId[id];
-    if (!c) { sansFiche++; return; }
-    // L'adresse @hecg.fr reste AUSSI sur la fiche de la personne : constaté le 2026-11-27, sans elle Google relie le
-    // profil d'annuaire Workspace à la fiche « Liste », qui affiche alors les téléphones des étudiants.
-    var mails = sc2Mails_(c);
-    d.emails.forEach(function (e) { if (/@hecg\.fr$/i.test(String(e)) && mails.indexOf(String(e).toLowerCase()) === -1) { c.emails = (c.emails || []).concat([e]); mails.push(String(e).toLowerCase()); } });
   });
   // Libellés de campus (« HECG » = Marseille, « HECG_AIX ») : retirés des fiches personnes → fiche liste @hecg.fr du campus
   personnes.forEach(function (c) {
@@ -148,9 +150,14 @@ function sc2PersonnesCrm(ss) {
   });
   if (sansFiche) Logger.log('⚠️ ' + sansFiche + ' entrée(s) de diffusion sans personne CRM correspondante.');
   // Une fiche Google accepte au plus 100 adresses : au-delà de 90, la liste est répartie sur plusieurs fiches au même libellé.
-  var fichesListes = [];
+  // Décision direction 2026-11-30 : la fiche « Liste » ne contient plus que l'adresse du GROUPE Workspace du libellé
+  // (listes_groupes.gs) — Gmail ne propose plus la liste quand on tape l'adresse d'une personne. Sans groupe
+  // synchronisé pour un libellé (droits, erreur), repli sur les adresses @hecg.fr des membres.
+  var fichesListes = [], versGroupe = opts.adresses ? {} : _lgCorrespondance_();
   Object.keys(listes).sort().forEach(function (k) {
     var L = listes[k]; delete L._vus; L.emails.sort();
+    if (opts.adresses) { fichesListes.push(L); return; }
+    if (versGroupe[k]) { fichesListes.push({ prenom: L.prenom, nom: L.nom, emails: [versGroupe[k]], labels: L.labels, diffusionKey: L.diffusionKey }); return; }
     if (L.emails.length <= 90) { fichesListes.push(L); return; }
     var n = Math.ceil(L.emails.length / 90);
     for (var q = 0; q < n; q++) fichesListes.push({ prenom: L.prenom, nom: L.nom + ' (' + (q + 1) + '/' + n + ')', emails: L.emails.slice(q * 90, (q + 1) * 90), labels: L.labels, diffusionKey: L.diffusionKey + '_' + (q + 1) });
@@ -393,9 +400,13 @@ function sc2SyncCompteComplet_(email, crm, deadline) {
 // supprimées, retirer les fiches créées depuis par la synchro ; puis la synchro de ce compte est
 // suspendue jusqu'à réactivation (sinon elle referait les mêmes changements la nuit suivante).
 var SC2_SAUV_DOSSIER = 'CRM HECG — Sauvegardes contacts', SC2_SAUV_H = ['Date', 'Compte', 'Fichier (ID)', 'Fiches', 'Origine', 'Type', 'Restaurée le', 'Par'];
+// Dossier rangé le 2026-11-28 dans « 04 - CRM HECG » (dossier des sauvegardes du CRM) : on le vise par son ID.
+var SC2_SAUV_DOSSIER_ID = '1ob5qo0ItJ0Q_XBSbn0JjOdS5ZCEPD2ue', SC2_CRM_DOSSIER_ID = '1xTUfVgbMVT_puAyvUvO77HrGkIKwuKuC';
 function sc2SauvDossier_() {
+  try { var f = DriveApp.getFolderById(SC2_SAUV_DOSSIER_ID); if (!f.isTrashed()) return f; } catch (e) {}
   var it = DriveApp.getFoldersByName(SC2_SAUV_DOSSIER);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(SC2_SAUV_DOSSIER);
+  if (it.hasNext()) return it.next();
+  try { return DriveApp.getFolderById(SC2_CRM_DOSSIER_ID).createFolder(SC2_SAUV_DOSSIER); } catch (e2) { return DriveApp.createFolder(SC2_SAUV_DOSSIER); }
 }
 function sc2SauvFeuille_() { return _pilFeuille_(SpreadsheetApp.getActiveSpreadsheet(), 'CONTACTS_SAUVEGARDES', SC2_SAUV_H); }
 function sc2Groupes_(token) {
@@ -597,7 +608,7 @@ function inspecterListesDiffusion(compte) {
         if (tels.length) avecTel++;
         var nonHecg = mails.filter(function (m) { return !/@hecg\.fr$/i.test(m); });
         Logger.log('📧 ' + nom + ' | ' + mails.length + ' adresse(s)' + (nonHecg.length ? ' | ⚠️ hors @hecg.fr : ' + nonHecg.join(', ') : '') + ' | libellés : ' + libs.join(', ') + (tels.length ? ' | ⚠️ tél visibles : ' + tels.join(', ') : ''));
-      } else if (libs.some(function (l) { return /^HECG(_|$)|^FORM-/.test(l); })) { persoAvecLib++; if (exemples.length < 10) exemples.push(nom + ' (' + libs.join(', ') + ')'); }
+      } else if (libs.some(function (l) { return /^HECG(_|$)|^FORM-/.test(l); }) && mails.some(function (m) { return !/@hecg\.fr$/i.test(m); })) { persoAvecLib++; if (exemples.length < 10) exemples.push(nom + ' (' + libs.join(', ') + ')'); }
     });
     page = d.nextPageToken;
   } while (page);

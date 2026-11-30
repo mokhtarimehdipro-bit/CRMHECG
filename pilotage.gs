@@ -127,6 +127,7 @@ function _pilPreparer_(ss) {
   // (doublons / classes disparues) ; autres groupes du domaine (pôles, services…) → proposés NON cochés.
   existants.forEach(function (g) {
     if (prevus[g.email] || g.alias.some(function (a) { return prevus[a]; })) return;
+    if (/^liste-/.test(g.email)) return;   // groupes des libellés de diffusion (listes_groupes.gs) : jamais proposés à la suppression
     var classeCrm = /^(etu|form)-/.test(g.email) || /géré par le CRM HECG/i.test(g.description);
     act("supprimer", g.email, "", "Supprimer le groupe « " + g.nom + " » (" + g.email + ", " + g.membres + " membre(s))" + (g.description ? " — " + g.description : "") + (classeCrm ? " — ancien groupe de classe" : " — groupe hors CRM, à vérifier"), classeCrm);
   });
@@ -301,6 +302,16 @@ function handlePilotage(p, ss) {
       try { _wsFetch_("get", "/groups?customer=my_customer&maxResults=1"); } catch (eD) { droits = false; msgDroits = eD.message; }
       return createJsonResponse({ success: true, classes: _pilClasses_(ss), formateurs: _pilFormateurs_(ss), plan: _pilLirePlan_(ss), droitsGroupes: droits, msgDroits: msgDroits, rapatriement: _pilLireRap_(ss) });
     }
+    if (op === "groupesWs") {
+      var GW = _pilGroupesEtat_(ss);
+      logAction(par, "", "Consultation", "Pilotage Workspace — groupes", "Groupes existants", GW.groupes.length + " groupe(s) lu(s) dans Google Workspace");
+      return createJsonResponse({ success: true, groupes: GW.groupes, lu: GW.lu });
+    }
+    if (op === "membresGroupe") {
+      var gm = String(p.groupe || "").toLowerCase();
+      if (!_pilMailOk_(gm) || gm.split("@")[1] !== PIL_DOMAINE) return createJsonResponse({ success: false, message: "Groupe invalide." });
+      return createJsonResponse({ success: true, groupe: gm, membres: _pilMembres_(gm) });
+    }
     if (op === "sauverClasse") {
       var c = JSON.parse(String(p.classe || "{}")), classe = String(c.classe || "").trim();
       if (!classe) return createJsonResponse({ success: false, message: "Classe manquante." });
@@ -401,7 +412,9 @@ function _pilAnnuaireTel_(ss) {
   do {
     var j = _wsFetch_("get", "/users?customer=my_customer&maxResults=500&projection=full" + (page ? "&pageToken=" + page : ""));
     (j.users || []).forEach(function (u) {
-      var em = String(u.primaryEmail || "").toLowerCase(), e = parMail[em]; if (!e) return;
+      var em = String(u.primaryEmail || "").toLowerCase(), e = parMail[em];
+      if (!e) (u.aliases || []).concat((u.emails || []).map(function (x) { return x.address; })).some(function (al) { e = parMail[String(al || "").toLowerCase()]; return !!e; });   // « Mail HECG » = alias du compte
+      if (!e) return;
       var ph = (u.phones || []).map(function (p) { return { valeur: String(p.value || ""), type: p.type === "custom" ? (p.customType || "custom") : (p.type || ""), chiffres: _pilChiffres_(p.value) }; });
       // Règle 2026-11-27 : AUCUN numéro sur le profil d'annuaire d'un étudiant. Google rattache ce profil à toute fiche
       // Contacts portant l'adresse @hecg.fr (fiches « 📧 Liste » de diffusion) et y affiche le numéro → mauvaise
@@ -444,4 +457,24 @@ function viderTelephonesAnnuaireEtudiants() {
   }
   logAction('Annuaire sans téléphone', '', 'Modification', 'Pilotage Workspace — annuaire téléphones', 'Profils étudiants', ok + ' profil(s) d’annuaire étudiant vidé(s) de leur numéro (sauvegarde restaurable)' + (ko.length ? ' — ' + ko.length + ' échec(s)' : ''));
   Logger.log(ok + '/' + ec.length + ' profil(s) vidé(s) de leur numéro.' + (ko.length ? ' Échecs : ' + ko.join(' ; ') : ''));
+}
+
+// ── Groupes existants (vue « ce qui existe vraiment dans Google Workspace ») ─────────────────────────────
+// Catégories : « classe » = groupe de classe du CRM (etu-/form- ou décrit « géré par le CRM HECG ») ;
+// « ancien » = ancien groupe de classe créé à la main (aix…, mars…, form…) ; « autre » = pôles, services, etc.
+function _pilGroupesEtat_(ss) {
+  var cfg = _pilClasses_(ss), parMail = {};
+  cfg.forEach(function (c) { parMail[c.etu] = { classe: c.classe, role: "Étudiants" }; parMail[c.form] = { classe: c.classe, role: "Formateurs" }; });
+  var groupes = _pilGroupes_().map(function (g) {
+    var lien = parMail[g.email] || null;
+    var cat = /^liste-/.test(g.email) ? "liste" : lien || /^(etu|form)-/.test(g.email) || /géré par le CRM HECG/i.test(g.description) ? "classe"
+      : /^(aix|mars|form)[a-z0-9]*@/.test(g.email) ? "ancien" : "autre";
+    return { email: g.email, nom: g.nom, membres: g.membres, description: g.description, alias: g.alias, categorie: cat, classe: lien ? lien.classe : "", role: lien ? lien.role : "" };
+  }).sort(function (a, b) { return a.categorie.localeCompare(b.categorie) || a.email.localeCompare(b.email); });
+  return { groupes: groupes, lu: new Date().toISOString() };
+}
+// Éditeur : état des groupes dans le journal d'exécution
+function etatGroupesWorkspace() {
+  var G = _pilGroupesEtat_(SpreadsheetApp.getActiveSpreadsheet()).groupes;
+  Logger.log(G.length + " groupe(s) :" + String.fromCharCode(10) + G.map(function (g) { return g.categorie + " | " + g.email + " | " + g.nom + " | " + g.membres + " membre(s)"; }).join(String.fromCharCode(10)));
 }
