@@ -7,7 +7,7 @@
 //    HECG_<classe>  → groupe étudiants de la classe (Pilotage Workspace : etu-<classe>@hecg.fr)
 //    FORM-<classe>  → groupe formateurs de la classe (form-<classe>@hecg.fr, formateurs choisis dans Pilotage)
 //    autres (HECG_Formateurs, HECG, HECG_AIX, classe non paramétrée) → groupe « liste-<libellé>@hecg.fr »
-//  Chaque nuit (début de la synchro contacts de 2 h) : création des groupes manquants, ajout des membres
+//  Chaque nuit (début de cycle de la synchro contacts de 2 h, synchro2.gs) : création des groupes manquants, ajout des membres
 //  manquants, retrait des membres en trop (rôle « membre » seulement ; jamais de suppression de groupe).
 //  La correspondance libellé → groupe n'est retenue que pour les groupes synchronisés sans erreur.
 // ════════════════════════════════════════════════════════════════════════════
@@ -46,8 +46,8 @@ function _lgCibles_(ss) {
 function _lgSyncGroupe_(c, res) {
   var existe = true;
   try { _wsFetch_("get", "/groups/" + encodeURIComponent(c.groupe)); } catch (e) { if (/\(404\)/.test(e.message)) existe = false; else throw e; }
-  if (!existe) { _wsFetch_("post", "/groups", { email: c.groupe, name: c.nom, description: LG_DESC + (c.liste ? "" : " (groupe de classe)") }); res.crees.push(c.groupe); }
-  var voulu = {}; c.membres.forEach(function (m) { voulu[String(m).toLowerCase()] = 1; });
+  if (!existe) { _wsFetch_("post", "/groups", { email: c.groupe, name: c.nom, description: LG_DESC + (c.liste ? "" : " (groupe de classe)") }); res.crees.push(c.groupe); Utilities.sleep(8000); }   // le groupe met quelques secondes à être joignable
+  var echecs = 0, voulu = {}; c.membres.forEach(function (m) { voulu[String(m).toLowerCase()] = 1; });
   var actuels = existe ? _pilMembres_(c.groupe) : [], present = {};
   actuels.forEach(function (m) {
     present[m.email] = 1;
@@ -55,9 +55,16 @@ function _lgSyncGroupe_(c, res) {
   });
   Object.keys(voulu).forEach(function (m) {
     if (present[m]) return;
-    try { _wsFetch_("post", "/groups/" + encodeURIComponent(c.groupe) + "/members", { email: m, role: "MEMBER" }); res.ajouts++; }
-    catch (eA) { if (!/409|already exists|duplicate/i.test(eA.message)) res.erreurs.push(c.groupe + " ← " + m + " : " + eA.message); }
+    for (var essai = 0; essai < 3; essai++) {
+      try { _wsFetch_("post", "/groups/" + encodeURIComponent(c.groupe) + "/members", { email: m, role: "MEMBER" }); res.ajouts++; return; }
+      catch (eA) {
+        if (/409|already exists|duplicate/i.test(eA.message)) return;
+        if (essai < 2 && /\(404\)|groupKey/i.test(eA.message)) { Utilities.sleep(5000); continue; }
+        res.erreurs.push(c.groupe + " ← " + m + " : " + eA.message); echecs++; return;
+      }
+    }
   });
+  if (echecs) throw new Error(echecs + " membre(s) non ajouté(s) — libellé laissé sur les adresses en attendant");
 }
 
 // Synchronise tous les groupes des libellés ; enregistre la correspondance libellé → groupe.
@@ -86,9 +93,3 @@ function synchroGroupesListes() {
   Logger.log(Object.keys(r.correspondance).sort().map(function (l) { return l + " → " + r.correspondance[l]; }).join("\n"));
 }
 
-// Éditeur, une fois : synchro des groupes de listes chaque nuit à 1 h (avant la synchro contacts de 2 h)
-function installerSynchroGroupesListes() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === "synchroGroupesListes") ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger("synchroGroupesListes").timeBased().everyDays(1).atHour(1).inTimezone("Europe/Paris").create();
-  Logger.log("✅ synchroGroupesListes programmé chaque jour à 1 h.");
-}

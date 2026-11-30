@@ -303,9 +303,15 @@ function handlePilotage(p, ss) {
       return createJsonResponse({ success: true, classes: _pilClasses_(ss), formateurs: _pilFormateurs_(ss), plan: _pilLirePlan_(ss), droitsGroupes: droits, msgDroits: msgDroits, rapatriement: _pilLireRap_(ss) });
     }
     if (op === "groupesWs") {
-      var GW = _pilGroupesEtat_(ss);
-      logAction(par, "", "Consultation", "Pilotage Workspace — groupes", "Groupes existants", GW.groupes.length + " groupe(s) lu(s) dans Google Workspace");
-      return createJsonResponse({ success: true, groupes: GW.groupes, lu: GW.lu });
+      var GW = _pilAuditGroupes_(ss), tA = function (k) { return GW.groupes.reduce(function (a, g) { return a + ((g.audit || {})[k] || 0); }, 0); };
+      logAction(par, "", "Consultation", "Pilotage Workspace — groupes", "Audit en temps réel", GW.groupes.length + " groupe(s), " + GW.groupes.reduce(function (a, g) { return a + g.membres; }, 0) + " membre(s) lus — "
+        + tA("sortis") + " sorti(s), " + tA("suspendus") + " compte(s) suspendu(s), " + tA("inconnus") + " adresse(s) inexistante(s), " + tA("externes") + " externe(s), " + tA("manquants") + " manquant(s), " + tA("enTrop") + " en trop");
+      return createJsonResponse({ success: true, groupes: GW.groupes, lu: GW.lu, nbComptes: GW.nbComptes });
+    }
+    if (op === "supprimerGroupes") {
+      if (String(p.confirmation || "") !== "SUPPRIMER") return createJsonResponse({ success: false, message: "Confirmation « SUPPRIMER » manquante." });
+      var RS = _pilSupprimerGroupes_(ss, (p.groupes || []).slice(0, 30), par);
+      return createJsonResponse({ success: true, resultats: RS });
     }
     if (op === "membresGroupe") {
       var gm = String(p.groupe || "").toLowerCase();
@@ -477,4 +483,86 @@ function _pilGroupesEtat_(ss) {
 function etatGroupesWorkspace() {
   var G = _pilGroupesEtat_(SpreadsheetApp.getActiveSpreadsheet()).groupes;
   Logger.log(G.length + " groupe(s) :" + String.fromCharCode(10) + G.map(function (g) { return g.categorie + " | " + g.email + " | " + g.nom + " | " + g.membres + " membre(s)"; }).join(String.fromCharCode(10)));
+}
+
+// ── Audit en temps réel des groupes (2026-11-30) ─────────────────────────────────────────────────────────
+// Chaque groupe est lu AVEC ses membres ; chaque membre est identifié (fiche étudiant ou Adultes, état du compte
+// Workspace) et les anomalies sont comptées : sortis, comptes suspendus, adresses inexistantes, externes, et pour les
+// groupes de classe du CRM : membres manquants / en trop par rapport aux règles de Pilotage.
+function _pilMembresTous_(emails) {
+  var tok = ScriptApp.getOAuthToken(), out = {};
+  var conv = function (m) { return { email: String(m.email || "").toLowerCase() || (m.type === "CUSTOMER" ? "(tout le domaine)" : "?"), role: m.role || "MEMBER", type: m.type || "USER" }; };
+  for (var i = 0; i < emails.length; i += 25) {
+    var lot = emails.slice(i, i + 25);
+    var rs = UrlFetchApp.fetchAll(lot.map(function (g) { return { url: WS_API + "/groups/" + encodeURIComponent(g) + "/members?maxResults=200", headers: { Authorization: "Bearer " + tok }, muteHttpExceptions: true }; }));
+    rs.forEach(function (r, k) {
+      var g = lot[k];
+      if (r.getResponseCode() >= 300) { out[g] = { erreur: "Google Workspace (" + r.getResponseCode() + ")" }; return; }
+      var j = JSON.parse(r.getContentText() || "{}");
+      if (j.nextPageToken) { try { out[g] = _pilMembres_(g).map(conv); } catch (e) { out[g] = { erreur: e.message }; } return; }
+      out[g] = (j.members || []).map(conv);
+    });
+  }
+  return out;
+}
+function _pilAuditGroupes_(ss) {
+  var E = _pilGroupesEtat_(ss), G = E.groupes, comptes = {}, qui = {}, estGroupe = {}, nbComptes = 0;
+  _wsComptes_().forEach(function (c) { nbComptes++; comptes[c.email] = c; c.alias.forEach(function (a) { comptes[a] = c; }); });
+  G.forEach(function (g) { estGroupe[g.email] = 1; g.alias.forEach(function (a) { estGroupe[a] = 1; }); });
+  _vsuEtudiants_(ss).forEach(function (e) { if (e.mailHecg) qui[e.mailHecg] = { lib: (e.prenom + " " + e.nom).trim(), detail: "Étudiant · " + (e.classe ? e.classe + " · " : "") + e.typo, sorti: /^sorti/i.test(e.typo) }; });
+  _wsAdultes_(ss).forEach(function (a) {
+    a.mails.forEach(function (m) { if (!qui[m] || (qui[m].sorti && !a.sorti)) qui[m] = { lib: (a.prenom + " " + a.nom).trim(), detail: (a.formateur ? "Formateur" : "Encadrant") + (a.sorti ? " · sorti" + (a.dateSortie ? " le " + a.dateSortie : "") : ""), sorti: a.sorti }; });
+  });
+  var attendus = {};
+  try { _lgClassesPilotage_(ss).forEach(function (c) { attendus[c.etu] = c.etuMembres; attendus[c.form] = c.formMembres; }); } catch (eA) {}
+  var tous = _pilMembresTous_(G.map(function (g) { return g.email; }));
+  G.forEach(function (g) {
+    var M = tous[g.email] || [], al = { sortis: 0, suspendus: 0, inconnus: 0, externes: 0, manquants: 0, enTrop: 0 };
+    if (M.erreur) { g.erreur = M.erreur; g.membresListe = []; g.audit = al; return; }
+    M.forEach(function (m) {
+      var c = comptes[m.email], q = qui[m.email];
+      m.nom = q ? q.lib : (c ? c.nom : ""); m.detail = q ? q.detail : "";
+      if (m.type === "GROUP" || estGroupe[m.email]) m.etat = "groupe";
+      else if (m.type === "CUSTOMER") m.etat = "domaine";
+      else if (m.email.split("@")[1] !== PIL_DOMAINE) { m.etat = "externe"; al.externes++; }
+      else if (!c) { m.etat = "inexistant"; al.inconnus++; }
+      else if (c.suspendu) { m.etat = "suspendu"; al.suspendus++; }
+      else m.etat = "actif";
+      if (q && q.sorti) { m.sorti = true; al.sortis++; }
+    });
+    var att = attendus[g.email];
+    if (att) {
+      var pres = {}, v = {}; M.forEach(function (m) { pres[m.email] = 1; }); att.forEach(function (a) { v[String(a).toLowerCase()] = 1; });
+      g.manquants = Object.keys(v).filter(function (a) { return !pres[a]; }).map(function (a) { return { email: a, nom: qui[a] ? qui[a].lib : "" }; });
+      M.forEach(function (m) { if (!v[m.email] && m.role === "MEMBER" && m.type === "USER") { m.enTrop = true; al.enTrop++; } });
+      al.manquants = g.manquants.length; g.controle = true;
+    }
+    M.sort(function (a, b) { return (a.nom || a.email).localeCompare(b.nom || b.email, "fr"); });
+    g.membresListe = M; g.membres = M.length; g.audit = al;
+  });
+  return { groupes: G, lu: E.lu, nbComptes: nbComptes };
+}
+
+// Suppression de groupes depuis l'application : membres sauvegardés AVANT (feuille PIL_GROUPES_SUPPRIMES), journal + mouchard.
+var PIL_SUPPR_H = ["Date", "Par", "Groupe", "Nom", "Description", "Nb membres", "Membres (JSON)", "Résultat"];
+function _pilSupprimerGroupes_(ss, groupes, par) {
+  var wsS = _pilFeuille_(ss, "PIL_GROUPES_SUPPRIMES", PIL_SUPPR_H), res = [], jr = [], map = _lgCorrespondance_(), mapModif = false;
+  groupes.forEach(function (gm) {
+    gm = String(gm || "").trim().toLowerCase();
+    if (!_pilMailOk_(gm) || gm.split("@")[1] !== PIL_DOMAINE) { res.push({ groupe: gm, ok: false, detail: "adresse de groupe invalide" }); return; }
+    try {
+      var info = _wsFetch_("get", "/groups/" + encodeURIComponent(gm)), M = _pilMembres_(gm);
+      wsS.appendRow([new Date(), par, gm, info.name || "", info.description || "", M.length, JSON.stringify(M), "à supprimer"]);
+      var ligne = wsS.getLastRow();
+      _wsFetch_("delete", "/groups/" + encodeURIComponent(gm));
+      wsS.getRange(ligne, 8).setValue("Supprimé");
+      Object.keys(map).forEach(function (l) { if (map[l] === gm) { delete map[l]; mapModif = true; } });   // libellé Gmail : revient aux adresses jusqu'à la prochaine synchro
+      res.push({ groupe: gm, ok: true, detail: "supprimé (" + M.length + " membre(s) sauvegardé(s))" });
+      jr.push(["supprimer", gm, "", "OK — " + M.length + " membre(s) sauvegardé(s) dans PIL_GROUPES_SUPPRIMES"]);
+    } catch (e) { res.push({ groupe: gm, ok: false, detail: e.message }); jr.push(["supprimer", gm, "", "ÉCHEC : " + e.message]); }
+  });
+  if (mapModif) PropertiesService.getScriptProperties().setProperty(LG_PROP, JSON.stringify(map));
+  if (jr.length) _pilJournal_(ss, par, jr);
+  logAction(par, "", "Suppression", "Pilotage Workspace — groupes", res.length + " groupe(s)", "Suppression depuis l'audit : " + res.map(function (r) { return r.groupe + " : " + (r.ok ? r.detail : "ÉCHEC (" + r.detail + ")"); }).join(" ; "));
+  return res;
 }

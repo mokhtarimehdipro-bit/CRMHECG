@@ -750,6 +750,11 @@ function synchroniserTousLesContacts2() {
 
   // Liste consolidée : UNE entrée par personne réelle, un numéro = une seule personne
   // (contacts_unicite.gs — règle 2026-11-25 « une fiche, un numéro »).
+  // Listes de diffusion = groupes Workspace (listes_groupes.gs) : membres mis à jour en début de cycle,
+  // avant d'écrire les fiches « 📧 Liste » (pas de déclencheur dédié : limite de 20 déclencheurs atteinte).
+  if (!(parseInt(PropertiesService.getScriptProperties().getProperty(SC2_PROP_NEXT_USER_INDEX), 10) || 0)) {
+    try { synchroGroupesListes_(ss, 120000); } catch (eG) { Logger.log('⚠️ Groupes des listes : ' + eG.message); }
+  }
   const crm           = sc2PersonnesCrm(ss);   // intègre aussi les libellés HECG_* / FORM-* et l'adresse @hecg.fr (plus de fiche de diffusion séparée)
   const dataDiffusion = crm.listes || [];   // une fiche « 📧 Liste <libellé> » par libellé HECG_*/FORM-* (adresses @hecg.fr seules)
   const tousLesContacts = crm.personnes;

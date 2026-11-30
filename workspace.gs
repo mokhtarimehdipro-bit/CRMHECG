@@ -7,7 +7,12 @@
 //  supprimer (définitif, uniquement un compte déjà suspendu). Tout est journalisé (WORKSPACE_ACTIONS + mouchard).
 //  Droits utilisés : admin.directory.user et admin.directory.orgunit du compte du CRM (administrateur).
 // ════════════════════════════════════════════════════════════════════════════
-var WS_OU_ANCIENS = "/Anciens étudiants";
+var WS_OU_ANCIENS = "/Anciens étudiants", WS_OU_ANCIENS_ADULTES = "/Anciens formateurs";
+// Mise à jour 2026-11-30 (demande direction) : formateurs / encadrants sortis (feuille Adultes, col. K = date de sortie)
+// ajoutés ; un compte SANS unité (racine « / ») ou hors des unités étudiantes n'est plus bloqué. Restent bloqués :
+// administrateurs, comptes de la direction synchronisés, comptes reliés à une fiche ACTIVE (étudiant inscrit /
+// préinscrit ou adulte non sorti), homonymes. Un rapprochement par le nom seul est signalé « à vérifier » et
+// n'est jamais coché par les sélections groupées. Suppression possible directement (récupérable 20 jours).
 var WS_ACT_HEADERS = ["Date", "Compte", "Nom", "Action", "Unité avant", "Unité après", "Fiche CRM", "Par", "Résultat"];
 var WS_API = "https://admin.googleapis.com/admin/directory/v1";
 
@@ -37,44 +42,65 @@ function _wsJournal_(ss, lignes) {
   var ws = _vsxSheet_(ss, "WORKSPACE_ACTIONS", WS_ACT_HEADERS);
   ws.getRange(ws.getLastRow() + 1, 1, lignes.length, WS_ACT_HEADERS.length).setValues(lignes);
 }
-function _wsOuAnciens_() {
-  try { _wsFetch_("get", "/customer/my_customer/orgunits" + encodeURI(WS_OU_ANCIENS).replace(/^\/?/, "/")); return; } catch (e) {}
-  _wsFetch_("post", "/customer/my_customer/orgunits", { name: WS_OU_ANCIENS.replace(/^\//, ""), parentOrgUnitPath: "/", description: "Comptes suspendus des étudiants sortis (CRM HECG)" });
+function _wsOuAnciens_(chemin) {
+  chemin = chemin || WS_OU_ANCIENS;
+  try { _wsFetch_("get", "/customer/my_customer/orgunits" + encodeURI(chemin).replace(/^\/?/, "/")); return; } catch (e) {}
+  _wsFetch_("post", "/customer/my_customer/orgunits", { name: chemin.replace(/^\//, ""), parentOrgUnitPath: "/", description: "Comptes suspendus des " + (chemin === WS_OU_ANCIENS ? "étudiants" : "formateurs / encadrants") + " sortis (CRM HECG)" });
+}
+// Feuille Adultes : A=ID B=Nom C=Prénom D=Mail perso E=Mail pro K=Date de sortie M=Formateur (OUI/NON)
+function _wsAdultes_(ss) {
+  var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e) { try { ws = getSheetSafe(ss, "FORMATEURS"); } catch (e2) { return []; } }
+  var d = ws.getDataRange().getValues(), out = [];
+  for (var i = 1; i < d.length; i++) {
+    if (!d[i][0]) continue;
+    var ks = d[i][10], sorti = ks instanceof Date ? !isNaN(ks.getTime()) : String(ks || "").trim() !== "";
+    out.push({ id: String(d[i][0]).trim(), nom: String(d[i][1] || "").trim(), prenom: String(d[i][2] || "").trim(), sorti: sorti,
+      dateSortie: ks instanceof Date && !isNaN(ks.getTime()) ? Utilities.formatDate(ks, "Europe/Paris", "dd/MM/yyyy") : String(ks || "").trim(),
+      formateur: String(d[i][12] || "").trim().toUpperCase() === "OUI",
+      mails: [d[i][4], d[i][3]].map(function (m) { return String(m || "").trim().toLowerCase(); }).filter(function (m) { return /@hecg\.fr$/.test(m); }) });
+  }
+  return out;
 }
 
 function _wsApercu_(ss) {
   var comptes = _wsComptes_(), parMail = {}, parNom = {};
+  var proteges = {}; ((typeof SC2_TARGET_USERS !== "undefined" ? SC2_TARGET_USERS : []).concat(PIL_ADMINS)).forEach(function (m) { proteges[String(m).toLowerCase()] = 1; });
   comptes.forEach(function (c) {
     parMail[c.email] = c; c.alias.forEach(function (a) { parMail[a] = c; });
-    if (!_wsEstEtudiantOu_(c.ou) || c.admin) return;
+    if (c.admin) return;
     [_vsuNorm_(c.prenomWs + " " + c.nomWs), _vsuNorm_(c.nomWs + " " + c.prenomWs), _vsuNorm_(c.nom)].forEach(function (k) { if (k) { parNom[k] = parNom[k] || []; if (parNom[k].indexOf(c) === -1) parNom[k].push(c); } });
   });
-  var etus = _vsuEtudiants_(ss), actifs = {}, vus = {};
-  // comptes rattachés à une fiche inscrite / préinscrite : jamais touchés
-  etus.forEach(function (e) {
-    if (!e.inscrit) return;
-    if (e.mailHecg && parMail[e.mailHecg]) actifs[parMail[e.mailHecg].email] = e.prenom + " " + e.nom + " (" + e.typo + ")";
-    var l = parNom[_vsuNorm_(e.prenom + " " + e.nom)] || [];
-    if (l.length === 1 && !actifs[l[0].email]) actifs[l[0].email] = e.prenom + " " + e.nom + " (" + e.typo + ", même nom)";
-  });
+  var etus = _vsuEtudiants_(ss), adultes = _wsAdultes_(ss), actifs = {}, vus = {};
+  var lier = function (mails, prenom, nom, lib) {   // comptes reliés à une fiche ACTIVE : jamais touchés
+    var trouve = false;
+    mails.forEach(function (m) { if (m && parMail[m]) { actifs[parMail[m].email] = actifs[parMail[m].email] || lib; trouve = true; } });
+    if (trouve) return;
+    var l = parNom[_vsuNorm_(prenom + " " + nom)] || [];
+    if (l.length === 1 && !actifs[l[0].email]) actifs[l[0].email] = lib + ", même nom";
+  };
+  etus.forEach(function (e) { if (e.inscrit) lier([e.mailHecg], e.prenom, e.nom, "étudiant " + e.prenom + " " + e.nom + " (" + e.typo + ")"); });
+  adultes.forEach(function (a) { if (!a.sorti) lier(a.mails, a.prenom, a.nom, (a.formateur ? "formateur " : "encadrant ") + a.prenom + " " + a.nom + " (non sorti)"); });
+
+  var sortis = [];
+  etus.forEach(function (e) { if (/^sorti/i.test(e.typo)) sortis.push({ type: "Étudiant", id: e.id, prenom: e.prenom, nom: e.nom, mails: e.mailHecg ? [e.mailHecg] : [], typo: e.typo, classe: e.classe }); });
+  adultes.forEach(function (a) { if (a.sorti) sortis.push({ type: a.formateur ? "Formateur" : "Encadrant", id: a.id, prenom: a.prenom, nom: a.nom, mails: a.mails, typo: "sorti" + (a.dateSortie ? " le " + a.dateSortie : ""), classe: "" }); });
+
   var items = [];
-  etus.forEach(function (e) {
-    if (!/^sorti/i.test(e.typo)) return;
+  sortis.forEach(function (e) {
     var c = null, rappr = "", doute = "";
-    if (e.mailHecg && parMail[e.mailHecg]) { c = parMail[e.mailHecg]; rappr = "adresse"; }
-    else {
+    e.mails.some(function (m) { if (parMail[m]) { c = parMail[m]; rappr = "adresse"; return true; } return false; });
+    if (!c) {
       var l = parNom[_vsuNorm_(e.prenom + " " + e.nom)] || [];
-      if (l.length === 1) { c = l[0]; rappr = "nom"; doute = "rapproché par le nom seulement" + (e.mailHecg ? " (l'adresse de la fiche, " + e.mailHecg + ", n'existe pas dans Workspace)" : ""); }
-      else if (l.length > 1) { items.push({ email: "", etuId: e.id, nomCrm: e.prenom + " " + e.nom, typo: e.typo, classe: e.classe, rappr: "homonymes", doute: l.length + " comptes portent ce nom : " + l.map(function (x) { return x.email; }).join(", "), bloque: true }); return; }
+      if (l.length === 1) { c = l[0]; rappr = "nom"; doute = "rapproché par le nom seulement — à vérifier" + (e.mails.length ? " (l'adresse de la fiche, " + e.mails.join(", ") + ", n'existe pas dans Workspace)" : ""); }
+      else if (l.length > 1) { items.push({ email: "", type: e.type, etuId: e.id, nomCrm: e.prenom + " " + e.nom, typo: e.typo, classe: e.classe, rappr: "homonymes", doute: l.length + " comptes portent ce nom : " + l.map(function (x) { return x.email; }).join(", "), bloque: true }); return; }
     }
-    if (!c) return;   // pas de compte Workspace : rien à faire
-    if (c.admin) return;
+    if (!c || c.admin) return;   // pas de compte Workspace (ou administrateur) : rien à faire
     var it = vus[c.email];
     if (it) { it.fiches.push(e.id); return; }   // plusieurs fiches sorties pour le même compte
-    it = vus[c.email] = { email: c.email, nomWs: c.nom, ou: c.ou, suspendu: c.suspendu, derniere: c.derniere, etuId: e.id, fiches: [e.id], nomCrm: e.prenom + " " + e.nom, typo: e.typo, classe: e.classe,
-      rappr: rappr, doute: doute, bloque: false };
-    if (actifs[c.email]) { it.bloque = true; it.doute = "compte aussi relié à une fiche ACTIVE : " + actifs[c.email]; }
-    else if (!_wsEstEtudiantOu_(c.ou)) { it.bloque = true; it.doute = "compte hors des unités étudiantes (" + c.ou + ") : traitement manuel"; }
+    it = vus[c.email] = { email: c.email, type: e.type, nomWs: c.nom, ou: c.ou, sansUnite: c.ou === "/", suspendu: c.suspendu, derniere: c.derniere, etuId: e.id, fiches: [e.id],
+      nomCrm: e.prenom + " " + e.nom, typo: e.typo, classe: e.classe, rappr: rappr, doute: doute, verif: rappr === "nom", bloque: false };
+    if (proteges[c.email]) { it.bloque = true; it.doute = "compte de la direction / synchronisé : jamais traité ici"; }
+    else if (actifs[c.email]) { it.bloque = true; it.doute = "compte aussi relié à une fiche ACTIVE : " + actifs[c.email]; }
     items.push(it);
   });
   // comptes étudiants actifs sans aucune fiche dans le CRM (information)
@@ -92,8 +118,8 @@ function handleWorkspaceComptes(p, ss) {
     if (op === "apercu") {
       var A = _wsApercu_(ss);
       logAction(par, p.roleAuteur || "", "Consultation", "Comptes Workspace — étudiants sortis", "annuaire",
-        "Rapprochement : " + A.items.length + " sorti(s) avec compte (" + A.items.filter(function (x) { return !x.bloque && !x.suspendu; }).length + " actif(s) traitable(s)), " + A.orphelins.length + " compte(s) étudiant(s) sans fiche CRM");
-      return createJsonResponse({ success: true, items: A.items, orphelins: A.orphelins, total: A.total, ouAnciens: WS_OU_ANCIENS });
+        "Rapprochement : " + A.items.length + " sorti(s) avec compte (" + A.items.filter(function (x) { return x.type !== "Étudiant"; }).length + " formateur(s)/encadrant(s), " + A.items.filter(function (x) { return x.sansUnite; }).length + " sans unité ; " + A.items.filter(function (x) { return !x.bloque && !x.suspendu; }).length + " actif(s) traitable(s)), " + A.orphelins.length + " compte(s) étudiant(s) sans fiche CRM");
+      return createJsonResponse({ success: true, items: A.items, orphelins: A.orphelins, total: A.total, ouAnciens: WS_OU_ANCIENS, ouAnciensAdultes: WS_OU_ANCIENS_ADULTES });
     }
     if (op === "suspendre" || op === "reactiver" || op === "supprimer") {
       var emails = (p.emails || []).map(function (x) { return String(x).trim().toLowerCase(); }).filter(Boolean).slice(0, 15);
@@ -101,7 +127,7 @@ function handleWorkspaceComptes(p, ss) {
       // garde-fou : on revérifie le rapprochement côté serveur (jamais un compte bloqué, jamais un compte hors liste)
       var A2 = _wsApercu_(ss), ok = {}; A2.items.forEach(function (x) { if (x.email && !x.bloque) ok[x.email] = x; });
       if (op === "reactiver") A2.items.forEach(function (x) { if (x.email) ok[x.email] = x; });
-      if (op === "suspendre" && p.deplacer !== false) _wsOuAnciens_();
+      var ouPour = function (x) { return x.type && x.type !== "Étudiant" ? WS_OU_ANCIENS_ADULTES : WS_OU_ANCIENS; }, ouFaites = {};
       var res = [], lignes = [];
       emails.forEach(function (em) {
         var x = ok[em];
@@ -109,7 +135,8 @@ function handleWorkspaceComptes(p, ss) {
         try {
           var u = _wsFetch_("get", "/users/" + encodeURIComponent(em) + "?projection=basic"), avant = u.orgUnitPath || "/", apres = avant;
           if (op === "suspendre") {
-            var corps = { suspended: true }; if (p.deplacer !== false) { corps.orgUnitPath = WS_OU_ANCIENS; apres = WS_OU_ANCIENS; }
+            var corps = { suspended: true };
+            if (p.deplacer !== false) { var ouC = ouPour(x); if (!ouFaites[ouC]) { _wsOuAnciens_(ouC); ouFaites[ouC] = 1; } corps.orgUnitPath = ouC; apres = ouC; }
             _wsFetch_("put", "/users/" + encodeURIComponent(em), corps);
             res.push({ email: em, statut: "ok", detail: "suspendu" + (apres !== avant ? " · déplacé dans " + apres : "") });
           } else if (op === "reactiver") {
@@ -120,7 +147,7 @@ function handleWorkspaceComptes(p, ss) {
             _wsFetch_("put", "/users/" + encodeURIComponent(em), c2);
             res.push({ email: em, statut: "ok", detail: "réactivé" + (apres !== avant ? " · remis dans " + apres : "") });
           } else {
-            if (!u.suspended) { res.push({ email: em, statut: "refusé", detail: "à suspendre d'abord (la suppression ne vise que des comptes déjà suspendus)" }); return; }
+            // suppression directe autorisée (demande direction 2026-11-30), y compris d'un compte actif ou sans unité
             _wsFetch_("delete", "/users/" + encodeURIComponent(em));
             apres = "(supprimé — récupérable 20 jours dans la console d'administration)";
             res.push({ email: em, statut: "ok", detail: "supprimé" });
@@ -129,7 +156,7 @@ function handleWorkspaceComptes(p, ss) {
         } catch (eU) { res.push({ email: em, statut: "erreur", detail: String(eU.message || eU).slice(0, 200) }); lignes.push([new Date(), em, x.nomCrm || "", op, "", "", x.etuId || "", par, "ÉCHEC : " + String(eU.message || eU).slice(0, 200)]); }
       });
       _wsJournal_(ss, lignes);
-      logAction(par, p.roleAuteur || "", op === "supprimer" ? "Suppression" : "Modification", "Comptes Workspace — étudiants sortis", res.length + " compte(s)",
+      logAction(par, p.roleAuteur || "", op === "supprimer" ? "Suppression" : "Modification", "Comptes Workspace — étudiants / formateurs sortis", res.length + " compte(s)",
         ({ suspendre: "Suspension", reactiver: "Réactivation", supprimer: "SUPPRESSION DÉFINITIVE" })[op] + " — " + res.map(function (r) { return r.email + " : " + r.statut + (r.statut === "ok" ? " (" + r.detail + ")" : " (" + r.detail + ")"); }).join(" ; "));
       return createJsonResponse({ success: true, resultats: res });
     }
