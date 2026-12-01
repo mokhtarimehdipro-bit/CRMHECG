@@ -111,12 +111,12 @@ function sc2PersonnesCrm(ss, opts) {
   var parId = {};
   personnes.forEach(function (c) { (c._ids || []).forEach(function (k) { parId[k] = c; }); });
   var diff = sc2ExtractGroupesDiffusion(ss).concat(sc2ExtractGroupesFormateursParClasse(ss)), sansFiche = 0, listes = {}, mailHecgEtu = {}, horsDomaine = [];
-  var parMail = {}, nomDe = {};   // adresse (perso ou @hecg.fr) → personne / nom : ajustements manuels et vue « Libellés »
+  var parMail = {}, nomDe = {}, pnDe = {};   // adresse (perso ou @hecg.fr) → personne / nom : ajustements manuels et vue « Libellés »
   personnes.forEach(function (c) { (c.emails || (c.email ? [c.email] : [])).forEach(function (e) { e = String(e || '').trim().toLowerCase(); if (e && !parMail[e]) parMail[e] = c; }); });
   function ajouterListe_(L, e, qui) {
     var k = String(e || '').trim().toLowerCase();
     if (!k) return;
-    if (!nomDe[k]) nomDe[k] = ((qui.prenom || '') + ' ' + (qui.nom || '')).trim();
+    if (!nomDe[k]) { nomDe[k] = ((qui.prenom || '') + ' ' + (qui.nom || '')).trim(); pnDe[k] = { prenom: String(qui.prenom || '').trim(), nom: String(qui.nom || '').trim() }; }
     if (!/@hecg\.fr$/.test(k)) { if (horsDomaine.indexOf(k) === -1) { horsDomaine.push(k); Logger.log('⚠️ Adresse non @hecg.fr écartée des listes : ' + k + ' (' + ((qui.prenom || '') + ' ' + (qui.nom || '')).trim() + ' — colonne « Mail HECG » à corriger)'); } return; }
     if (!L._vus[k]) { L._vus[k] = 1; L.emails.push(k); }
   }
@@ -165,16 +165,24 @@ function sc2PersonnesCrm(ss, opts) {
     else { L._vus[a.adresse] = 1; L.emails.push(a.adresse); (L._manuel = L._manuel || {})[a.adresse] = 1; a.effet = 'ajoutée'; }
     if (!nomDe[a.adresse] && parMail[a.adresse]) nomDe[a.adresse] = sc2NomAff_(parMail[a.adresse]);
   });
-  var fichesListes = [], vueDiff = [];
+  var fichesListes = [], vueDiff = [], parAdr = {};
   Object.keys(listes).sort().forEach(function (k) {
     if (SC2_LISTES_MASQUEES.indexOf(k) !== -1) return;   // listes supprimées à la demande de la direction (ni fiche, ni groupe)
     var L = listes[k]; delete L._vus; L.emails.sort();
     if (opts.vue) vueDiff.push({ libelle: k, membres: L.emails.map(function (e) { return { email: e, nom: nomDe[e] || '', manuel: !!(L._manuel || {})[e] }; }) });
     delete L._manuel;
     if (opts.adresses) { fichesListes.push(L); return; }
-    if (L.emails.length <= 90) { fichesListes.push(L); return; }
-    var n = Math.ceil(L.emails.length / 90);
-    for (var q = 0; q < n; q++) fichesListes.push({ prenom: L.prenom, nom: L.nom + ' (' + (q + 1) + '/' + n + ')', emails: L.emails.slice(q * 90, (q + 1) * 90), labels: L.labels, diffusionKey: L.diffusionKey + '_' + (q + 1) });
+    // Décision direction 2026-12-01 : PLUS AUCUNE fiche « 📧 Liste ». Comme avant : une fiche par adresse @hecg.fr,
+    // au nom de la personne, ne contenant que cette adresse et portant ses libellés HECG_… / FORM-… / HECG / HECG_AIX.
+    L.emails.forEach(function (e) {
+      var F = parAdr[e];
+      if (!F) {
+        var pn = pnDe[e] || (parMail[e] ? { prenom: parMail[e].prenom || '', nom: parMail[e].nom || '' } : { prenom: '', nom: e.split('@')[0] });
+        F = parAdr[e] = { prenom: pn.prenom, nom: pn.nom, emails: [e], labels: [], diffusionKey: 'ADR_' + e };
+        fichesListes.push(F);
+      }
+      if (F.labels.indexOf(k) === -1) F.labels.push(k);
+    });
   });
 
   // Règle direction 2026-11-30 : les libellés « perso » (classe, statut, campus, Formateurs, Encadrants, MA-…) ne
@@ -263,7 +271,7 @@ function sc2PlanUnicite(existants, crm) {
   var aff = new Map(), prise = {};
   paires.forEach(function (p) { if (aff.has(p.pi) || prise[p.f.resourceName]) return; aff.set(p.pi, p.f); prise[p.f.resourceName] = p.pi; });
 
-  // Fiches de diffusion : on garde UNE fiche « 📧 Liste » par libellé de diffusion actif ; les anciennes fiches
+  // Fiches de diffusion : on garde UNE fiche par clé attendue (ADR_<adresse @hecg.fr>, 2026-12-01) ; les anciennes fiches
   // de diffusion individuelles (ETU_/FORM_/FORMCLASSE_), les listes obsolètes et les doublons de liste sont supprimés.
   var listesOk = {}, listesVues = {};
   (crm.listes || []).forEach(function (L) { listesOk[L.diffusionKey] = 1; });
@@ -731,7 +739,7 @@ function etatLibellesContacts(compte) {
 // ═════════════ Ajustements manuels des libellés (Pilotage Workspace › Libellés, 2026-12-01) ═════════════
 // Une ligne = « ajouter » ou « retirer » une adresse d'un libellé ; la dernière décision pour (libellé, adresse)
 // est la seule active (les précédentes passent à Actif = NON). Libellés HECG / HECG_… / FORM-… : adresses @hecg.fr
-// uniquement (fiche « 📧 Liste ») ; autres libellés : la personne du CRM portant l'adresse reçoit / perd le libellé.
+// uniquement (fiche @hecg.fr de la personne) ; autres libellés : la personne du CRM portant l'adresse reçoit / perd le libellé.
 var SC2_AJ_FEUILLE = 'LIBELLES_AJUSTEMENTS', SC2_AJ_H = ['Date', 'Par', 'Libellé', 'Adresse', 'Action', 'Note', 'Actif'];
 function sc2EstLibDiffusion_(l) { return /^HECG(_|$)|^FORM-/.test(String(l || '')); }
 function sc2Ajustements_(ss) {

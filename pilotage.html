@@ -81,7 +81,7 @@ function vLib() {
     <button class="btn" onclick="chargerLib(this)">🔄 Recharger</button>
     <button class="btn ora" id="btnMaj" onclick="majContacts(this)" ${S.maj && !S.maj.fini ? 'disabled' : ''}>⚡ Mettre à jour les contacts maintenant (8 comptes)</button></div>
     <p class="text-xs text-gray-500">Ces libellés viennent <b>directement du CRM</b> (ils n'ont aucun lien avec les groupes Google Workspace, qui restent à part pour la clarté du domaine).
-    <b>${LIBT.diff[0]}</b> : HECG_&lt;classe&gt; (ex. HECG_DCG3A = adresses @hecg.fr des étudiants de DCG3A), FORM-&lt;classe&gt; (formateurs de la classe), HECG / HECG_AIX (campus) — portés par une fiche « 📧 Liste ».
+    <b>${LIBT.diff[0]}</b> : HECG_&lt;classe&gt; (ex. HECG_DCG3A = adresses @hecg.fr des étudiants de DCG3A), FORM-&lt;classe&gt; (formateurs de la classe), HECG / HECG_AIX (campus) — une fiche par adresse @hecg.fr, au nom de la personne (aucune fiche « Liste »).
     <b>${LIBT.perso[0]}</b> : classe, statut, Formateurs, Encadrants, MA-… — uniquement les adresses personnelles.
     Vos ajustements (➕ / ✖) s'ajoutent aux règles automatiques et sont conservés dans la feuille LIBELLES_AJUSTEMENTS ; ils arrivent dans Gmail à la prochaine mise à jour (bouton ⚡ ou synchro de 2 h). Chaque mise à jour fait d'abord une sauvegarde intégrale du compte (restaurable dans l'onglet Contacts).</p>${majTxt}</div>`;
   if (!V) return tete + '<div class="card text-gray-400">Lecture des libellés depuis le CRM…</div>';
@@ -455,7 +455,7 @@ function vContacts() {
     <button class="btn ora" onclick="corrigerContacts(this)" ${C && !C.erreur ? '' : 'disabled'}>🧹 Corriger maintenant ${S.ctCompte ? 'ce compte' : 'tous les comptes'}</button></div>
     <p class="text-xs text-gray-500 mb-3">Compare chaque fiche Google Contacts des comptes synchronisés avec le CRM (étudiants, MA / entreprises, formateurs, encadrants).
     Correction : <b>sauvegarde intégrale du compte d'abord</b> (restaurable ci-dessous), puis une seule fiche par personne — les anciennes fiches « de diffusion » (adresse @hecg.fr seule) et les doublons
-    sont fusionnés dans la fiche unique (classe, statut, MA-…, adresses perso + @hecg.fr), un seul numéro (celui du CRM) ; les libellés HECG, HECG_… et FORM-… sont portés par des fiches « 📧 Liste » ne contenant que les adresses @hecg.fr,
+    sont fusionnés dans la fiche unique (classe, statut, MA-…, adresses perso + @hecg.fr), un seul numéro (celui du CRM) ; les libellés HECG, HECG_… et FORM-… sont portés par une fiche par adresse @hecg.fr (au nom de la personne, sans adresse perso),
     et un numéro du CRM est retiré des autres fiches qui le portent. Nom, prénom, entreprise et tuteur sont conservés. La synchro automatique de 2 h applique ces mêmes règles chaque nuit (avec sauvegarde).</p>`;
   if (!C) return `<div class="card">${tete}<div class="text-gray-400">Vérification en cours (lecture de toutes les fiches de chaque compte, ~1 min)…</div></div>`;
   if (C.erreur) return `<div class="card">${tete}<div class="text-red-600 font-bold">${esc(C.erreur)}</div></div>`;
@@ -509,7 +509,7 @@ async function corrigerContacts(btn) {
   const C = S.ct; if (!C || C.erreur) return;
   const cibles = S.ctCompte ? [S.ctCompte] : C.comptes.filter(c => !c.erreur).map(c => c.compte);
   const nbD = C.comptes.reduce((a, c) => a + (c.nbDoublons || 0), 0), nbT = C.comptes.reduce((a, c) => a + (c.nbTelFix || 0) + (c.nbOrphelins || 0), 0);
-  if (!confirm(`Corriger ${cibles.length} compte(s) :\n• sauvegarde intégrale de chaque compte d'abord (restaurable)\n• une fiche « 📧 Liste » @hecg.fr par libellé HECG/HECG_/FORM-\n• ${nbD} fiche(s) en double → corbeille Google Contacts\n• ${nbT} fiche(s) ramenée(s) à un seul numéro\n\nContinuer ?`)) return;
+  if (!confirm(`Corriger ${cibles.length} compte(s) :\n• sauvegarde intégrale de chaque compte d'abord (restaurable)\n• une fiche @hecg.fr par personne pour les libellés HECG/HECG_/FORM-\n• ${nbD} fiche(s) en double → corbeille Google Contacts\n• ${nbT} fiche(s) ramenée(s) à un seul numéro\n\nContinuer ?`)) return;
   const fin = occupe(btn, 'Correction…'); const res = [];
   for (const compte of cibles) {
     const r = await api('pilotage', { op: 'contactsCorriger', compte });
