@@ -90,6 +90,7 @@
                 <button onclick="completerSiretsNavigateur()" id="btnSiretLot" class="hidden px-5 py-3 bg-white border border-indigo-600/30 rounded-2xl text-xs font-black text-indigo-700 hover:bg-indigo-50 transition shadow-sm" title="Administrateurs : retrouve le SIRET de toutes les entreprises qui n'en ont pas, à partir de leur nom et de leur adresse (répertoire SIRENE)">🔢 Compléter les SIRET</button>
                 <button onclick="normaliserAdresses()" id="btnNormAdr" class="hidden px-5 py-3 bg-white border border-[#1A4E8A]/30 rounded-2xl text-xs font-black text-[#1A4E8A] hover:bg-blue-50 transition shadow-sm" title="Administrateurs : une seule adresse par entreprise + mise en conformité avec la Base Adresse Nationale">🧭 Normaliser les adresses</button>
                 <button onclick="toggleMap()" id="btnToggleMap" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">🗺️ Carte</button>
+                <button onclick="openAddContact(null, true)" class="px-5 py-3 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-100 hover:scale-105 transition-transform" title="Créer une entreprise à partir de son SIRET : nom, adresse, activité, effectif et dirigeants récupérés automatiquement (répertoire SIRENE)">🏢 Nouvelle entreprise (SIRET)</button>
                 <button onclick="openAddContact()" class="px-6 py-3 bg-[#F26522] text-white rounded-2xl font-black text-sm shadow-lg shadow-orange-100 hover:scale-105 transition-transform">+ Nouveau Contact</button>
             </div>
         </div>
@@ -118,6 +119,16 @@
                         <input type="text" id="editEntNom" class="text-3xl font-black text-slate-800 bg-transparent border-b-2 border-transparent focus:border-[#F26522] outline-none w-full transition-colors" title="Cliquer pour modifier le nom de l'entreprise">
                         <p class="text-slate-400 font-bold text-xs mt-1" id="editEntRef"></p>
                         <div class="flex items-center gap-2 mt-1 flex-wrap"><p id="dossierAdresse" class="text-xs text-slate-500 font-medium"></p><span id="dossierAdresseBadge"></span><button type="button" onclick="editAdresseDossier()" class="text-[10px] font-black text-[#1A4E8A] hover:underline">✏️ Modifier l'adresse</button></div>
+                        <div class="flex items-center gap-2 mt-1 flex-wrap"><span class="text-[10px] font-black uppercase text-slate-400">SIRET</span><span id="dossierSiret" class="text-xs font-mono font-bold text-slate-600"></span><button type="button" onclick="editSiretDossier()" class="text-[10px] font-black text-[#1A4E8A] hover:underline">✏️ Saisir / rechercher</button></div>
+                        <div id="dossierSiretEdit" class="hidden mt-2 p-3 rounded-2xl border border-indigo-100 bg-indigo-50/40">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input id="dossierSiretInput" type="text" inputmode="numeric" maxlength="17" placeholder="SIRET (14 chiffres)" onkeydown="if(event.key==='Enter'){event.preventDefault();verifierSiretDossier();}" class="border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono w-52 outline-none focus:ring-2 focus:ring-indigo-400">
+                                <button type="button" onclick="verifierSiretDossier()" class="px-3 py-2 rounded-xl bg-white border border-indigo-200 text-indigo-700 text-xs font-black hover:bg-indigo-50">🔎 Récupérer les infos</button>
+                                <button type="button" onclick="enregistrerSiretDossier()" class="px-3 py-2 rounded-xl bg-[#1A4E8A] text-white text-xs font-black hover:opacity-90">Enregistrer</button>
+                                <button type="button" onclick="document.getElementById('dossierSiretEdit').classList.add('hidden')" class="px-3 py-2 rounded-xl text-slate-500 text-xs font-bold hover:bg-slate-100">Annuler</button>
+                            </div>
+                            <div id="dossierSiretRes" class="mt-2"></div>
+                        </div>
                     </div>
                 </div>
                 <div class="flex items-center space-x-4">
@@ -522,6 +533,7 @@
             document.getElementById('editEntRef').innerText = "ID SYSTÈME : " + ent.id;
             document.getElementById('dossierAdresse').innerText = "📍 " + (HecgAdresse.texte(ent) || "Adresse non renseignée");
             document.getElementById('dossierAdresseBadge').innerHTML = HecgAdresse.badge({ adresse: ent.adresse, cp: ent.cp, ville: ent.ville, statut: ent.adrStatut });
+            afficherSiretDossier(ent);
             
             document.getElementById('dossierContacts').innerHTML = (ent.contacts || []).map(c => `
                 <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex justify-between items-center group/item transition-all hover:bg-white hover:shadow-md">
@@ -763,7 +775,7 @@
         }
 
         // --- 5. AJOUT DE CONTACT & DOUBLONS ---
-        function openAddContact(idEnt = null) {
+        function openAddContact(idEnt = null, focusSiret = false) {
             document.getElementById('addContactForm').reset();
             document.getElementById('addContIsMA').checked = false;
             document.getElementById('maStudentBlock').classList.add('hidden');
@@ -784,6 +796,7 @@
                 _afficherAdresseNouveauContact(null, false);
             }
             document.getElementById('addContactModal').classList.add('modal-active');
+            if (!idEnt && focusSiret) setTimeout(() => { const i = document.getElementById('addContSiret'); if (i) i.focus(); }, 50);
         }
 
         function closeAddContact() {
@@ -1152,6 +1165,71 @@
                     _afficherAdresseNouveauContact(_newEntAdr, false);
                 }
             });
+        }
+        // ── SIRET dans la fiche entreprise (siret.gs) ──
+        function _fmtSiret(x) { x = String(x || '').replace(/\D/g, ''); if (x.length === 13) x = '0' + x; return x.replace(/^(\d{3})(\d{3})(\d{3})(\d{5})$/, '$1 $2 $3 $4'); }
+        function afficherSiretDossier(ent) {
+            const el = document.getElementById('dossierSiret'); if (!el) return;
+            const v = _fmtSiret(ent.siret).replace(/\s/g, '');
+            el.innerHTML = v ? `<a href="https://annuaire-entreprises.data.gouv.fr/etablissement/${v}" target="_blank" rel="noopener" class="hover:underline" title="Voir la fiche officielle (annuaire des entreprises)">${_fmtSiret(v)}</a>` : '<span class="text-slate-300 font-sans font-medium">non renseigné</span>';
+            document.getElementById('dossierSiretEdit').classList.add('hidden');
+        }
+        let _siretDossierInfo = null;
+        function editSiretDossier() {
+            const ent = allPartners.find(p => String(p.id) === String(currentId)); if (!ent) return;
+            _siretDossierInfo = null;
+            document.getElementById('dossierSiretEdit').classList.remove('hidden');
+            const i = document.getElementById('dossierSiretInput'); i.value = _fmtSiret(ent.siret).replace(/\s/g, ''); i.focus();
+            document.getElementById('dossierSiretRes').innerHTML = '';
+        }
+        async function verifierSiretDossier() {
+            const brut = document.getElementById('dossierSiretInput').value.replace(/\D/g, '');
+            const box = document.getElementById('dossierSiretRes');
+            if (!/^\d{14}$/.test(brut)) { box.innerHTML = '<p class="text-[11px] font-bold text-red-500">Saisissez un SIRET de 14 chiffres.</p>'; return null; }
+            box.innerHTML = '<p class="text-[11px] text-slate-400 italic">Recherche dans le répertoire SIRENE…</p>';
+            try {
+                const j = await fetch('https://recherche-entreprises.api.gouv.fr/search?per_page=1&q=' + brut).then(r => r.json());
+                const r = (j.results || [])[0];
+                const e = r ? ((r.matching_etablissements || []).concat(r.siege ? [r.siege] : [])).find(x => x.siret === brut) : null;
+                if (!r || !e) { box.innerHTML = '<p class="text-[11px] font-bold text-red-500">Aucun établissement trouvé pour ce SIRET. Vérifiez le numéro.</p>'; return null; }
+                let voie = [e.numero_voie, e.indice_repetition, e.type_voie, e.libelle_voie].filter(Boolean).join(' ');
+                if (!voie && e.adresse) voie = String(e.adresse).replace(/\s*\b\d{5}\b.*$/, '').trim();
+                const dir = (r.dirigeants || []).slice(0, 3).map(d => d.nom ? _casseEnt((d.prenoms || '') + ' ' + d.nom) + (d.qualite ? ' (' + d.qualite + ')' : '') : _casseEnt(d.denomination || '')).filter(Boolean);
+                const lignes = [['Raison sociale', r.nom_complet], ['SIRET', e.siret + (e.est_siege ? ' (siège)' : ' (établissement secondaire)')],
+                    ['Adresse', e.adresse || ''], ['Activité (NAF)', (e.activite_principale || r.activite_principale || '') + (r.libelle_activite_principale ? ' — ' + r.libelle_activite_principale : '')],
+                    ['Effectif', _TRANCHES[e.tranche_effectif_salarie || r.tranche_effectif_salarie] || 'non renseigné'],
+                    ['Création', r.date_creation ? r.date_creation.split('-').reverse().join('/') : ''], ['Dirigeant(s)', dir.join(', ')]].filter(x => x[1]);
+                _siretDossierInfo = { siret: e.siret, note: '🏛️ Fiche SIRENE — ' + lignes.map(x => x[0] + ' : ' + x[1]).join(' · '),
+                    adr: { adresse: _casseEnt(voie), complement: e.complement_adresse ? _casseEnt(e.complement_adresse) : '', cp: e.code_postal || '', ville: _casseEnt(e.libelle_commune || ''), lat: Number(e.latitude) || '', lon: Number(e.longitude) || '', statut: 'SIRENE', siret: e.siret } };
+                const ferme = e.etat_administratif === 'F' || r.etat_administratif === 'C';
+                box.innerHTML = `<div class="p-3 rounded-xl border ${ferme ? 'bg-red-50 border-red-200' : 'bg-emerald-50 border-emerald-200'} text-[11px] space-y-0.5">
+                    ${ferme ? '<p class="font-black text-red-600">⚠️ Établissement FERMÉ selon l\'INSEE.</p>' : '<p class="font-black text-emerald-700">✅ Établissement trouvé (répertoire SIRENE de l\'INSEE)</p>'}
+                    ${lignes.map(x => `<div><span class="text-slate-400 font-bold">${_escS(x[0])} :</span> <span class="text-slate-700">${_escS(x[1])}</span></div>`).join('')}
+                    <label class="flex items-center gap-2 mt-2 font-bold text-slate-600"><input type="checkbox" id="dossierSiretAdr" class="accent-indigo-600"> Remplacer aussi l'adresse de l'entreprise par l'adresse officielle</label>
+                    <label class="flex items-center gap-2 font-bold text-slate-600"><input type="checkbox" id="dossierSiretNote" checked class="accent-indigo-600"> Ajouter ces informations en note sur la fiche</label></div>`;
+                return _siretDossierInfo;
+            } catch (err) { box.innerHTML = '<p class="text-[11px] font-bold text-red-500">Répertoire SIRENE indisponible — vous pouvez quand même enregistrer le numéro.</p>'; return null; }
+        }
+        async function enregistrerSiretDossier() {
+            const ent = allPartners.find(p => String(p.id) === String(currentId)); if (!ent) return;
+            const brut = document.getElementById('dossierSiretInput').value.replace(/\D/g, '');
+            if (brut && brut.length !== 14) return alert("Le SIRET doit comporter 14 chiffres.");
+            if (!brut && !confirm("Effacer le SIRET de cette entreprise ?")) return;
+            const info = _siretDossierInfo && _siretDossierInfo.siret === brut ? _siretDossierInfo : null;
+            const res = await apiPost({ action: 'saveSiretEntreprise', id_entreprise: ent.id, siret: brut, source: info ? 'vérifié SIRENE' : 'saisie manuelle' });
+            if (!res || !res.success) return alert("❌ " + ((res && res.message) || "SIRET non enregistré."));
+            ent.siret = res.siret || '';
+            const cAdr = document.getElementById('dossierSiretAdr'), cNote = document.getElementById('dossierSiretNote');
+            if (info && cAdr && cAdr.checked) {
+                const a = info.adr;
+                const r2 = await apiPost({ action: 'updateEnterprise', id_entreprise: ent.id, adresse: a.adresse, complement: a.complement, cp: a.cp, ville: a.ville, lat: a.lat, lon: a.lon, adrStatut: a.statut, siret: a.siret });
+                if (r2 && r2.success) { const n = r2.adresse || a; Object.assign(ent, { adresse: n.adresse, complement: n.complement, cp: n.cp, ville: n.ville, lat: n.lat, lon: n.lon, adrStatut: n.statut }); }
+            }
+            if (info && cNote && cNote.checked) {
+                try { await apiPost({ action: 'addPartnerNote', id_entreprise: ent.id, texte: info.note }); } catch (eN) {}
+            }
+            openDossier(ent.id);
+            loadPartners(true);
         }
         function editAdresseDossier() {
             const ent = allPartners.find(p => String(p.id) === String(currentId));

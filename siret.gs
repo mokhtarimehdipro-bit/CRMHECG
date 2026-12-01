@@ -146,3 +146,72 @@ function _siretRapport_(ss, ecrits, incertains, par) {
   ws.getRange(2, 1, 1, 7).setFontWeight("bold").setBackground("#1A4E8A").setFontColor("#ffffff");
   ws.setFrozenRows(2);
 }
+
+// =============================================================================
+//  RÉPARATION DE LA COLONNE SIRET (demande direction 2026-12-01)
+//  • colonne passée au format texte (sinon toute réécriture de ligne transforme le SIRET en
+//    nombre et supprime son 0 initial : « 06780391600096 » devenait « 6780391600096 ») ;
+//  • SIRET à 13 chiffres → 0 initial restauré ;
+//  • chaque contact d'une entreprise reçoit le SIRET de l'entreprise s'il n'en a pas
+//    (un SIRET déjà présent sur une ligne n'est jamais remplacé par un autre).
+//  Lancée une fois automatiquement (propriété SIRET_REPARE_V1) et à la demande (action reparerSirets).
+// =============================================================================
+function _siretReparer_(ss) {
+  var ws = getSheetSafe(ss, "PARTENARIAT");
+  var C = _adrCols_(ws);
+  var n = ws.getLastRow();
+  if (n < 2) return { lignes: 0, zeros: 0, propages: 0, entreprises: 0 };
+  var colRg = ws.getRange(2, C.siret + 1, ws.getMaxRows() - 1, 1);
+  colRg.setNumberFormat("@");
+  var ids = ws.getRange(2, 2, n - 1, 1).getValues();
+  var rg = ws.getRange(2, C.siret + 1, n - 1, 1);
+  var col = rg.getValues();
+  var parEnt = {}, zeros = 0, propages = 0, modif = false;
+  for (var i = 0; i < col.length; i++) {
+    var brut = String(col[i][0] == null ? "" : col[i][0]).replace(/\D/g, "");
+    var s = _siretNorm_(brut);
+    if (s && s !== String(col[i][0])) { if (brut.length === 13) zeros++; col[i][0] = s; modif = true; }
+    var id = String(ids[i][0] || "").trim().toUpperCase();
+    if (id && s) { var f = parEnt[id] = parEnt[id] || {}; f[s] = (f[s] || 0) + 1; }
+  }
+  var choix = {};
+  Object.keys(parEnt).forEach(function (id) {
+    var f = parEnt[id], best = "", m = 0;
+    Object.keys(f).forEach(function (s) { if (f[s] > m || (f[s] === m && _siretValide_(s) && !_siretValide_(best))) { m = f[s]; best = s; } });
+    choix[id] = best;
+  });
+  for (var j = 0; j < col.length; j++) {
+    var idj = String(ids[j][0] || "").trim().toUpperCase();
+    if (idj && choix[idj] && !_siretNorm_(col[j][0])) { col[j][0] = choix[idj]; propages++; modif = true; }
+  }
+  if (modif) rg.setValues(col);
+  try { _invalidatePartnersCache_(); } catch (eC) {}
+  return { lignes: col.length, zeros: zeros, propages: propages, entreprises: Object.keys(choix).length };
+}
+
+function _siretReparerAuto_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty("SIRET_REPARE_V1")) return;
+  var ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    var r = _siretReparer_(ss);
+    props.setProperty("SIRET_REPARE_V1", new Date().toISOString());
+    logAction("Système", "Administrateur", "Modification", "Entreprises — SIRET",
+      "PARTENARIAT", "Réparation des SIRET : " + r.entreprises + " entreprises avec SIRET, " + r.zeros + " zéro(s) initial(aux) restauré(s), " + r.propages + " contact(s) complété(s) avec le SIRET de leur entreprise");
+  } finally { lock.releaseLock(); }
+}
+
+/** Action admin : relance la réparation à la demande. */
+function handleReparerSirets(p, ss) {
+  var isAdmin = String(p.roleAuteur || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
+  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var r = _siretReparer_(ss);
+    logAction(p.nomAuteur || p.idAuteur || "", p.roleAuteur || "", "Modification", "Entreprises — SIRET", "PARTENARIAT",
+      "Réparation des SIRET : " + r.zeros + " zéro(s) restauré(s), " + r.propages + " contact(s) complété(s)");
+    return createJsonResponse({ success: true, resultat: r });
+  } finally { lock.releaseLock(); }
+}

@@ -57,8 +57,22 @@ function _adrDeLigne_(row, C) {
     adresse: _adrVide_(row[10]), cp: _adrVide_(row[11]), ville: _adrVide_(row[12]),
     complement: _adrVide_(g("complement")),
     lat: isFinite(lat) && lat ? lat : "", lon: isFinite(lon) && lon ? lon : "",
-    statut: String(g("statut") || "").trim(), siret: String(g("siret") || "").replace(/\s/g, "")
+    statut: String(g("statut") || "").trim(), siret: _siretNorm_(g("siret"))
   };
+}
+
+// SIRET lu dans la feuille : chiffres seuls ; un SIRET stocké en nombre perd son 0 initial
+// (13 chiffres) → on le restaure.
+function _siretNorm_(v) {
+  var s = String(v == null ? "" : v).replace(/\D/g, "");
+  if (s.length === 13) s = "0" + s;
+  return s.length === 14 ? s : "";
+}
+// SIRET d'une entreprise = celui de n'importe laquelle de ses lignes (la plus fréquente)
+function _siretDesLignes_(lignes) {
+  var f = {}, best = "", n = 0;
+  (lignes || []).forEach(function (a) { if (a && a.siret) { f[a.siret] = (f[a.siret] || 0) + 1; if (f[a.siret] > n) { n = f[a.siret]; best = a.siret; } } });
+  return best;
 }
 
 // « x », « . », « - » ou espaces = vide
@@ -329,6 +343,10 @@ function _adrGeocoderUnitaires_(items, typeCommune) {
 // Adresse de référence d'une entreprise (lignes déjà lues) : une ligne vérifiée
 // l'emporte, sinon la plus complète / la plus fréquente.
 function _adrReference_(lignes) {
+  var ref = _adrReferenceBrute_(lignes), siret = ref.siret || _siretDesLignes_(lignes);
+  return siret === ref.siret ? ref : Object.assign({}, ref, { siret: siret });
+}
+function _adrReferenceBrute_(lignes) {
   var verif = lignes.filter(function (a) { return ADR_STATUTS_OK[a.statut] && a.lat; })[0];
   if (verif) return verif;
   var freq = {};
@@ -896,6 +914,7 @@ function auditAdressesTick() {
   try { if (typeof _msgRelances_ === 'function') _msgRelances_(); } catch (eM) { console.error('relances messagerie : ' + eM); }   // messages non vus > 10 min (messagerie.gs)
   try { if (typeof _exsuiviAuto_ === 'function') _exsuiviAuto_(); } catch (eX) { console.error('relances sujets examens blancs : ' + eX); }   // J-30, J-14 puis chaque jour (exsim_suivi.gs)
   try { if (typeof _rdvRappelsAuto_ === 'function') _rdvRappelsAuto_(); } catch (eR2) { console.error('rappels RDV J-3 : ' + eR2); }   // rappel étudiant 3 jours avant le RDV (vs_suivi.gs)
+  try { if (typeof _siretReparerAuto_ === 'function') _siretReparerAuto_(); } catch (eSi) { console.error('réparation SIRET : ' + eSi); }   // une fois (siret.gs)
   try { _relCandAuto_(); } catch (eC) { console.error('relance candidatures : ' + eC); }   // relance quotidienne 9 h, jours ouvrés (relances.gs)
   try { if (typeof _ofAuto_ === 'function') _ofAuto_(t0); } catch (eO) { console.error('offres (lieux / partages) : ' + eO); }   // offres_lieux.gs
   try { if (typeof _maintAuto_ === 'function') _maintAuto_(); } catch (eM) { console.warn('tickets : ' + eM); }   // formulaires.gs — numérotation

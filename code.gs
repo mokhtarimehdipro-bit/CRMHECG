@@ -429,6 +429,7 @@ function doPostInner_(e) {
       // --- SIRET des entreprises (siret.gs) ---
       case 'saveSiretEntreprise': return handleSaveSiretEntreprise(params, ss);
       case 'completerSirets':     return handleCompleterSirets(params, ss);
+      case 'reparerSirets':       return handleReparerSirets(params, ss);
       // --- Vie scolaire : RDV en entreprise, comparatif directeurs, examens officiels (vs_suivi.gs) ---
       case 'getRdv':                  return handleGetRdv(params, ss);
       case 'saveRdv':                 return handleSaveRdv(params, ss);
@@ -5108,6 +5109,12 @@ function handleUpdateEnterprise(p, ss) {
     const majAdresse = p.adresse !== undefined || p.cp !== undefined || p.ville !== undefined;
     const adrC = majAdresse ? _adrCols_(sheet) : null;
     const adrNew = majAdresse ? _adrDepuisSaisie_(p) : null;
+    // Une adresse choisie sans SIRET (BAN, saisie libre) ne doit JAMAIS effacer le SIRET existant
+    if (adrNew && !adrNew.siret) {
+      const lignesEnt = [];
+      for (let k = 1; k < data.length; k++) if (String(data[k][1]).trim().toUpperCase() === idCible) lignesEnt.push(_adrDeLigne_(data[k], adrC));
+      adrNew.siret = _siretDesLignes_(lignesEnt);
+    }
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][1]).trim().toUpperCase() === idCible) {
         if (!found) {
