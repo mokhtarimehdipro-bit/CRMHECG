@@ -1,5 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  LISTES DE DIFFUSION = GROUPES GOOGLE WORKSPACE (décision direction 2026-11-30)
+//  ⚠️ 2026-12-01 : décision ANNULÉE par la direction — les libellés Contacts ne pointent PLUS vers ces groupes ;
+//  ils contiennent de nouveau les adresses (contacts_unicite.gs). Les groupes restent tenus à jour pour la clarté du domaine.
+//  (historique) LISTES DE DIFFUSION = GROUPES GOOGLE WORKSPACE (décision direction 2026-11-30)
 //  Problème : une fiche Contacts « 📧 Liste HECG_Formateurs » contenant les adresses des personnes faisait
 //  apparaître la liste dans Gmail dès qu'on tapait l'adresse d'une personne (ex. a.mhoudini@hecg.fr).
 //  Solution : chaque libellé de diffusion pointe vers UNE adresse de groupe Workspace ; la fiche « Liste »
@@ -36,6 +38,7 @@ function _lgCibles_(ss) {
   _lgClassesPilotage_(ss).forEach(function (c) { classes[c.cle] = c; });
   listes.forEach(function (L) {
     var l = L.nom, m;
+    if (SC2_LISTES_MASQUEES.indexOf(l) !== -1) return;   // liste supprimée (décision direction 2026-11-30)
     if ((m = /^HECG_(.+)$/.exec(l)) && classes[m[1]]) cibles[l] = { groupe: classes[m[1]].etu, nom: "Étudiants " + classes[m[1]].classe, membres: classes[m[1]].etuMembres };
     else if ((m = /^FORM-(.+)$/.exec(l)) && classes[m[1]]) cibles[l] = { groupe: classes[m[1]].form, nom: "Formateurs " + classes[m[1]].classe, membres: classes[m[1]].formMembres };
     else cibles[l] = { groupe: "liste-" + _pilSlug_(l) + "@" + PIL_DOMAINE, nom: "Liste " + l, membres: L.emails, liste: true };
@@ -92,4 +95,3 @@ function synchroGroupesListes() {
   var r = synchroGroupesListes_(SpreadsheetApp.getActiveSpreadsheet(), 300000);
   Logger.log(Object.keys(r.correspondance).sort().map(function (l) { return l + " → " + r.correspondance[l]; }).join("\n"));
 }
-

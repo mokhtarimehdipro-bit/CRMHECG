@@ -165,3 +165,71 @@ function handleWorkspaceComptes(p, ss) {
 }
 // À lancer UNE fois dans l'éditeur : autorise la gestion des comptes et des unités (droits admin.directory.user / orgunit)
 function autoriserGestionComptesWorkspace() { Logger.log(_wsComptes_().length + " comptes lus ; unités : " + (_wsFetch_("get", "/customer/my_customer/orgunits?type=all").organizationUnits || []).length); }
+
+// ════════════════════════════════════════════════════════════════════════════
+//  ADRESSES @hecg.fr DES ÉTUDIANTS (colonne AA « Mail HECG ») — demande direction 2026-11-30
+//  Complète / corrige la colonne AA depuis l'annuaire Workspace :
+//   1) AA vide, invalide, hors domaine ou inexistante dans Workspace ;
+//   2) source : adresse @hecg.fr présente dans la colonne E (mail perso), sinon compte Workspace
+//      UNIQUE portant le même nom (hors comptes des adultes / de la direction, hors compte déjà pris par une autre fiche).
+//  Une adresse perso trouvée en AA est déplacée en E si E est vide ou ne contient qu'une @hecg.fr.
+//  Avant / après journalisés dans la feuille MAJ_MAILS_HECG + mouchard.
+// ════════════════════════════════════════════════════════════════════════════
+var WS_MAJ_MAILS_H = ["Date", "Par", "ID", "Étudiant", "Typologie", "Mail HECG avant", "Mail HECG après", "Mail perso avant", "Mail perso après", "Méthode"];
+function _wsMailsEtudiants_(ss, appliquer, par) {
+  ss = ss || SpreadsheetApp.getActiveSpreadsheet();
+  var comptes = _wsComptes_(), parMail = {}, parNom = {}, exclus = {};
+  ((typeof SC2_TARGET_USERS !== "undefined" ? SC2_TARGET_USERS : []).concat(PIL_ADMINS)).forEach(function (m) { exclus[String(m).toLowerCase()] = 1; });
+  _wsAdultes_(ss).forEach(function (a) { a.mails.forEach(function (m) { exclus[m] = 1; }); });
+  comptes.forEach(function (c) {
+    parMail[c.email] = c; c.alias.forEach(function (a) { parMail[a] = c; });
+    if (c.admin || exclus[c.email]) return;
+    [_vsuNorm_(c.prenomWs + " " + c.nomWs), _vsuNorm_(c.nomWs + " " + c.prenomWs), _vsuNorm_(c.nom)].forEach(function (k) { if (k) { parNom[k] = parNom[k] || []; if (parNom[k].indexOf(c) === -1) parNom[k].push(c); } });
+  });
+  var ws = getSheetSafe(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), pris = {};
+  for (var i = 1; i < d.length; i++) { var a0 = String(d[i][26] || "").trim().toLowerCase(); if (a0 && parMail[a0]) pris[parMail[a0].email] = String(d[i][0]).trim(); }
+  var props = [], sansCompte = [], homonymes = [];
+  for (var r = 1; r < d.length; r++) {
+    var id = String(d[r][0] || "").trim(); if (!id || id.toUpperCase() === "ETU000X") continue;
+    var nom = String(d[r][2] || "").trim(), prenom = String(d[r][3] || "").trim(), typo = String(d[r][20] || "").trim();
+    var aa = String(d[r][26] || "").trim(), aaL = aa.toLowerCase(), perso = String(d[r][4] || "").trim(), persoL = perso.toLowerCase();
+    var aaOk = /@hecg\.fr$/.test(aaL) && !!parMail[aaL];
+    var persoHecg = /@hecg\.fr$/.test(persoL);
+    if (aaOk) continue;   // colonne E jamais vidée (d'autres modules l'utilisent) ; les fiches Contacts ignorent déjà les @hecg.fr
+    var cand = null, how = "";
+    if (persoHecg && parMail[persoL]) { cand = parMail[persoL]; how = "adresse @hecg.fr trouvée dans la colonne Mail perso"; }
+    else {
+      var l = (parNom[_vsuNorm_(prenom + " " + nom)] || []).filter(function (c) { return !pris[c.email] || pris[c.email] === id; });
+      if (l.length === 1) { cand = l[0]; how = "compte Workspace au même nom"; }
+      else if (l.length > 1) { homonymes.push(prenom + " " + nom + " (" + id + ") : " + l.map(function (c) { return c.email; }).join(", ")); continue; }
+    }
+    if (!cand) { if (/inscrit/i.test(typo)) sansCompte.push(prenom + " " + nom + " (" + id + ", " + typo + ")" + (aa ? " — Mail HECG actuel : " + aa : "")); continue; }
+    if (pris[cand.email] && pris[cand.email] !== id) { homonymes.push(prenom + " " + nom + " (" + id + ") : " + cand.email + " déjà sur la fiche " + pris[cand.email]); continue; }
+    var nvPerso = perso;
+    if (aa && !/@hecg\.fr$/.test(aaL) && (!nvPerso || persoHecg || nvPerso.toLowerCase() === aaL)) nvPerso = aa;   // adresse perso saisie dans « Mail HECG » → colonne E   // adresse perso saisie dans « Mail HECG »
+    props.push({ ligne: r + 1, id: id, nom: prenom + " " + nom, typo: typo, avant: aa, apres: cand.email, persoAvant: perso, persoApres: nvPerso, methode: how });
+    pris[cand.email] = id;
+  }
+  if (appliquer && props.length) {
+    var jr = _vsxSheet_(ss, "MAJ_MAILS_HECG", WS_MAJ_MAILS_H), now = new Date();
+    props.forEach(function (p) {
+      ws.getRange(p.ligne, 27).setValue(p.apres);
+      if (p.persoApres !== p.persoAvant) ws.getRange(p.ligne, 5).setValue(p.persoApres);
+      try { _invalidateStudentDetailsCache_(p.id); } catch (e) {}
+    });
+    jr.getRange(jr.getLastRow() + 1, 1, props.length, WS_MAJ_MAILS_H.length).setValues(props.map(function (p) { return [now, par || "", p.id, p.nom, p.typo, p.avant, p.apres, p.persoAvant, p.persoApres, p.methode]; }));
+    try { bumpDataVersion_(); } catch (e) {}
+    try { _invalidateStudentAlertsCache_(); } catch (e) {}
+    logAction(par || "Direction", "", "Modification", "Étudiants — adresses @hecg.fr", props.length + " fiche(s)", "Colonne Mail HECG complétée/corrigée depuis l'annuaire Workspace (avant/après : feuille MAJ_MAILS_HECG) — "
+      + props.slice(0, 40).map(function (p) { return p.id + " " + (p.avant || "∅") + " → " + p.apres; }).join(" ; "));
+  }
+  return { props: props, sansCompte: sansCompte, homonymes: homonymes };
+}
+function _wsMailsLog_(R, titre) {
+  var nl = String.fromCharCode(10);
+  Logger.log(titre + " : " + R.props.length + " fiche(s)" + nl + R.props.map(function (p) { return p.id + " | " + p.nom + " | " + p.typo + " | " + (p.avant || "∅") + " → " + p.apres + (p.persoApres !== p.persoAvant ? " | perso : " + (p.persoAvant || "∅") + " → " + (p.persoApres || "∅") : "") + " | " + p.methode; }).join(nl));
+  Logger.log("Inscrits / préinscrits sans compte Workspace trouvé (" + R.sansCompte.length + ") :" + nl + R.sansCompte.join(nl));
+  Logger.log("Cas ambigus non traités (" + R.homonymes.length + ") :" + nl + R.homonymes.join(nl));
+}
+function apercuMailsHecgEtudiants() { _wsMailsLog_(_wsMailsEtudiants_(null, false), "APERÇU (rien n'est modifié)"); }
+function corrigerMailsHecgEtudiants() { _wsMailsLog_(_wsMailsEtudiants_(null, true, "Direction (éditeur)"), "CORRIGÉ"); }

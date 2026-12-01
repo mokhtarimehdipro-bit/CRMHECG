@@ -104,7 +104,7 @@ function _pilPreparer_(ss) {
     var voulu = {
       etu: c.etudiants.filter(function (e) { return e.email; }).map(function (e) { return e.email; }),
       form: (c.formateurs === null ? formateurs.filter(function (f) { return !f.sorti && f.classes.indexOf(c.classe) !== -1; }).map(function (f) { return f.id; }) : c.formateurs)
-        .map(function (id) { return fParId[id] ? fParId[id].email : ""; }).filter(Boolean)
+        .map(function (id) { return fParId[id] && /@hecg\.fr$/.test(fParId[id].email) ? fParId[id].email : ""; }).filter(Boolean)   // groupes @hecg.fr uniquement
     };
     c.etudiants.filter(function (e) { return !e.email; }).forEach(function (e) { verif.push({ classe: c.classe, etudiant: e.nom, id: e.id, probleme: "Inscrit / préinscrit sans adresse @hecg.fr dans sa fiche : ne peut pas être ajouté au groupe" }); });
     [["etu", c.etu, "Étudiants " + c.classe], ["form", c.form, "Formateurs " + c.classe]].forEach(function (x) {
@@ -385,6 +385,29 @@ function handlePilotage(p, ss) {
       sc2Reprendre_(String(p.compte || ""));
       logAction(par, "", "Modification", "Pilotage Workspace — contacts Google", "Synchro réactivée", String(p.compte || ""));
       return createJsonResponse({ success: true });
+    }
+    if (op === "libelles") {
+      var VL = sc2PersonnesCrm(ss, { vue: true }).vue;
+      logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", "Vue des libellés", VL.diffusion.length + " libellé(s) @hecg.fr, " + VL.perso.length + " libellé(s) perso, " + VL.ajustements.length + " ajustement(s) manuel(s) actif(s)");
+      return createJsonResponse({ success: true, vue: VL });
+    }
+    if (op === "libelleAjuster") {
+      sc2AjusterLibelle_(ss, p.libelle, p.adresse, p.sens, p.note, par);
+      return createJsonResponse({ success: true });
+    }
+    if (op === "libelleAnnuler") {
+      sc2AnnulerAjustement_(ss, p.ligne, par);
+      return createJsonResponse({ success: true });
+    }
+    if (op === "libellesMaj") {
+      var cpt = String(p.compte || "");
+      if (SC2_TARGET_USERS.indexOf(cpt) === -1) return createJsonResponse({ success: false, message: "Compte non synchronisé : " + cpt });
+      if (sc2SyncSuspendue_(cpt)) return createJsonResponse({ success: true, compte: cpt, suspendu: true });
+      SC2_DERNIER_BILAN = null;
+      sc2SyncCompteComplet_(cpt, sc2PersonnesCrm(ss), Date.now() + 280000);
+      var BM = SC2_DERNIER_BILAN || {};
+      logAction(par, "", "Modification", "Pilotage Workspace — libellés Contacts", cpt, "Mise à jour immédiate des contacts (sauvegarde puis réécriture des fiches et libellés)" + ((BM.erreurs || []).length ? " — erreurs : " + BM.erreurs.join(" ; ") : ""));
+      return createJsonResponse({ success: true, compte: cpt, bilan: BM });
     }
     if (op === "annuaireTel") {
       var L = _pilAnnuaireTel_(ss);

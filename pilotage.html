@@ -34,6 +34,7 @@
     <div id="app" class="hidden">
       <div class="flex gap-2 flex-wrap mb-4">
         <button class="tab on" data-t="existants" onclick="onglet('existants')">🔎 Audit des groupes</button>
+        <button class="tab" data-t="libelles" onclick="onglet('libelles')">🏷️ Libellés Contacts (Gmail)</button>
         <button class="tab" data-t="groupes" onclick="onglet('groupes')">👥 Groupes de classes (préparer / importer)</button>
         <button class="tab" data-t="drive" onclick="onglet('drive')">🗂️ Drive — rapatriement GED</button>
         <button class="tab" data-t="comptes" onclick="onglet('comptes')">🚪 Comptes des sortis (étudiants &amp; formateurs)</button>
@@ -48,7 +49,7 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec";
 const U = JSON.parse(localStorage.getItem('user') || '{}');
 const ADMINS = ['m.mokhtari@hecg.fr', 'a.mhoudini@hecg.fr'];
-const S = { gw: null, gwFiltre: '', gwCat: 'tous', gwOuvert: {}, gwSel: new Set(), ctType: 'tous', sauv: null, ct: null, ctCompte: '', annu: null, selAnn: new Set(), t: 'existants', etat: null, plan: null, verif: null, ouvert: null, rap: null, comptes: null, selPlan: new Set(), selRap: {}, selCpt: new Set() };
+const S = { lib: null, libF: '', libType: 'tous', libOuvert: {}, maj: null, gw: null, gwFiltre: '', gwCat: 'tous', gwOuvert: {}, gwSel: new Set(), ctType: 'tous', sauv: null, ct: null, ctCompte: '', annu: null, selAnn: new Set(), t: 'existants', etat: null, plan: null, verif: null, ouvert: null, rap: null, comptes: null, selPlan: new Set(), selRap: {}, selCpt: new Set() };
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
 function msg(t, ok = true) { const m = $('msg'); m.textContent = t; m.style.background = ok ? '#065f46' : '#b91c1c'; m.style.color = '#fff'; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = 'none', 6000); }
@@ -60,8 +61,97 @@ async function api(action, data = {}) {
   } catch (e) { return { success: false, message: 'Erreur de connexion : ' + e.message }; }
 }
 function occupe(btn, txt) { if (!btn) return () => {}; const a = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ ' + txt; return () => { btn.disabled = false; btn.innerHTML = a; }; }
-function onglet(t) { S.t = t; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t)); rendre(); if (t === 'comptes' && !S.comptes) chargerComptes(); if (t === 'annuaire' && !S.annu) chargerAnnuaire(); if (t === 'contacts' && !S.ct) { chargerContacts(); chargerSauv(); } if (t === 'existants' && !S.gw) chargerGw(); }
-function rendre() { $('corps').innerHTML = S.t === 'existants' ? vGw() : S.t === 'groupes' ? vGroupes() : S.t === 'drive' ? vDrive() : S.t === 'annuaire' ? vAnnuaire() : S.t === 'contacts' ? vContacts() : vComptes(); }
+function onglet(t) { S.t = t; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t)); rendre(); if (t === 'comptes' && !S.comptes) chargerComptes(); if (t === 'annuaire' && !S.annu) chargerAnnuaire(); if (t === 'contacts' && !S.ct) { chargerContacts(); chargerSauv(); } if (t === 'existants' && !S.gw) chargerGw(); if (t === 'libelles' && !S.lib) chargerLib(); }
+function rendre() { $('corps').innerHTML = S.t === 'libelles' ? vLib() : S.t === 'existants' ? vGw() : S.t === 'groupes' ? vGroupes() : S.t === 'drive' ? vDrive() : S.t === 'annuaire' ? vAnnuaire() : S.t === 'contacts' ? vContacts() : vComptes(); }
+
+/* ───────── Libellés Google Contacts (issus du CRM) — visualisation + ajustements manuels ───────── */
+const COMPTES_SYNC = ['m.mokhtari@hecg.fr', 'a.mhoudini@hecg.fr', 'n.mas@hecg.fr', 'd.benyounes@hecg.fr', 'v.velcker@hecg.fr', 'contact@hecg.fr', 'k.bouhassane@hecg.fr', 'communication@hecg.fr'];
+async function chargerLib(btn) {
+  const fin = occupe(btn, 'Lecture…');
+  const r = await api('pilotage', { op: 'libelles' }); fin();
+  S.lib = r.success ? r.vue : { erreur: r.message }; if (S.t === 'libelles') rendre();
+}
+function filtreLib(v) { S.libF = v; rendre(); const i = $('libF'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
+function ouvrirLib(l) { S.libOuvert[l] ? delete S.libOuvert[l] : S.libOuvert[l] = 1; rendre(); }
+const LIBT = { diff: ['📧 adresses @hecg.fr', '#7c3aed', '#ede9fe'], perso: ['👤 adresses perso', '#047857', '#dcfce7'] };
+function vLib() {
+  const V = S.lib;
+  const majTxt = S.maj ? `<div class="mt-2 p-2 rounded-lg text-xs" style="background:${S.maj.fini ? '#dcfce7' : '#fef3c7'}">${S.maj.lignes.map(esc).join('<br>')}</div>` : '';
+  const tete = `<div class="card"><div class="flex flex-wrap items-center gap-2 mb-2"><h3 class="font-black text-[#1A4E8A] flex-1">🏷️ Libellés Google Contacts — tels qu'ils sont écrits sur les 8 comptes</h3>
+    <button class="btn" onclick="chargerLib(this)">🔄 Recharger</button>
+    <button class="btn ora" id="btnMaj" onclick="majContacts(this)" ${S.maj && !S.maj.fini ? 'disabled' : ''}>⚡ Mettre à jour les contacts maintenant (8 comptes)</button></div>
+    <p class="text-xs text-gray-500">Ces libellés viennent <b>directement du CRM</b> (ils n'ont aucun lien avec les groupes Google Workspace, qui restent à part pour la clarté du domaine).
+    <b>${LIBT.diff[0]}</b> : HECG_&lt;classe&gt; (ex. HECG_DCG3A = adresses @hecg.fr des étudiants de DCG3A), FORM-&lt;classe&gt; (formateurs de la classe), HECG / HECG_AIX (campus) — portés par une fiche « 📧 Liste ».
+    <b>${LIBT.perso[0]}</b> : classe, statut, Formateurs, Encadrants, MA-… — uniquement les adresses personnelles.
+    Vos ajustements (➕ / ✖) s'ajoutent aux règles automatiques et sont conservés dans la feuille LIBELLES_AJUSTEMENTS ; ils arrivent dans Gmail à la prochaine mise à jour (bouton ⚡ ou synchro de 2 h). Chaque mise à jour fait d'abord une sauvegarde intégrale du compte (restaurable dans l'onglet Contacts).</p>${majTxt}</div>`;
+  if (!V) return tete + '<div class="card text-gray-400">Lecture des libellés depuis le CRM…</div>';
+  if (V.erreur) return tete + `<div class="card text-red-600 font-bold">${esc(V.erreur)}</div>`;
+  const tous = V.diffusion.map(d => ({ t: 'diff', libelle: d.libelle, membres: d.membres })).concat(V.perso.map(d => ({ t: 'perso', libelle: d.libelle, membres: d.membres })));
+  const f = S.libF.trim().toLowerCase();
+  const vis = tous.filter(x => (S.libType === 'tous' || S.libType === x.t) && (!f || x.libelle.toLowerCase().includes(f) || x.membres.some(m => (m.nom || '').toLowerCase().includes(f) || (m.email || '').includes(f) || (m.emails || []).some(e => e.includes(f)))));
+  const chip = (k, t) => `<button class="tab ${S.libType === k ? 'on' : ''}" style="padding:.3rem .7rem" onclick="S.libType='${k}';rendre()">${t}</button>`;
+  const dl = `<datalist id="libAdr">${Object.keys(V.annuaire || {}).sort().map(e => `<option value="${esc(e)}">${esc(V.annuaire[e])}</option>`).join('')}</datalist>`;
+  const lignes = vis.map(x => {
+    const n = x.membres.length, nm = x.membres.filter(m => m.manuel).length, ty = LIBT[x.t], id = 'lb_' + x.libelle.replace(/[^A-Za-z0-9]/g, '_');
+    const sansAdr = x.t === 'perso' ? x.membres.filter(m => !m.emails.length).length : 0;
+    let det = '';
+    if (S.libOuvert[x.libelle]) {
+      const rows = x.membres.map(m => {
+        const adr = x.t === 'diff' ? m.email : m.cle;
+        return `<tr><td><b>${esc(m.nom || '—')}</b>${m.cat ? `<br><span class="text-xs text-gray-400">${esc(m.cat)}</span>` : ''}</td>
+        <td class="text-xs">${x.t === 'diff' ? esc(m.email) : (m.emails.length ? m.emails.map(esc).join('<br>') : '<span class="text-orange-700 font-bold">aucune adresse perso</span>')}</td>
+        <td>${m.manuel ? pill('ajout manuel', '#F26522', '#fff7ed') : pill('auto (CRM)', '#64748b', '#f1f5f9')}</td>
+        <td>${adr ? `<button class="btn" style="height:28px" onclick="ajusterLib(this,'${esc(x.libelle)}','${esc(adr)}','retirer')">✖ Retirer</button>` : ''}</td></tr>`; }).join('');
+      det = `<tr><td colspan="5" style="background:#f8fafc">
+        <div class="flex flex-wrap gap-2 items-center mb-2"><input class="i" style="max-width:340px" id="${id}" list="libAdr" placeholder="${x.t === 'diff' ? 'adresse @hecg.fr à ajouter' : 'adresse (perso ou @hecg.fr) d’une personne du CRM'}">
+        <input class="i" style="max-width:220px" id="${id}_n" placeholder="motif (facultatif)">
+        <button class="btn pri" style="height:32px" onclick="ajusterLib(this,'${esc(x.libelle)}',$('${id}').value,'ajouter',$('${id}_n').value)">➕ Ajouter à ${esc(x.libelle)}</button></div>
+        ${n ? `<div style="max-height:420px;overflow:auto"><table class="t" style="background:#fff"><thead><tr><th>Personne</th><th>Adresse(s) dans le libellé</th><th>Origine</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<span class="text-gray-400">Libellé vide.</span>'}</td></tr>`;
+    }
+    return `<tr style="cursor:pointer" onclick="ouvrirLib('${esc(x.libelle)}')"><td><b>${S.libOuvert[x.libelle] ? '▾' : '▸'} ${esc(x.libelle)}</b></td><td>${pill(ty[0], ty[1], ty[2])}</td>
+      <td><b>${n}</b> ${x.t === 'diff' ? 'adresse(s)' : 'personne(s)'}</td><td>${nm ? pill(nm + ' ajout(s) manuel(s)', '#F26522', '#fff7ed') : ''} ${sansAdr ? pill(sansAdr + ' sans adresse perso', '#b45309', '#ffedd5') : ''}</td><td></td></tr>${det}`;
+  }).join('');
+  const nouveau = `<div class="flex flex-wrap gap-2 items-center mt-3 pt-3" style="border-top:1px solid #f1f5f9"><span class="text-xs font-bold text-gray-500">Ajouter une adresse à un libellé (existant ou nouveau) :</span>
+    <input class="i" style="max-width:200px" id="nvLib" placeholder="libellé, ex. HECG_DCG3A" list="libNoms"><datalist id="libNoms">${tous.map(x => `<option value="${esc(x.libelle)}">`).join('')}</datalist>
+    <input class="i" style="max-width:300px" id="nvAdr" list="libAdr" placeholder="adresse"><button class="btn pri" style="height:32px" onclick="ajusterLib(this,$('nvLib').value,$('nvAdr').value,'ajouter')">➕ Ajouter</button></div>`;
+  const aj = V.ajustements || [];
+  const ajC = `<div class="card"><h3 class="font-black text-[#F26522] mb-2">✋ Ajustements manuels actifs (${aj.length})</h3>${aj.length ? `<div style="overflow-x:auto"><table class="t"><thead><tr><th>Libellé</th><th>Action</th><th>Adresse</th><th>Effet</th><th>Par / le</th><th></th></tr></thead><tbody>
+    ${aj.map(a => `<tr><td><b>${esc(a.libelle)}</b></td><td>${a.action === 'retirer' ? pill('retirer', '#b91c1c', '#fee2e2') : pill('ajouter', '#166534', '#dcfce7')}</td><td class="text-xs">${esc(a.adresse)}${a.note ? `<br><span class="text-gray-400">${esc(a.note)}</span>` : ''}</td>
+      <td class="text-xs ${/refus|introuvable/.test(a.effet || '') ? 'text-red-700 font-bold' : ''}">${esc(a.effet || '—')}</td><td class="text-xs">${esc(a.par)}<br>${a.date ? new Date(a.date).toLocaleString('fr-FR') : ''}</td>
+      <td><button class="btn" style="height:28px" onclick="annulerAjust(this,${a.ligne})">↩️ Annuler</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="text-xs text-gray-400">Aucun : tous les libellés suivent les règles automatiques du CRM.</p>'}</div>`;
+  return tete + ajC + `<div class="card">${dl}<div class="flex flex-wrap gap-2 items-center mb-3"><input class="i" style="max-width:320px" id="libF" placeholder="🔎 libellé, nom ou adresse…" value="${esc(S.libF)}" oninput="filtreLib(this.value)">
+    ${chip('tous', 'Tous (' + tous.length + ')')} ${chip('diff', LIBT.diff[0] + ' (' + V.diffusion.length + ')')} ${chip('perso', LIBT.perso[0] + ' (' + V.perso.length + ')')}</div>
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th>Libellé</th><th>Contenu</th><th>Taille</th><th></th><th></th></tr></thead><tbody>${lignes || '<tr><td colspan="5" class="text-gray-400">Aucun libellé.</td></tr>'}</tbody></table></div>${nouveau}</div>`;
+}
+async function ajusterLib(btn, libelle, adresse, sens, note) {
+  if (window.event) window.event.stopPropagation();
+  adresse = String(adresse || '').trim().toLowerCase(); libelle = String(libelle || '').trim();
+  if (!libelle || !adresse) { msg('Libellé et adresse obligatoires.', false); return; }
+  if (sens === 'retirer' && !confirm(`Retirer ${adresse} du libellé ${libelle} ?`)) return;
+  const fin = occupe(btn, '…');
+  const r = await api('pilotage', { op: 'libelleAjuster', libelle, adresse, sens, note: note || '' });
+  if (!r.success) { fin(); msg(r.message, false); return; }
+  await chargerLib(); fin();
+  const a = (S.lib.ajustements || []).find(x => x.libelle === libelle && x.adresse === adresse);
+  msg(`${libelle} : ${a ? a.effet : 'enregistré'} — cliquez ⚡ pour l'envoyer dans Gmail maintenant.`, !(a && /refus|introuvable/.test(a.effet || '')));
+}
+async function annulerAjust(btn, ligne) {
+  const fin = occupe(btn, '…'); const r = await api('pilotage', { op: 'libelleAnnuler', ligne }); fin();
+  if (!r.success) { msg(r.message, false); return; }
+  msg('Ajustement annulé (retour à la règle automatique).'); chargerLib();
+}
+async function majContacts(btn) {
+  if (!confirm('Mettre à jour maintenant les contacts des 8 comptes ?\n• sauvegarde intégrale de chaque compte d’abord\n• fiches et libellés réécrits selon le CRM (+ vos ajustements)\n\nDurée : quelques minutes (4 comptes en parallèle). Gardez la page ouverte.')) return;
+  S.maj = { fini: false, lignes: ['⏳ Mise à jour lancée…'] }; rendre();
+  const etat = {}; COMPTES_SYNC.forEach(c => etat[c] = '⏳ en attente');
+  const maj = () => { S.maj.lignes = COMPTES_SYNC.map(c => c + ' : ' + etat[c]); if (S.t === 'libelles') rendre(); };
+  const file = COMPTES_SYNC.slice();
+  const ouvrier = async () => { while (file.length) { const c = file.shift(); etat[c] = '🔄 en cours…'; maj();
+    const r = await api('pilotage', { op: 'libellesMaj', compte: c });
+    etat[c] = !r.success ? '❌ ' + r.message : r.suspendu ? '⏸️ synchro suspendue (restauration) — non traité' : (r.bilan && (r.bilan.erreurs || []).length ? '⚠️ terminé avec erreurs : ' + r.bilan.erreurs.join(' ; ') : '✅ à jour'); maj(); } };
+  await Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
+  S.maj.fini = true; maj(); msg('Mise à jour des contacts terminée.');
+}
 
 /* ───────── 0. Groupes existants (état réel de Google Workspace) ───────── */
 const CATS = { classe: ['Groupes de classe (CRM)', '#047857', '#dcfce7'], liste: ['Listes de diffusion (CRM)', '#7c3aed', '#ede9fe'], ancien: ['Anciens groupes de classe (créés à la main)', '#b45309', '#fef3c7'], autre: ['Autres groupes (pôles, services…)', '#1d4ed8', '#dbeafe'] };
