@@ -260,8 +260,10 @@
                         <label for="addContIsMA" class="text-sm font-black text-amber-700 cursor-pointer">🎓 Ce contact est Maître d'apprentissage (MA)</label>
                     </div>
                     <div id="maStudentBlock" class="hidden space-y-2">
-                        <p class="text-[10px] font-bold text-amber-600 italic">Sélectionnez le ou les étudiants à rattacher à ce MA :</p>
-                        <div id="maStudentList" class="max-h-40 overflow-y-auto space-y-1 bg-white border border-amber-200 rounded-xl p-2">
+                        <p class="text-[10px] font-bold text-amber-600 italic">Tapez le nom de l'étudiant (Entrée = ajoute le 1er résultat) ; vous pouvez en sélectionner plusieurs :</p>
+                        <input type="text" id="maStudentSearch" autocomplete="off" placeholder="🔎 Nom, prénom ou classe de l'étudiant…" oninput="filtrerMAStudents()" onkeydown="if(event.key==='Enter'){event.preventDefault();ajouterPremierMAStudent();}" class="w-full p-2.5 bg-white border border-amber-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-amber-400">
+                        <div id="maStudentChips" class="flex flex-wrap gap-1"></div>
+                        <div id="maStudentList" class="max-h-48 overflow-y-auto space-y-1 bg-white border border-amber-200 rounded-xl p-2">
                             <p class="text-xs text-slate-300 italic text-center py-2">Chargement...</p>
                         </div>
                     </div>
@@ -816,15 +818,45 @@
                 }
                 const listEl = document.getElementById('maStudentList');
                 listEl.innerHTML = allStudentsCache.map(s => `
-                    <label class="flex items-center gap-2 p-2 rounded-lg hover:bg-amber-50 cursor-pointer">
-                        <input type="checkbox" value="${s.id}" class="ma-student-chk w-4 h-4 accent-amber-500">
-                        <span class="text-xs font-bold text-slate-700">${s.nom} ${s.prenom}</span>
-                        <span class="text-[10px] text-slate-400">${s.classe || ''}</span>
+                    <label class="ma-student-row flex items-center gap-2 p-2 rounded-lg hover:bg-amber-50 cursor-pointer" data-q="${_normMA(s.nom + ' ' + s.prenom + ' ' + s.prenom + ' ' + s.nom + ' ' + (s.classe || ''))}">
+                        <input type="checkbox" value="${s.id}" data-nom="${_escS(s.prenom + ' ' + s.nom)}" onchange="majChipsMA()" class="ma-student-chk w-4 h-4 accent-amber-500">
+                        <span class="text-xs font-bold text-slate-700">${_escS(s.nom)} ${_escS(s.prenom)}</span>
+                        <span class="text-[10px] text-slate-400">${_escS(s.classe || '')}</span>
                     </label>
                 `).join('') || '<p class="text-xs text-slate-300 italic text-center py-2">Aucun étudiant trouvé.</p>';
+                const q = document.getElementById('maStudentSearch'); q.value = ''; majChipsMA(); q.focus();
             } else {
                 block.classList.add('hidden');
             }
+        }
+
+        // Recherche rapide des étudiants à rattacher au MA (plusieurs possibles)
+        function _normMA(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+        function filtrerMAStudents() {
+            const mots = _normMA(document.getElementById('maStudentSearch').value).split(' ').filter(Boolean);
+            let n = 0;
+            document.querySelectorAll('#maStudentList .ma-student-row').forEach(r => {
+                const ok = mots.every(m => r.dataset.q.includes(m));
+                r.style.display = ok ? '' : 'none'; if (ok) n++;
+            });
+            let vide = document.getElementById('maStudentVide');
+            if (!n && !vide) { vide = document.createElement('p'); vide.id = 'maStudentVide'; vide.className = 'text-xs text-slate-300 italic text-center py-2'; vide.textContent = 'Aucun étudiant ne correspond.'; document.getElementById('maStudentList').appendChild(vide); }
+            if (vide) vide.style.display = n ? 'none' : '';
+        }
+        function ajouterPremierMAStudent() {
+            const r = [...document.querySelectorAll('#maStudentList .ma-student-row')].find(x => x.style.display !== 'none' && !x.querySelector('input').checked);
+            if (!r) return;
+            r.querySelector('input').checked = true;
+            const q = document.getElementById('maStudentSearch'); q.value = ''; filtrerMAStudents(); majChipsMA(); q.focus();
+        }
+        function majChipsMA() {
+            const sel = [...document.querySelectorAll('.ma-student-chk:checked')];
+            document.getElementById('maStudentChips').innerHTML = sel.map(c => `<span class="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-800 rounded-full text-[11px] font-black">🎓 ${c.dataset.nom}<button type="button" onclick="retirerMAStudent('${c.value}')" class="hover:text-red-600">✕</button></span>`).join('')
+                + (sel.length ? `<span class="text-[10px] text-amber-600 font-bold self-center ml-1">${sel.length} sélectionné(s)</span>` : '');
+        }
+        function retirerMAStudent(id) {
+            const c = [...document.querySelectorAll('.ma-student-chk')].find(x => x.value === String(id));
+            if (c) c.checked = false; majChipsMA();
         }
 
         async function submitNewContact() {
