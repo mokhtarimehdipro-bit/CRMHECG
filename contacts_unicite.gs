@@ -111,13 +111,13 @@ function sc2PersonnesCrm(ss, opts) {
   var parId = {};
   personnes.forEach(function (c) { (c._ids || []).forEach(function (k) { parId[k] = c; }); });
   var diff = sc2ExtractGroupesDiffusion(ss).concat(sc2ExtractGroupesFormateursParClasse(ss)), sansFiche = 0, listes = {}, mailHecgEtu = {}, horsDomaine = [];
-  var parMail = {}, nomDe = {}, pnDe = {};   // adresse (perso ou @hecg.fr) → personne / nom : ajustements manuels et vue « Libellés »
+  var parMail = {}, nomDe = {}, pnDe = {}, horsDomLib = {};   // adresse (perso ou @hecg.fr) → personne / nom : ajustements manuels et vue « Libellés »
   personnes.forEach(function (c) { (c.emails || (c.email ? [c.email] : [])).forEach(function (e) { e = String(e || '').trim().toLowerCase(); if (e && !parMail[e]) parMail[e] = c; }); });
   function ajouterListe_(L, e, qui) {
     var k = String(e || '').trim().toLowerCase();
     if (!k) return;
     if (!nomDe[k]) { nomDe[k] = ((qui.prenom || '') + ' ' + (qui.nom || '')).trim(); pnDe[k] = { prenom: String(qui.prenom || '').trim(), nom: String(qui.nom || '').trim() }; }
-    if (!/@hecg\.fr$/.test(k)) { if (horsDomaine.indexOf(k) === -1) { horsDomaine.push(k); Logger.log('⚠️ Adresse non @hecg.fr écartée des listes : ' + k + ' (' + ((qui.prenom || '') + ' ' + (qui.nom || '')).trim() + ' — colonne « Mail HECG » à corriger)'); } return; }
+    if (!/@hecg\.fr$/.test(k)) { var hd = horsDomLib[k] = horsDomLib[k] || { adresse: k, nom: ((qui.prenom || '') + ' ' + (qui.nom || '')).trim(), libelles: [] }; if (L.nom && hd.libelles.indexOf(L.nom) === -1) hd.libelles.push(L.nom); if (horsDomaine.indexOf(k) === -1) { horsDomaine.push(k); Logger.log('⚠️ Adresse non @hecg.fr écartée des listes : ' + k + ' (' + ((qui.prenom || '') + ' ' + (qui.nom || '')).trim() + ' — colonne « Mail HECG » à corriger)'); } return; }
     if (!L._vus[k]) { L._vus[k] = 1; L.emails.push(k); }
   }
   diff.forEach(function (d) {
@@ -217,7 +217,8 @@ function sc2PersonnesCrm(ss, opts) {
     });
     Object.keys(parMail).forEach(function (e) { annuaire[e] = sc2NomAff_(parMail[e]); });
     Object.keys(nomDe).forEach(function (e) { if (!annuaire[e] && nomDe[e]) annuaire[e] = nomDe[e]; });
-    vue = { diffusion: vueDiff, perso: Object.keys(perso).sort().map(function (l) { return { libelle: l, membres: perso[l].sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }) }; }),
+    vue = { effectifs: sc2EffectifsClasses_(ss), horsDomaine: Object.keys(horsDomLib).map(function (k) { return horsDomLib[k]; }),
+      diffusion: vueDiff, perso: Object.keys(perso).sort().map(function (l) { return { libelle: l, membres: perso[l].sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); }) }; }),
       ajustements: ajust, annuaire: annuaire, masquees: SC2_LISTES_MASQUEES };
   }
   personnes.forEach(function (c) { delete c._manuel; });
@@ -779,4 +780,51 @@ function majContactsMaintenant() {
     try { sc2SyncCompteComplet_(c, crm, Math.min(fin, Date.now() + 280000)); Logger.log('✅ ' + c + ' : ' + JSON.stringify(SC2_DERNIER_BILAN || {})); }
     catch (e) { Logger.log('❌ ' + c + ' : ' + e.message); }
   });
+}
+
+
+// ── Pilotage › Libellés (demande direction 2026-12-02) ──
+// Effectif de chaque classe dans le CRM (étudiants inscrits / préinscrits / alternants, hors sortis, alumni et prospects),
+// avec l'adresse @hecg.fr de chacun : sert à comparer HECG_<classe> et <classe> à l'effectif réel.
+function sc2EffectifsClasses_(ss) {
+  var d = getSheetSafe(ss, 'ETUDIANTS').getDataRange().getValues(), out = {};
+  for (var i = 1; i < d.length; i++) {
+    var classe = sc2NormLabel(d[i][14]), nom = (String(d[i][3] || '').trim() + ' ' + String(d[i][2] || '').trim()).trim();
+    if (!classe || !nom) continue;
+    var lab = sc2ClassifierTypoEtudiant(String(d[i][20] || '').toLowerCase());
+    if (lab === 'Prospect' || lab === 'Étudiant Sorti' || lab === 'Alumni') continue;
+    var E = out[classe] = out[classe] || { n: 0, etudiants: [] };
+    E.n++;
+    E.etudiants.push({ nom: nom, mailHecg: String(d[i][26] || '').trim().toLowerCase(), mailPerso: String(d[i][4] || '').trim().toLowerCase() });
+  }
+  return out;
+}
+
+// Lecture RÉELLE des libellés d'un compte Gmail : nombre de fiches par libellé + toute adresse qui ne finit pas
+// par @hecg.fr sur une fiche portant un libellé HECG… / FORM-… (alerte).
+function sc2LibellesGmail_(compte) {
+  if (SC2_TARGET_USERS.indexOf(compte) === -1) throw new Error('Compte non synchronisé : ' + compte);
+  var token = sc2GetToken(compte), grp = {}, page = null;
+  do {
+    var g = sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader(token) });
+    (g.contactGroups || []).forEach(function (x) { if (x.groupType === 'USER_CONTACT_GROUP') grp[x.resourceName] = x.name; });
+    page = g.nextPageToken || null;
+  } while (page);
+  var libs = {}, alertes = [];
+  sc2LireContactsExistants(token).forEach(function (c) {
+    var noms = (c.memberships || []).map(function (m) { return m.contactGroupMembership && grp[m.contactGroupMembership.contactGroupResourceName]; }).filter(Boolean);
+    if (!noms.length) return;
+    var nom = ((c.names || [])[0] || {}).displayName || '';
+    var mails = (c.emailAddresses || []).map(function (e) { return String(e.value || '').trim().toLowerCase(); }).filter(Boolean);
+    var hors = mails.filter(function (e) { return !/@hecg\.fr$/.test(e); });
+    noms.forEach(function (l) {
+      var L = libs[l] = libs[l] || { fiches: 0, adresses: {} };
+      L.fiches++;
+      mails.forEach(function (e) { L.adresses[e] = 1; });
+      if (sc2EstLibDiffusion_(l) && (hors.length || !mails.length)) alertes.push({ libelle: l, nom: nom, adresses: hors, sansAdresse: !mails.length });
+    });
+  });
+  var res = {};
+  Object.keys(libs).forEach(function (l) { res[l] = { fiches: libs[l].fiches, adresses: Object.keys(libs[l].adresses).length }; });
+  return { compte: compte, libelles: res, alertes: alertes, lu: new Date().toISOString() };
 }

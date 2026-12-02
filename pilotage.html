@@ -71,6 +71,27 @@ async function chargerLib(btn) {
   const r = await api('pilotage', { op: 'libelles' }); fin();
   S.lib = r.success ? r.vue : { erreur: r.message }; if (S.t === 'libelles') rendre();
 }
+async function chargerLibGmail(btn) {
+  const compte = ($('libCompte') || {}).value || S.libCompte || COMPTES_SYNC[0]; S.libCompte = compte;
+  const fin = occupe(btn, 'Lecture de Gmail…');
+  const r = await api('pilotage', { op: 'libellesGmail', compte }); fin();
+  if (!r.success) { msg(r.message || 'Lecture impossible', false); return; }
+  S.libG = r.gmail; rendre();
+  msg(`${compte} : ${Object.keys(r.gmail.libelles).length} libellé(s) lus — ${r.gmail.alertes.length ? r.gmail.alertes.length + ' alerte(s) d’adresse non @hecg.fr' : 'aucune adresse hors @hecg.fr dans les libellés HECG'}.`, !r.gmail.alertes.length);
+}
+// Classe correspondant à un libellé : HECG_<classe> (adresses @hecg.fr) ou <classe> (adresses perso)
+function libClasse(x, V) { const E = V.effectifs || {}; const cl = x.t === 'diff' ? (x.libelle.indexOf('HECG_') === 0 ? x.libelle.slice(5) : '') : x.libelle; return cl && E[cl] ? cl : ''; }
+// Étudiants de la classe absents du libellé (+ raison)
+function libAbsents(x, V, cl) {
+  const E = (V.effectifs || {})[cl]; if (!E) return [];
+  if (x.t === 'diff') {
+    const pres = new Set(x.membres.map(m => m.email));
+    return E.etudiants.filter(e => !pres.has(e.mailHecg)).map(e => ({ nom: e.nom, raison: !e.mailHecg ? 'aucune adresse HECG dans sa fiche (colonne « Mail HECG »)' : !/@hecg\.fr$/.test(e.mailHecg) ? 'adresse HECG invalide : ' + e.mailHecg : 'adresse ' + e.mailHecg + ' absente (retirée manuellement ?)' }));
+  }
+  const pres = new Set(); x.membres.forEach(m => (m.emails || []).forEach(a => pres.add(a)));
+  const presN = new Set(x.membres.map(m => String(m.nom || '').toLowerCase()));
+  return E.etudiants.filter(e => !(e.mailPerso && pres.has(e.mailPerso)) && !presN.has(e.nom.toLowerCase())).map(e => ({ nom: e.nom, raison: e.mailPerso ? 'adresse perso ' + e.mailPerso + ' absente' : 'aucune adresse perso dans sa fiche' }));
+}
 function filtreLib(v) { S.libF = v; rendre(); const i = $('libF'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
 function ouvrirLib(l) { S.libOuvert[l] ? delete S.libOuvert[l] : S.libOuvert[l] = 1; rendre(); }
 const LIBT = { diff: ['📧 adresses @hecg.fr', '#7c3aed', '#ede9fe'], perso: ['👤 adresses perso', '#047857', '#dcfce7'] };
@@ -87,6 +108,17 @@ function vLib() {
   if (!V) return tete + '<div class="card text-gray-400">Lecture des libellés depuis le CRM…</div>';
   if (V.erreur) return tete + `<div class="card text-red-600 font-bold">${esc(V.erreur)}</div>`;
   const tous = V.diffusion.map(d => ({ t: 'diff', libelle: d.libelle, membres: d.membres })).concat(V.perso.map(d => ({ t: 'perso', libelle: d.libelle, membres: d.membres })));
+  const G = S.libG, hd = V.horsDomaine || [], ga = G ? G.alertes : [];
+  const nbEcarts = tous.filter(x => { const cl = libClasse(x, V); return cl && x.membres.length !== V.effectifs[cl].n; }).length;
+  const alerte = `<div class="card" style="border:2px solid ${hd.length || ga.length ? '#dc2626' : '#16a34a'}">
+    <div class="flex flex-wrap items-center gap-2 mb-2"><h3 class="font-black flex-1" style="color:${hd.length || ga.length ? '#b91c1c' : '#166534'}">${hd.length || ga.length ? '🚨' : '✅'} Contrôle des adresses dans les libellés HECG (HECG, HECG_…, FORM-…) — elles doivent toutes finir par @hecg.fr</h3>
+      <select class="i" id="libCompte" style="max-width:230px">${COMPTES_SYNC.map(c => `<option ${c === (S.libCompte || COMPTES_SYNC[0]) ? 'selected' : ''}>${c}</option>`).join('')}</select>
+      <button class="btn pri" onclick="chargerLibGmail(this)">🔍 Contrôler dans Gmail</button></div>
+    <p class="text-xs text-gray-500 mb-2"><b>Dans le CRM</b> : ${hd.length ? `<b class="text-red-700">${hd.length} adresse(s) qui ne finissent pas par @hecg.fr</b> sont saisies comme adresse HECG — elles sont écartées des libellés (la personne est donc absente du libellé) : corrigez la colonne « Mail HECG » de la fiche.` : 'aucune adresse hors @hecg.fr.'}
+    · <b>Dans Gmail</b> : ${G ? `compte ${esc(G.compte)}, lu le ${new Date(G.lu).toLocaleString('fr-FR')} — ${ga.length ? `<b class="text-red-700">${ga.length} fiche(s) en anomalie</b>` : '<b class="text-green-700">aucune anomalie</b>'}` : 'cliquez « Contrôler dans Gmail » pour lire les libellés réellement présents sur un compte.'}
+    · <b>Effectifs</b> : ${nbEcarts ? `<b class="text-orange-700">${nbEcarts} libellé(s) de classe ne correspondent pas à l'effectif</b> (ouvrez-les pour voir qui manque)` : 'tous les libellés de classe correspondent à l\'effectif.'}</p>
+    ${hd.length ? `<table class="t"><thead><tr><th>Personne (CRM)</th><th>Adresse saisie comme « HECG »</th><th>Libellé(s) concerné(s)</th></tr></thead><tbody>${hd.map(h => `<tr><td><b>${esc(h.nom)}</b></td><td class="text-red-700 font-bold">${esc(h.adresse)}</td><td class="text-xs">${h.libelles.map(esc).join(', ')}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${ga.length ? `<table class="t mt-2"><thead><tr><th>Libellé Gmail</th><th>Fiche</th><th>Adresse(s) hors @hecg.fr</th></tr></thead><tbody>${ga.map(a => `<tr><td><b>${esc(a.libelle)}</b></td><td>${esc(a.nom || '—')}</td><td class="text-red-700 font-bold text-xs">${a.sansAdresse ? 'fiche sans aucune adresse' : a.adresses.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table>` : ''}</div>`;
   const f = S.libF.trim().toLowerCase();
   const vis = tous.filter(x => (S.libType === 'tous' || S.libType === x.t) && (!f || x.libelle.toLowerCase().includes(f) || x.membres.some(m => (m.nom || '').toLowerCase().includes(f) || (m.email || '').includes(f) || (m.emails || []).some(e => e.includes(f)))));
   const chip = (k, t) => `<button class="tab ${S.libType === k ? 'on' : ''}" style="padding:.3rem .7rem" onclick="S.libType='${k}';rendre()">${t}</button>`;
@@ -94,6 +126,11 @@ function vLib() {
   const lignes = vis.map(x => {
     const n = x.membres.length, nm = x.membres.filter(m => m.manuel).length, ty = LIBT[x.t], id = 'lb_' + x.libelle.replace(/[^A-Za-z0-9]/g, '_');
     const sansAdr = x.t === 'perso' ? x.membres.filter(m => !m.emails.length).length : 0;
+    const cl = libClasse(x, V), eff = cl ? V.effectifs[cl].n : null, absents = cl ? libAbsents(x, V, cl) : [];
+    const effTxt = cl ? (n === eff ? pill(`✔ ${n} / ${eff} élèves de ${cl}`, '#166534', '#dcfce7') : pill(`⚠ ${n} / ${eff} élèves de ${cl}${absents.length ? ' — ' + absents.length + ' absent(s)' : ''}`, '#b45309', '#ffedd5')) : '';
+    const gL = G ? G.libelles[x.libelle] : null;
+    const gTxt = G ? (gL ? pill(`Gmail : ${gL.fiches} contact(s)`, gL.fiches === n ? '#1d4ed8' : '#b91c1c', gL.fiches === n ? '#dbeafe' : '#fee2e2') : pill('absent de Gmail', '#b91c1c', '#fee2e2')) : '';
+    const hdL = (V.horsDomaine || []).filter(h => h.libelles.indexOf(x.libelle) !== -1).length + (G ? G.alertes.filter(a => a.libelle === x.libelle).length : 0);
     let det = '';
     if (S.libOuvert[x.libelle]) {
       const rows = x.membres.map(m => {
@@ -106,10 +143,11 @@ function vLib() {
         <div class="flex flex-wrap gap-2 items-center mb-2"><input class="i" style="max-width:340px" id="${id}" list="libAdr" placeholder="${x.t === 'diff' ? 'adresse @hecg.fr à ajouter' : 'adresse (perso ou @hecg.fr) d’une personne du CRM'}">
         <input class="i" style="max-width:220px" id="${id}_n" placeholder="motif (facultatif)">
         <button class="btn pri" style="height:32px" onclick="ajusterLib(this,'${esc(x.libelle)}',$('${id}').value,'ajouter',$('${id}_n').value)">➕ Ajouter à ${esc(x.libelle)}</button></div>
+        ${absents.length ? `<div class="mb-2 p-2 rounded-lg text-xs" style="background:#fff7ed;border:1px solid #fed7aa"><b class="text-orange-700">Élèves de ${esc(cl)} absents de ce libellé (${absents.length}) :</b><br>${absents.map(a => `${esc(a.nom)} — <span class="text-gray-500">${esc(a.raison)}</span>`).join('<br>')}</div>` : ''}
         ${n ? `<div style="max-height:420px;overflow:auto"><table class="t" style="background:#fff"><thead><tr><th>Personne</th><th>Adresse(s) dans le libellé</th><th>Origine</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<span class="text-gray-400">Libellé vide.</span>'}</td></tr>`;
     }
     return `<tr style="cursor:pointer" onclick="ouvrirLib('${esc(x.libelle)}')"><td><b>${S.libOuvert[x.libelle] ? '▾' : '▸'} ${esc(x.libelle)}</b></td><td>${pill(ty[0], ty[1], ty[2])}</td>
-      <td><b>${n}</b> ${x.t === 'diff' ? 'adresse(s)' : 'personne(s)'}</td><td>${nm ? pill(nm + ' ajout(s) manuel(s)', '#F26522', '#fff7ed') : ''} ${sansAdr ? pill(sansAdr + ' sans adresse perso', '#b45309', '#ffedd5') : ''}</td><td></td></tr>${det}`;
+      <td style="white-space:nowrap"><b style="font-size:1.1rem">${n}</b> contact(s)</td><td>${effTxt} ${gTxt} ${hdL ? pill('🚨 ' + hdL + ' adresse(s) hors @hecg.fr', '#fff', '#dc2626') : ''} ${nm ? pill(nm + ' ajout(s) manuel(s)', '#F26522', '#fff7ed') : ''} ${sansAdr ? pill(sansAdr + ' sans adresse perso', '#b45309', '#ffedd5') : ''}</td><td></td></tr>${det}`;
   }).join('');
   const nouveau = `<div class="flex flex-wrap gap-2 items-center mt-3 pt-3" style="border-top:1px solid #f1f5f9"><span class="text-xs font-bold text-gray-500">Ajouter une adresse à un libellé (existant ou nouveau) :</span>
     <input class="i" style="max-width:200px" id="nvLib" placeholder="libellé, ex. HECG_DCG3A" list="libNoms"><datalist id="libNoms">${tous.map(x => `<option value="${esc(x.libelle)}">`).join('')}</datalist>
@@ -119,9 +157,9 @@ function vLib() {
     ${aj.map(a => `<tr><td><b>${esc(a.libelle)}</b></td><td>${a.action === 'retirer' ? pill('retirer', '#b91c1c', '#fee2e2') : pill('ajouter', '#166534', '#dcfce7')}</td><td class="text-xs">${esc(a.adresse)}${a.note ? `<br><span class="text-gray-400">${esc(a.note)}</span>` : ''}</td>
       <td class="text-xs ${/refus|introuvable/.test(a.effet || '') ? 'text-red-700 font-bold' : ''}">${esc(a.effet || '—')}</td><td class="text-xs">${esc(a.par)}<br>${a.date ? new Date(a.date).toLocaleString('fr-FR') : ''}</td>
       <td><button class="btn" style="height:28px" onclick="annulerAjust(this,${a.ligne})">↩️ Annuler</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="text-xs text-gray-400">Aucun : tous les libellés suivent les règles automatiques du CRM.</p>'}</div>`;
-  return tete + ajC + `<div class="card">${dl}<div class="flex flex-wrap gap-2 items-center mb-3"><input class="i" style="max-width:320px" id="libF" placeholder="🔎 libellé, nom ou adresse…" value="${esc(S.libF)}" oninput="filtreLib(this.value)">
+  return tete + alerte + ajC + `<div class="card">${dl}<div class="flex flex-wrap gap-2 items-center mb-3"><input class="i" style="max-width:320px" id="libF" placeholder="🔎 libellé, nom ou adresse…" value="${esc(S.libF)}" oninput="filtreLib(this.value)">
     ${chip('tous', 'Tous (' + tous.length + ')')} ${chip('diff', LIBT.diff[0] + ' (' + V.diffusion.length + ')')} ${chip('perso', LIBT.perso[0] + ' (' + V.perso.length + ')')}</div>
-    <div style="overflow-x:auto"><table class="t"><thead><tr><th>Libellé</th><th>Contenu</th><th>Taille</th><th></th><th></th></tr></thead><tbody>${lignes || '<tr><td colspan="5" class="text-gray-400">Aucun libellé.</td></tr>'}</tbody></table></div>${nouveau}</div>`;
+    <div style="overflow-x:auto"><table class="t"><thead><tr><th>Libellé</th><th>Contenu</th><th>Nombre de contacts</th><th>Comparaison effectif / Gmail / alertes</th><th></th></tr></thead><tbody>${lignes || '<tr><td colspan="5" class="text-gray-400">Aucun libellé.</td></tr>'}</tbody></table></div>${nouveau}</div>`;
 }
 async function ajusterLib(btn, libelle, adresse, sens, note) {
   if (window.event) window.event.stopPropagation();

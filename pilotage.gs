@@ -391,6 +391,11 @@ function handlePilotage(p, ss) {
       logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", "Vue des libellés", VL.diffusion.length + " libellé(s) @hecg.fr, " + VL.perso.length + " libellé(s) perso, " + VL.ajustements.length + " ajustement(s) manuel(s) actif(s)");
       return createJsonResponse({ success: true, vue: VL });
     }
+    if (op === "libellesGmail") {
+      var LG = sc2LibellesGmail_(String(p.compte || "m.mokhtari@hecg.fr"));
+      logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", LG.compte, "Contrôle des libellés dans Gmail : " + Object.keys(LG.libelles).length + " libellé(s), " + LG.alertes.length + " alerte(s) d'adresse non @hecg.fr dans un libellé HECG/FORM-");
+      return createJsonResponse({ success: true, gmail: LG });
+    }
     if (op === "libelleAjuster") {
       sc2AjusterLibelle_(ss, p.libelle, p.adresse, p.sens, p.note, par);
       return createJsonResponse({ success: true });
