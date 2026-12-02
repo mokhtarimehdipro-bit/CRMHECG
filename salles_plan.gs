@@ -40,7 +40,7 @@ function handleGetSallePlan(p, ss) {
 }
 
 function handleSaveSallePlan(p, ss) {
-  if (["Super-admin", "Pédagogie"].indexOf(String(p.vieScRole || "")) === -1) return createJsonResponse({ success: false, message: "Accès refusé." });
+  if (["Super-admin", "Pédagogie", "Administratif"].indexOf(String(p.vieScRole || "")) === -1 && !_vsxIsSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });   // tous ceux qui ont accès aux Salles (déc. 2026)
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);

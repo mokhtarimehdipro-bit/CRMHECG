@@ -11738,7 +11738,7 @@ function handleGetSalles(p, ss) {
 
 function handleSaveSalle(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
+    if (["Super-admin", "Pédagogie", "Administratif"].indexOf(String(p.vieScRole || "")) === -1)   // tous ceux qui ont accès aux Salles (déc. 2026)
       return createJsonResponse({ success: false, message: "Accès refusé." });
     var ws = _getSallesSheet(ss);
     var data = ws.getDataRange().getValues();
@@ -11768,6 +11768,7 @@ function handleSaveSalle(p, ss) {
     if (!found) {
       ws.appendRow([campus, numsalle, capacite, classeDebut, effectifDebut, tauxDebut+'%', classeFin, effectifFin, tauxFin+'%', commentaire]);
     }
+    try { logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", found ? "Modification" : "Création", "Vie scolaire — Salles", campus + "||" + numsalle, "Salle " + numsalle + " (" + campus + ") : capacité " + capacite + " place(s)"); } catch (eL) {}
     return createJsonResponse({ success: true });
   } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
 }

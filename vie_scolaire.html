@@ -2179,7 +2179,7 @@ const WRITE = {
   ged:         ['Super-admin','Pédagogie'],
   qualiopi:    ['Super-admin','Pédagogie'],
   mails:       ['Super-admin'],
-  salles:      ['Super-admin','Pédagogie'],
+  salles:      ['Super-admin','Pédagogie','Administratif'],   // capacité + plan de salle modifiables par tous ceux qui ont accès (déc. 2026) ; suppression : canDelSalle
   suiviexb:    ['Super-admin','Pédagogie'],
   mmok:        ['Super-admin'],
   suivis:      ['Super-admin','Pédagogie','Administratif'],
@@ -2196,6 +2196,7 @@ const WRITE = {
 };
 const canAccess = m => (ACCESS[m]||[]).includes(vieScRole);
 const canWrite  = m => (WRITE[m]||[]).includes(vieScRole);
+const canDelSalle = () => ['Super-admin','Pédagogie'].includes(vieScRole);
 
 // ── Référentiel matières (chargé une fois) ──────────────────────────
 let refMatieres = {};
@@ -6722,7 +6723,7 @@ function renderSallesTable(){
             ${canW?`<td style="white-space:nowrap">
               <button onclick="event.stopPropagation();SPLAN.open('${s.id}')" class="btn-ghost py-1 text-xs" title="Plan de salle">🪑</button>
               <button onclick="event.stopPropagation();openSalleModal('${s.id}')" class="btn-ghost py-1 text-xs">✏</button>
-              <button onclick="event.stopPropagation();deleteSalle('${s.id}')" class="btn-danger py-1 text-xs">🗑</button>
+              ${canDelSalle()?`<button onclick="event.stopPropagation();deleteSalle('${s.id}')" class="btn-danger py-1 text-xs">🗑</button>`:''}
             </td>`:''}
           </tr>`;
         }).join('')}
@@ -6744,7 +6745,7 @@ function renderSalleCard(s,canW){
       </div>
       <div class="flex gap-1">
         ${canW?`<button onclick="event.stopPropagation();openSalleModal('${s.id}')" class="btn-ghost py-1 px-2 text-xs">✏</button>
-        <button onclick="event.stopPropagation();deleteSalle('${s.id}')" class="btn-danger py-1 px-2">🗑</button>`:''}
+        ${canDelSalle()?`<button onclick="event.stopPropagation();deleteSalle('${s.id}')" class="btn-danger py-1 px-2">🗑</button>`:''}`:''}
       </div>
     </div>
     <div class="space-y-3">
@@ -6824,7 +6825,7 @@ async function openSalleModal(id){
   document.getElementById('salleClasseDebut').value=s?.classeDebut||'';
   document.getElementById('salleClasseFin').value=s?.classeFin||'';
   document.getElementById('salleCommentaire').value=s?.commentaire||'';
-  document.getElementById('btnDeleteSalle').classList.toggle('hidden',!s);
+  document.getElementById('btnDeleteSalle').classList.toggle('hidden',!s||!canDelSalle());
   const classes=[...new Set(allEtudiants.map(e=>e.classe).filter(Boolean))].sort();
   ['salleClasseDebut','salleClasseFin'].forEach(selId=>{
     const sel=document.getElementById(selId);const cur=sel.value;
