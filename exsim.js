@@ -50,6 +50,9 @@ function rangsSalle(id) {   // null = plan de salle enregistré
   if (plan(id)) return null;
   return rangsPreset(DISPO_MOTIFS['2x2'], salle(id).capacite || 0);
 }
+// Bureau du professeur / surveillant : a = avant, f = fond ; g / c / d = gauche, centre, droite (défaut avant centre)
+const PROF_POS = { ag: 'Avant gauche', ac: 'Avant centre', ad: 'Avant droite', fg: 'Fond gauche', fc: 'Fond centre', fd: 'Fond droite' };
+function profPos(id) { const sa = ((S() && S().salles) || []).find(x => x.id === id); return sa && PROF_POS[sa.prof] ? sa.prof : 'ac'; }
 function typeDispo(id) {
   const R = rangsSalle(id), sa = (S().salles || []).find(x => x.id === id), d = sa && sa.dispo;
   if (!R) return 'plan';
@@ -1330,16 +1333,19 @@ function sieges(salleId) { // places dans l'ordre de lecture, coordonnées en px
   const R = rangsSalle(salleId), p = plan(salleId), out = [];
   if (R) {
     const w = 112, h = 46, gs = 4, allee = 46, larg = r => r.reduce((t, b) => t + b * w + (b - 1) * gs, 0) + (r.length - 1) * allee;
-    const W = Math.max(420, 60 + Math.max(0, ...R.map(larg)));
-    R.forEach((r, ri) => { let x = (W - larg(r)) / 2; const y = 50 + ri * (h + 26); r.forEach(b => { for (let i = 0; i < b; i++) out.push({ x: x + i * (w + gs), y, w, h }); x += b * w + (b - 1) * gs + allee; }); });
-    return { L: out, W, H: 70 + R.length * (h + 26), plan: false, rangs: R };
+    const W = Math.max(420, 60 + Math.max(0, ...R.map(larg))), pos = profPos(salleId), avant = pos[0] !== 'f', pw = 200, ph = 44;
+    const y0 = avant ? 24 + ph + 24 : 50;
+    R.forEach((r, ri) => { let x = (W - larg(r)) / 2; const y = y0 + ri * (h + 26); r.forEach(b => { for (let i = 0; i < b; i++) out.push({ x: x + i * (w + gs), y, w, h }); x += b * w + (b - 1) * gs + allee; }); });
+    const yR = y0 + R.length * (h + 26), py = avant ? 24 : yR + 4, px = pos[1] === 'g' ? 20 : pos[1] === 'd' ? W - pw - 20 : (W - pw) / 2;
+    return { L: out, W, H: avant ? yR + 20 : py + ph + 16, plan: false, rangs: R, prof: { x: px, y: py, w: pw, h: ph } };
   }
   if (p) {
     p.bureaux.filter(b => b.type !== 'prof').slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => {
       const n = (b.places || []).length || 1, w = (b.w - 8) / n;
       for (let i = 0; i < n; i++) out.push({ x: b.x + 4 + i * w, y: b.y + 16, w: w - 3, h: Math.max(26, b.h - 20) });
     });
-    return { L: out, W: p.largeur || 900, H: p.hauteur || 600, plan: true };
+    const pb = p.bureaux.find(b => b.type === 'prof');
+    return { L: out, W: p.largeur || 900, H: p.hauteur || 600, plan: true, prof: pb ? { x: pb.x, y: pb.y, w: pb.w || 160, h: pb.h || 44 } : null };
   }
   const cap = Math.max(1, capSalle(salleId)), cols = Math.max(4, Math.round(Math.sqrt(cap * 1.6))), w = 112, h = 46;
   for (let i = 0; i < cap; i++) { const r = Math.floor(i / cols), c = i % cols; out.push({ x: 20 + c * (w + 10) + Math.floor(c / 2) * 18, y: 50 + r * (h + 22), w, h }); }
@@ -1615,7 +1621,10 @@ function planHtml(g, echelle, kg) {
   const D = bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => G.L[i]));
   const cadres = D.map(d => { const S2 = d.map(i => G.L[i]), x0 = Math.min(...S2.map(a => a.x)) - 4, y0 = Math.min(...S2.map(a => a.y)) - 4, x1 = Math.max(...S2.map(a => a.x + a.w)) + 4, y1 = Math.max(...S2.map(a => a.y + a.h)) + 4;
     return `<div style="position:absolute;left:${x0 * k}px;top:${y0 * k}px;width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;border:2px solid #94a3b8;border-radius:8px;background:#f1f5f9"></div>`; }).join('');
-  return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px"><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}
+  const movP = X.ecriture && G.prof && !G.plan, sv = (g.surv || []).map(x => (surv(x) || { nom: '?' }).nom);
+  const prof = G.prof ? `<div ${movP ? `draggable="true" ondragstart="EXSIM.profDrag(event,'${esc(g.salleId)}')" title="Glisser pour déplacer le bureau du professeur"` : ''} style="position:absolute;left:${G.prof.x * k}px;top:${G.prof.y * k}px;width:${G.prof.w * k}px;height:${G.prof.h * k}px;border:2px solid #1A4E8A;border-radius:8px;background:#eff6ff;font-size:${Math.max(8, 10.5 * k)}px;line-height:1.25;padding:3px 6px;overflow:hidden;${movP ? 'cursor:grab;' : ''}text-align:center">
+      <b style="color:#1A4E8A">🧑‍🏫 Bureau du surveillant</b><br>${sv.length ? `<b>${sv.map(esc).join(' · ')}</b>` : `<span style="color:#94a3b8">${g.parts && g.parts.length ? 'aucun surveillant affecté' : 'surveillant affecté ici'}</span>`}</div>` : '';
+  return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
       return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
         ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b><br><span style="color:#64748b">${esc(p.classe)}</span></span>`).join('<br>')}</div>`; }).join('')}</div>`;
@@ -1642,6 +1651,8 @@ function alertesPlan(g) {
 function pDrag(ev, k, i) { ev.dataTransfer.setData('text/plain', k + '|' + i); ev.dataTransfer.effectAllowed = 'move'; }
 function pDrop(ev, k2, seat) {
   ev.preventDefault(); if (!X.ecriture) return;
+  if (String(ev.dataTransfer.getData('text/plain')).startsWith('prof|')) return;   // bureau du prof : géré par la salle (profDrop)
+  ev.stopPropagation();
   const [k1, i] = String(ev.dataTransfer.getData('text/plain')).split('|').map(Number), GG = grpSrc(), g1 = GG[k1], g2 = GG[k2];
   const P = g1 && g1.places[i]; if (!P || !g2) return;
   if (g1 === g2 && P.s === seat) { rendreCorps(); return; }
@@ -1710,7 +1721,22 @@ function vDispo(id) {
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${lignes}
       <button class="ex-b sm" onclick="EXSIM.dRangAdd('${e}')">+ Rangée</button></div>
       <datalist id="exDispoL">${['2+2', '3+3', '2+3', '3+2', '2+2+2', '3+3+3', '2', '3', '2+2+2+2'].map(v => `<option value="${v}">`).join('')}</datalist>` : '<p class="text-xs text-gray-500" style="margin:6px 0">Le plan de salle dessiné dans l’onglet Salles est utilisé tel quel.</p>'}
+    ${R ? `<div class="flex items-center gap-1 flex-wrap" style="margin-top:8px"><span class="text-xs font-bold" style="color:#1A4E8A;margin-right:4px">🧑‍🏫 Bureau du prof :</span>${Object.keys(PROF_POS).map(k => `<button class="ex-b sm ${profPos(id) === k ? 'vio' : ''}" onclick="EXSIM.profPlace('${e}','${k}')">${{ ag: '↖', ac: '⬆', ad: '↗', fg: '↙', fc: '⬇', fd: '↘' }[k]} ${PROF_POS[k]}</button>`).join('')}<span class="text-xs text-gray-400" style="margin-left:4px">— ou glissez-le directement sur le plan</span></div>` : '<p class="text-xs text-gray-400" style="margin:6px 0 0">Bureau du prof : position du plan enregistré.</p>'}
     <p class="text-xs text-gray-400" style="margin:6px 0 0">Bureaux de 3 : les deux épreuves alternent (A B A), jamais deux voisins directs de la même épreuve. Les plans de cette salle sont recalculés aussitôt${S().optim ? ' et enregistrés' : ''}.</p></div>`;
+}
+function profDrag(ev, id) { ev.stopPropagation(); ev.dataTransfer.setData('text/plain', 'prof|' + id); ev.dataTransfer.effectAllowed = 'move'; }
+function profDrop(ev, id) {
+  const d = String(ev.dataTransfer.getData('text/plain')); if (!d.startsWith('prof|')) return; ev.preventDefault();
+  if (d.slice(5) !== id) { msg('Le bureau du professeur se déplace dans sa propre salle.', false); return; }
+  const r = ev.currentTarget.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+  profPlace(id, (fy < 0.5 ? 'a' : 'f') + (fx < 0.34 ? 'g' : fx > 0.66 ? 'd' : 'c'));
+}
+function profPlace(id, pos) {
+  if (!X.ecriture || !PROF_POS[pos]) return;
+  const sa = (S().salles || []).find(x => x.id === id); if (!sa) return;
+  sa.prof = pos; modifie();
+  if (S().optim || S().statut === 'terminee') { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }
+  msg(`Salle ${salle(id).num} : bureau du professeur ${PROF_POS[pos].toLowerCase()}`); garderScroll();
 }
 function dispoOuv(id) { X.dispoOuv = X.dispoOuv === id ? null : id; garderScroll(); }
 function garderScroll() { const b = $('exBody'), y = b ? b.scrollTop : 0; rendreCorps(); if (b) b.scrollTop = y; }
@@ -1950,6 +1976,10 @@ function pdfPlanSalle(doc, g, y) {
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
   doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
+  if (P.prof) { const q = P.prof, sv = (g.surv || []).map(x => (surv(x) || { nom: '?' }).nom).join(' · ');
+    doc.setFillColor(239, 246, 255); doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.5); doc.roundedRect(ox + q.x * k, oy + q.y * k, q.w * k, q.h * k, 1.2, 1.2, 'FD');
+    doc.setFontSize(6); doc.setTextColor(26, 78, 138); doc.text('BUREAU DU SURVEILLANT', ox + (q.x + q.w / 2) * k, oy + q.y * k + 3.4, { align: 'center' });
+    doc.setFontSize(7); doc.setTextColor(14, 26, 43); doc.text(doc.splitTextToSize(pdfT(sv || 'Aucun surveillant affecté'), q.w * k - 2)[0] || '', ox + (q.x + q.w / 2) * k, oy + q.y * k + 7, { align: 'center' }); }
   bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => P.L[i])).forEach(d => { const S2 = d.map(i => P.L[i]);
     const x0 = Math.min(...S2.map(a => a.x)) - 3, y0 = Math.min(...S2.map(a => a.y)) - 3, x1 = Math.max(...S2.map(a => a.x + a.w)) + 3, y1 = Math.max(...S2.map(a => a.y + a.h)) + 3;
     doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
@@ -2023,5 +2053,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
