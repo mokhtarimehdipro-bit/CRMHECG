@@ -383,6 +383,7 @@ async function ouvrir(id) {
     const [r] = await Promise.all([lire({ op: 'get', id }), chargerRef(true)]);
     if (!r.success) { toast(r.message, false); return; }
     X.id = r.id; X.version = r.version; X.ecriture = !!r.ecriture; X.dirty = false; X.prmOptim = null; X.S = normaliser(r.sim);
+    if (X.S.preaudit && X.S.preaudit.prm) X.prmOptim = X.S.preaudit.prm;
     await chargerSuivi();
     ouvrirUI(X.S.epreuves.length ? 'globale' : 'params');
   } catch (e) { toast(e.message, false); }
@@ -390,7 +391,7 @@ async function ouvrir(id) {
 async function dupliquer(id) {
   const r = await lire({ op: 'get', id }); if (!r.success) { toast(r.message, false); return; }
   try { await chargerRef(true); } catch (e) { toast(e.message, false); return; }
-  const s = normaliser(r.sim); s.titre += ' (copie)'; s.statut = 'brouillon'; s.optim = null;
+  const s = normaliser(r.sim); s.titre += ' (copie)'; s.statut = 'brouillon'; s.optim = null; s.preaudit = null;
   s.epreuves.forEach(e => { e.formateurs = e.formateurs || []; });
   X.id = null; X.version = ''; X.prmOptim = null; X.suivi = {}; X.S = s; X.dirty = true; ouvrirUI('params');
 }
@@ -407,7 +408,7 @@ function ouvrirUI(onglet) {
   const o = document.createElement('div'); o.className = 'ex-ov'; o.id = 'exOv';
   o.innerHTML = '<div class="ex-top" id="exTop"></div><div class="ex-tabs" id="exTabs"></div><div class="ex-body" id="exBody"></div>';
   document.body.appendChild(o); document.body.style.overflow = 'hidden';
-  X.onglet = onglet; X.draft = null; X.prop = null; X.planSel = null; X.dispoEdit = null;
+  X.onglet = onglet; X.draft = null; X.prop = (!S().optim && S().preaudit && S().preaudit.prop) || null; X.propAlt = null; X.propModif = false; X.planSel = null; X.dispoEdit = null;
   X.classeSel = (S().classes[0] || {}).classe || null;
   document.addEventListener('keydown', raccourcis); window.addEventListener('beforeunload', avantQuitter);
   rendre();
@@ -421,6 +422,9 @@ function fermerUI(force) {
   if (!force) { X.dirty = false; liste(); }
 }
 function modifie() { X.dirty = true; rendreTop(); }
+// toute retouche du pré-audit / de la proposition (glisser, surveillants, salles, plan type…) est à enregistrer avec la simulation ;
+// optimisation appliquée : enregistrement automatique
+function propTouchee() { modifie(); if (S().optim) { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); } else if (X.prop) X.propModif = true; }
 function rendre() { rendreTop(); rendreTabs(); rendreCorps(); }
 function rendreTop() {
   const s = S(), an = analyse(), t = $('exTop'); if (!t) return;
@@ -1428,9 +1432,10 @@ async function enregistrer() {
   const s = S(); if (!String(s.titre || '').trim()) { msg('Donnez un titre à la simulation (onglet Paramètres).', false); onglet('params'); return false; }
   const b = $('exSave'); if (b) { b.disabled = true; b.textContent = 'Enregistrement…'; }
   try {
+    s.preaudit = !s.optim && X.prop ? { prop: X.prop, prm: X.prmOptim || null, date: new Date().toISOString() } : null;   // pré-audit / proposition + toutes les retouches
     const r = await api('exsim', { op: 'enregistrer', id: X.id || '', version: X.version, sim: JSON.stringify(s) });
     if (!r.success) { msg(r.message, false); return false; }
-    X.id = r.id; X.version = r.version; X.dirty = false; msg('Simulation enregistrée ✓'); return true;
+    X.id = r.id; X.version = r.version; X.dirty = false; X.propModif = false; msg('Simulation enregistrée ✓' + (s.preaudit ? ' — pré-audit, dispositions et ajustements compris' : '')); return true;
   } catch (e) { msg('Erreur réseau : ' + e.message, false); return false; }
   finally { rendreTop(); }
 }
@@ -1694,21 +1699,22 @@ function vOptim() {
     <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Toutes les feuilles d'émargement — par jour, salle, épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
       ${ro ? '' : '<span style="flex:1"></span><button class="ex-b red" onclick="EXSIM.retirerOptim()">Retirer l\'optimisation</button>'}</div>${tableau}</div>${pl}`;
 }
+const perdreRetouches = () => !X.prop || !(X.propModif || (S().preaudit && S().preaudit.prop)) || confirm('Le pré-audit actuel et toutes ses retouches (déplacements, salles, surveillants…) seront remplacés. Continuer ?');
 function prm(k, v, on) {
-  const P = X.prmOptim;
+  const P = X.prmOptim; if (!perdreRetouches()) { rendreCorps(); return; }
   if (k === 'salles' || k === 'classes') { P[k] = P[k].filter(x => x !== v); if (on) P[k].push(v); } else P[k] = on;
-  X.prop = null; X.propAlt = null; rendreCorps();
+  X.prop = null; X.propAlt = null; X.propModif = false; modifie(); rendreCorps();
 }
-function calculer() {
-  const P = X.prmOptim; if (!P.salles.length || !P.classes.length) { msg('Cochez au moins une salle et une classe.', false); return; }
+function calculer(force) {
+  const P = X.prmOptim; if (!force && !perdreRetouches()) return; if (!P.salles.length || !P.classes.length) { msg('Cochez au moins une salle et une classe.', false); return; }
   X.prop = optimiser(JSON.parse(JSON.stringify(P)));
   X.propAlt = optimiser(JSON.parse(JSON.stringify(Object.assign({}, P, { binome: !P.binome, max2: true }))));   // proposition de comparaison
   if (!X.prop.groupes.length) msg('Aucune épreuve dans ce périmètre.', false);
-  rendreCorps();
+  X.propModif = false; modifie(); rendreCorps();
 }
 function oVue(v) { X.oVue = v; rendreCorps(); }
-function basculerProp() { if (!X.propAlt) return; [X.prop, X.propAlt] = [X.propAlt, X.prop]; X.prmOptim.binome = !!X.prop.params.binome; rendreCorps(); }
-function figer(classe) { const P = X.prmOptim; P.classes = P.classes.filter(c => c !== classe); msg(`${classe} figée dans ses salles actuelles — recalcul.`); calculer(); }
+function basculerProp() { if (!X.propAlt) return; [X.prop, X.propAlt] = [X.propAlt, X.prop]; X.prmOptim.binome = !!X.prop.params.binome; modifie(); rendreCorps(); }
+function figer(classe) { const P = X.prmOptim; P.classes = P.classes.filter(c => c !== classe); if (!perdreRetouches()) return; msg(`${classe} figée dans ses salles actuelles — recalcul.`); calculer(true); }
 // Ajustement manuel : déplacer un groupe de la proposition vers une autre salle (contrôles : salle libre, capacité, côtés des bureaux)
 function deplacerGroupe(k, id) {   // la salle change pour toute la semaine (même demi-journée)
   const R = X.prop, g0 = R && R.groupes[k]; if (!g0) return;
@@ -1720,14 +1726,14 @@ function deplacerGroupe(k, id) {   // la salle change pour toute la semaine (mê
   const n = new Set([].concat(...G.map(g => (g.places || []).concat(g.restants || []).map(p => cleE(p, p))))).size;
   if (n > capSalle(id)) { msg(`${lib} : pas assez de places (${n} étudiants pour ${capSalle(id)}).`, false); rendreCorps(); return; }
   G.forEach(g => { g.salleId = id; }); replacerSemaine(R, id, d);
-  msg(`Salle ${salle(g0.salleId === id ? id : id).num} : groupe déplacé pour toute la semaine ✓ (appliquez pour l'enregistrer).`); rendreCorps();
+  propTouchee(); msg(`Salle ${salle(id).num} : groupe déplacé pour toute la semaine ✓ — pensez à enregistrer.`); rendreCorps();
 }
 // replace les étudiants d'un groupe (salle ou disposition changée) sans perdre les noms non placés
 function replacer(g, prm) {
   g.parts.forEach(p => { const L = (g.places || []).concat(g.restants || []).filter(x => x.epId === p.epId).map(x => ({ id: x.id, nom: x.nom })); while (L.length < p.n) L.push({ id: '', nom: 'Étudiant ' + (L.length + 1) }); p.etus = L.slice(0, Math.max(p.n, 0)); });
   placer(g, prm || {}); g.parts.forEach(p => { delete p.etus; });
 }
-function abandonProp() { X.prop = null; X.propAlt = null; rendreCorps(); }
+function abandonProp() { if (X.prop && !confirm('Effacer le pré-audit et toutes ses retouches ?')) return; X.prop = null; X.propAlt = null; X.propModif = false; modifie(); rendreCorps(); }
 async function appliquer() {
   if (!X.prop || S().statut !== 'terminee') return; S().optim = X.prop; X.prop = null; X.propAlt = null; X.dirty = true;
   if (!(await enregistrer())) { S().optim = null; rendreCorps(); return; }
@@ -1845,7 +1851,7 @@ function pDrop(ev, k2, seat) {
   R.apres.salles = R.groupes.length;
   msg((Bq && Bq.nom ? `Échange : ${nomCourt(P.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P.nom)} → salle ${salle(g2.salleId).num}, place ${seat + 1}`) + (jours > 1 ? ` — reporté sur les ${jours} ${dm === 'matin' ? 'matins' : 'après-midi'} de la semaine` : '') + (vides.length ? ` · ${vides.length} salle(s) libérée(s)` : ''));
   garderScroll();
-  if (S().optim) { modifie(); clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }   // optimisation appliquée : enregistrement automatique
+  propTouchee();   // optimisation appliquée : enregistrement automatique
 }
 // ----- Plan type : le plan d'une demi-journée (matin / après-midi) appliqué aux autres jours -----
 const demiG = g => g.demi || (g.a0 < MIDI ? 'matin' : 'aprem');
@@ -1915,7 +1921,7 @@ function appliquerModele(j0, demi) {
   R.liberes = [...init].filter(x => !gardes.has(x));
   msg(`Plan type appliqué à ${bilan.jours} ${demi === 'matin' ? 'matin(s)' : 'après-midi'} : ${bilan.memes} étudiant(s) à la même place, ${bilan.autres} placé(s) au plus près${bilan.sans.length ? `, ${bilan.sans.length} sans place` : ''}.`, !bilan.sans.length);
   if (bilan.sans.length) R.sansPlace = (R.sansPlace || []).concat(bilan.sans.map(x => 'Plan type — sans place : ' + x));
-  if (S().optim) { modifie(); clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }
+  propTouchee();
   garderScroll();
 }
 const vueEDT = () => X.onglet === 'plans';
@@ -2043,7 +2049,7 @@ function majSurvG(g) {
   if (R) { R.apres.hSurv = R.groupes.reduce((t, h) => t + (h.surv || []).reduce((u, x) => u + ((w => w[1] - w[0])(fenG(h, x))), 0), 0);
     const gardes = new Set([].concat(...R.groupes.map(h => h.surv || []))), init = new Set([].concat(...S().epreuves.filter(e => R.epIds.includes(e.id)).map(e => [].concat(...e.salles.map(sa => sa.surv)))));
     R.liberes = [...init].filter(x => !gardes.has(x)); }
-  if (S().optim) { modifie(); clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }
+  propTouchee();
   garderScroll();
 }
 function gSurvAdd(k, sid) { const g = grpSrc()[k]; if (!g || vueEDT()) return; g.surv = g.surv || []; const T = trousG(g); g.surv.push(sid); g.cren = g.cren || {};
