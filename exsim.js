@@ -60,9 +60,11 @@ function dispoTexte(s, jour) {
   if (ab && ab.length) return 'Absent ' + ab.map(p => p[0] + '–' + p[1]).join(', ');
   return 'Présent ' + pl.map(p => p[0] + '–' + p[1]).join(', ');
 }
-function partage(ep) { // répartition de l'effectif entre les salles de l'épreuve
+function partage(ep) { // répartition de l'effectif entre les salles de l'épreuve (sa.n = effectif fixé à la main : demi-groupe…)
   let rest = effectif(ep.classe); const out = {};
-  const ss = ep.salles.slice().sort((a, b) => capSalle(b.id) - capSalle(a.id));
+  ep.salles.forEach(sa => { if (sa.n != null && sa.n !== '') { out[sa.id] = Math.max(0, +sa.n || 0); rest -= out[sa.id]; } });
+  rest = Math.max(0, rest);
+  const ss = ep.salles.filter(sa => !(sa.n != null && sa.n !== '')).sort((a, b) => capSalle(b.id) - capSalle(a.id));
   ss.forEach((sa, i) => { const n = i === ss.length - 1 ? rest : Math.min(rest, capSalle(sa.id)); out[sa.id] = n; rest -= n; });
   return out;
 }
@@ -133,14 +135,13 @@ function suggestions(D, sa) {
 }
 
 /* ---------- contrôles ---------- */
-// Une salle peut accueillir 2 classes différentes en même temps (alerte si l'effectif total dépasse la capacité) ;
-// la même classe ne peut pas y avoir deux épreuves simultanées.
+// Une salle peut accueillir plusieurs classes / demi-groupes en même temps (alerte si l'effectif total dépasse la capacité),
+// y compris deux épreuves de la même classe (demi-groupes) : jamais bloquant, seulement signalé.
 function etatSalle(id, D) {
   const a0 = h2m(D.debut), a1 = h2m(D.fin), autres = [];
   for (const e of S().epreuves) {
     if (e.id === D.id || e.jour !== D.jour || !ov(a0, a1, h2m(e.debut), h2m(e.fin))) continue;
     if (!e.salles.some(sa => sa.id === id)) continue;
-    if (e.classe === D.classe) return { ok: false, r: 'déjà prise par cette classe sur ce créneau' };
     autres.push(e);
   }
   if (!autres.length) return { ok: true };
@@ -331,7 +332,7 @@ async function liste() {
 function lundiProchain() { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d.toISOString().slice(0, 10); }
 function normaliser(o) {
   const s = Object.assign({ titre: '', lundi: lundiProchain(), nbJours: 5, hDebut: '08:00', hFin: '18:00', pas: 15, dureeDefaut: 120, statut: 'brouillon', surveillants: [], classes: [], salles: [], epreuves: [], optim: null }, o || {});
-  s.epreuves.forEach(e => { e.salles = (e.salles || []).map(sa => Object.assign({ id: sa.id, surv: sa.surv || [] }, sa.cren && Object.keys(sa.cren).length ? { cren: sa.cren } : {})); e.jour = +e.jour || 0; });
+  s.epreuves.forEach(e => { e.salles = (e.salles || []).map(sa => Object.assign({ id: sa.id, surv: sa.surv || [] }, sa.cren && Object.keys(sa.cren).length ? { cren: sa.cren } : {}, sa.n != null && sa.n !== '' ? { n: +sa.n || 0 } : {})); e.jour = +e.jour || 0; });
   s.surveillants.forEach(v => { v.dispo = v.dispo || {}; });
   return s;
 }
@@ -702,7 +703,7 @@ function vEdt() {
       const p = an.parEp[e.id] || {}, col = couleur(c), top = (h2m(e.debut) - h0()) * PPM, h = (h2m(e.fin) - h2m(e.debut)) * PPM;
       const nv = nbV[e.id] || 1, lr = nv > 1 ? `left:calc(${voie[e.id] * 100 / nv}% + 2px);right:auto;width:calc(${100 / nv}% - 4px);` : '';
       return `<div class="ex-blk ${p.c ? 'err' : p.a ? 'warn' : ''} ${X.draft && X.draft.id === e.id ? 'sel' : ''}" style="${lr}top:${top}px;height:${Math.max(h, 18)}px;background:${col}1a;border-left-color:${col}" ${ro ? `onclick="event.stopPropagation();EXSIM.editer('${e.id}')"` : `onpointerdown="EXSIM.glisser(event,'${e.id}')" onclick="event.stopPropagation()"`} title="${esc(e.matiere)} ${e.debut}–${e.fin}">
-        ${ro ? '' : `<button class="ex-dupb" title="Dupliquer cette épreuve" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();EXSIM.dupRapide('${e.id}')">⧉</button>`}<b>${esc(e.matiere || 'Épreuve')}</b>${e.debut}–${e.fin}<br>${e.salles.map(sa => '🏫 ' + esc(salle(sa.id).num) + (sa.surv.length ? ' · ' + sa.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ') : ' · <span style="color:#b45309">sans surveillant</span>')).join('<br>') || '<span style="color:#b45309">aucune salle</span>'}</div>`;
+        ${ro ? '' : `<button class="ex-dupb" title="Dupliquer cette épreuve" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation();EXSIM.dupRapide('${e.id}')">⧉</button>`}<b>${esc(e.matiere || 'Épreuve')}</b>${e.debut}–${e.fin}<br>${e.salles.map(sa => '🏫 ' + esc(salle(sa.id).num) + (sa.n != null && sa.n !== '' ? ' (' + sa.n + ' étu.)' : '') + (sa.surv.length ? ' · ' + sa.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ') : ' · <span style="color:#b45309">sans surveillant</span>')).join('<br>') || '<span style="color:#b45309">aucune salle</span>'}</div>`;
     }).join('');
     const sv = X.draft && s.epreuves.find(e => e.id === X.draft.id);
     const ghost = X.draft && X.draft.classe === c && X.draft.jour === j && (!sv || sv.jour !== X.draft.jour || sv.debut !== X.draft.debut || sv.fin !== X.draft.fin)
@@ -762,6 +763,10 @@ function vForm() {
     return `<div class="ex-srow ${st.ok ? '' : 'bad'}" style="border-color:${st.ok ? '#93c5fd' : ''};background:${st.ok ? '#f5f9ff' : ''}">
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked ${dis} onchange="EXSIM.dSalle('${esc(x.id)}',false)" style="width:auto">
       <span style="flex:1"><b>Salle ${esc(x.num)}</b> <span class="text-gray-500">· ${part[x.id] || 0} étu. / ${capSalle(x.id)} pl.</span></span></label>
+      <div class="text-xs" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px 26px">👥 Effectif dans cette salle :
+        ${ro ? `<b>${part[x.id] || 0}</b>${on.n != null && on.n !== '' ? ' (fixé)' : ' (auto)'}` : `<input type="number" min="0" max="${n}" value="${on.n != null && on.n !== '' ? +on.n : ''}" placeholder="auto (${part[x.id] || 0})" onchange="EXSIM.dEff('${esc(x.id)}',this.value)" style="width:90px;height:28px;font-size:12px">
+        <button class="ex-b sm" title="Demi-groupe : la moitié de la classe dans cette salle" onclick="EXSIM.dEff('${esc(x.id)}','demi')">½ groupe</button>
+        ${on.n != null && on.n !== '' ? `<button class="ex-b sm" title="Revenir à la répartition automatique" onclick="EXSIM.dEff('${esc(x.id)}','')">auto</button>` : ''}`}</div>
       ${st.ok ? (st.partagee ? `<div class="text-xs" style="color:${st.depasse ? '#b91c1c' : '#1d4ed8'};font-weight:700;${st.depasse ? 'background:#fee2e2;border-radius:8px;padding:4px 8px;' : ''}">${st.depasse ? '⚠ ALERTE CAPACITÉ' : '🔀 Salle partagée'} : ${esc(st.r)}</div>` : '') : `<div class="text-xs" style="color:#b91c1c">⛔ ${esc(st.r)}</div>`}
       <div style="margin-top:4px">${on.surv.map(sid => { const t = etatSurv(sid, D, x.id), w = fen(on, sid, D), rel = !!(on.cren && on.cren[sid]);
         return `<span class="ex-chip ${t.ok ? '' : 'bad'}" title="${esc(t.r || '')}">👁 ${esc((surv(sid) || { nom: sid }).nom)}
@@ -782,7 +787,11 @@ function vForm() {
       <div><label class="l">Début</label><select ${dis} onchange="EXSIM.dSet('debut',this.value,true)">${opts.map(h => `<option ${h === D.debut ? 'selected' : ''}>${h}</option>`).join('')}</select></div>
       <div><label class="l">Fin</label><select ${dis} onchange="EXSIM.dSet('fin',this.value,true)">${opts.map(h => `<option ${h === D.fin ? 'selected' : ''}>${h}</option>`).join('')}</select></div></div>
     <p class="text-xs text-gray-500 mt-1">Durée : ${h2m(D.fin) > h2m(D.debut) ? (x => Math.floor(x / 60) + ' h' + (x % 60 ? ' ' + String(x % 60).padStart(2, '0') : ''))(h2m(D.fin) - h2m(D.debut)) : '—'} · ${n} étudiant(s) · ${capTot} place(s) choisie(s) ${capTot && capTot < n ? '<b style="color:#b91c1c">— places insuffisantes</b>' : ''}</p>
-    <label class="l">Salles (libres sur ce créneau)</label>${sallesHtml || '<p class="text-xs text-gray-400">Aucune salle cochée dans la simulation.</p>'}
+    ${(() => { const fx = D.salles.filter(sa => sa.n != null && sa.n !== ''), som = fx.reduce((t, sa) => t + (+sa.n || 0), 0);
+      if (!fx.length) return ''; const auto = D.salles.length > fx.length;
+      return som > n ? `<div class="ex-warn">⚠ Effectifs fixés : ${som} étudiant(s) répartis pour ${n} dans la classe.</div>`
+        : !auto && som < n ? `<div class="ex-warn">⚠ Effectifs fixés : ${som} étudiant(s) placés sur ${n} — ${n - som} sans salle (demi-groupe volontaire ? sinon ajoutez une salle).</div>` : ''; })()}
+    <label class="l">Salles <span class="text-gray-400" style="font-weight:400">— plusieurs classes ou ½ groupes peuvent partager une salle (alerte si la capacité est dépassée) ; « ½ groupe » ou un effectif chiffré répartit la classe entre ses salles</span></label>${sallesHtml || '<p class="text-xs text-gray-400">Aucune salle cochée dans la simulation.</p>'}
     ${blocFormateurs(D)}
     <label class="l">Remarque</label><input type="text" ${dis} value="${esc(D.note || '')}" oninput="EXSIM.dSet('note',this.value)" placeholder="facultatif (calculatrice autorisée, tiers-temps…)">
     ${err.length ? `<div class="ex-err">${err.map(esc).join('<br>')}</div>` : ''}
@@ -857,6 +866,14 @@ function dSet(k, v, rer) {
   if (k === 'classe') X.classeSel = v;
   if (k === 'debut' && h2m(X.draft.fin) <= h2m(v)) X.draft.fin = m2h(Math.min(h1(), h2m(v) + X.derniereDuree));
   if (rer) rendreCorps();
+}
+function dEff(id, v) {
+  const sa = X.draft.salles.find(x => x.id === id); if (!sa) return;
+  const n = effectif(X.draft.classe);
+  if (v === 'demi') sa.n = Math.ceil(n / 2);
+  else if (v === '' || v == null) delete sa.n;
+  else sa.n = Math.max(0, Math.round(+v) || 0);
+  majForm();
 }
 function dSalle(id, on) { const D = X.draft; if (on) D.salles.push({ id, surv: [] }); else D.salles = D.salles.filter(sa => sa.id !== id); majForm(); }
 function dSurv(sid, v, on) {
@@ -939,7 +956,7 @@ function dupRapide(id) {
 function ouvrirCopie(D) {
   // on garde la salle et les surveillants seulement s'ils sont libres sur le nouveau créneau
   D.salles.forEach(sa => { delete sa.cren; });   // relais propres au créneau d'origine
-  D.salles = D.salles.filter(sa => etatSalle(sa.id, D).ok).map(sa => ({ id: sa.id, surv: sa.surv.filter(v => etatSurv(v, D, sa.id).ok) }));
+  D.salles = D.salles.filter(sa => etatSalle(sa.id, D).ok).map(sa => Object.assign({ id: sa.id, surv: sa.surv.filter(v => etatSurv(v, D, sa.id).ok) }, sa.n != null && sa.n !== '' ? { n: sa.n } : {}));
   X.draft = D; X.classeSel = D.classe; X.onglet = 'edt'; rendreTabs(); rendreCorps();
   msg(`Copie pour ${D.classe} (${libJour(D.jour)} ${D.debut}–${D.fin}) : choisissez la salle et le surveillant, puis validez.`);
 }
@@ -1790,7 +1807,7 @@ async function pdfEmargement() {
 
 window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X }, liste, nouveau, ouvrir, dupliquer, supprimer, fermer: () => fermerUI(false), onglet, enregistrer, terminer, rouvrir,
   set, setLundi, setJours, ajoutSurv, retirerSurv, dispoEdit, dispoMode, dispoSauver, dCren, dSugg, oVue, dPlage, dPlageAjout, dPlageSuppr, filtreClasse, classe, toutesClasses, salle: salleCoche, campus,
-  choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
+  choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
   prm, calculer, abandonProp, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };

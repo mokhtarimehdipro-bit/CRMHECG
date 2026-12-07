@@ -11,8 +11,8 @@
 //   epreuves:[{id, classe, jour, debut, fin, matiere, note, salles:[{id, surv:[idSurv…], cren?:{idSurv:["16:30","17:30"]} (relais)}]}],
 //   optim:{ params, groupes:[…], placements… } }
 // Règles dures (rappelées ici et revérifiées pour passer au statut « terminée ») :
-//  - une salle n'accueille jamais deux épreuves en même temps (même classe ou non) ;
-//  - une salle peut réunir 2 classes différentes en même temps (alerte si capacité dépassée) ;
+//  - une salle peut réunir plusieurs classes / ½ groupes en même temps, même classe comprise (alerte si capacité dépassée) ;
+//    salles[].n = effectif fixé à la main dans la salle (demi-groupe), sinon répartition automatique ;
 //  - un surveillant n'est jamais sur deux épreuves en même temps (sauf 2 classes réunies dans la même salle) ;
 //  - un surveillant n'est affecté que sur un créneau couvert par ses disponibilités.
 
@@ -73,8 +73,7 @@ function _exsimConflits_(S) {
       (a.salles || []).forEach(function (sa) {
         (b.salles || []).forEach(function (sb) {
           var lib = a.classe === b.classe ? a.classe + " (" + (a.matiere || "épreuve") + " / " + (b.matiere || "épreuve") + ")" : a.classe + " et " + b.classe;
-          // salle partagée : autorisée entre 2 classes différentes (alerte de capacité côté écran), jamais pour la même classe
-          if (sa.id === sb.id && a.classe === b.classe) out.push("Salle " + sa.id.split("||")[1] + " : deux épreuves en même temps — " + lib);
+          // salle partagée : autorisée (2 classes ou ½ groupes, même classe comprise) — alerte de capacité côté écran
           (sa.surv || []).forEach(function (x) {
             if ((sb.surv || []).indexOf(x) === -1 || sa.id === sb.id) return;   // même salle : un surveillant peut surveiller les 2 classes
             var p = _exsimFen_(sa, x, a), q = _exsimFen_(sb, x, b);   // relais : seuls les créneaux réellement surveillés comptent

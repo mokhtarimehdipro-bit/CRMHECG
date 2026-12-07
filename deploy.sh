@@ -60,6 +60,13 @@ fi
 
 if [ "$ONLY" != "front" ]; then
   # 5. Apps Script
+  # Garde-fou (incident 2026-12-02) : un autre projet Apps Script déposé dans un sous-dossier
+  # (ex. « CV HECG/Code.gs ») remplaçait le doPost du CRM → tout le CRM en panne.
+  PIEGES=$(grep -rl --include=*.gs -E '^\s*function\s+(doPost|doGet)\s*\(' . | grep -v '^\./code\.gs$' | while read -r f; do
+    rel="${f#./}"; if ! $CLASP status 2>/dev/null | grep -qF "$rel"; then :; else echo "$rel"; fi; done || true)
+  if [ -n "$PIEGES" ]; then
+    printf '\n\033[1;31m✖ ARRÊT : doPost/doGet en double, ces fichiers partiraient sur Apps Script :\n%s\nAjoutez leur dossier dans .claspignore.\033[0m\n' "$PIEGES"; exit 1
+  fi
   $CLASP push -f
   VERSION=$($CLASP create-version "$MSG" 2>&1 | grep -o '[0-9]\+' | tail -1)
   log "Apps Script : version $VERSION créée"
