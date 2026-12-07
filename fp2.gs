@@ -952,6 +952,8 @@ function handleFp2(p, ss) {
       var rg = [_fp2DossierTravail_()];
       ["Bachelor CDSP — Tests d'admission", "CRM — Fiches de positionnement (copies de travail)"].forEach(function (n) { var itR = DriveApp.getFoldersByName(n); while (itR.hasNext()) rg.push(_fp2Ranger_(itR.next())); });
       return createJsonResponse({ success: true, app: _fp2DossierApp_().getUrl(), ranges: rg.map(function (d) { return d.getName(); }) }); }
+    if (op === "bachRefaire") return createJsonResponse(_fp2bEtat_(ss, true));
+    if (op === "bachEtat") return createJsonResponse(_fp2bEtat_(ss, false));
     if (op === "kick") { fp2Tick(280000); return createJsonResponse({ success: true }); }
     if (op === "declencheurs") return createJsonResponse({ success: true, liste: ScriptApp.getProjectTriggers().map(function (t) { return { f: t.getHandlerFunction(), type: String(t.getEventType()), src: String(t.getTriggerSource()) }; }) });
     if (op === "tests") { var R = _fp2TestsBachelor_(); _fp2Log_(ss, "Bachelor", "Tests d'admission générés"); logAction(p.emailAuteur, "", "Création", "Étudiants — Fiches de positionnement (refonte)", "Bachelor", "Tests d'admission (sujet + corrigé)"); return createJsonResponse({ success: true, tests: R }); }

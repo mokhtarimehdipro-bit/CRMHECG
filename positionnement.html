@@ -266,6 +266,10 @@ function vueBach() {
   if (!S.bach) return '<h1>Bachelor CDSP</h1><div class="empty">Chargement…</div>';
   const C = S.bach.criteres, T = S.bach.tests, tot = C.reduce((s, c) => s + Number(c[2] || 0), 0);
   return `<h1>Bachelor CDSP — admission</h1><p class="sub">Critères pondérés ajoutés systématiquement aux fiches Bachelor (onglet « Critères d’admission Bachelor »), et tests d’admission avec corrigé.</p>
+  <div class="card" style="border-color:#f9c9a9;background:#fff8f2"><b style="color:var(--ink)">🎓 Fiches Bachelor 2026-2027 — modèle DIALLO Massaran</b>
+    <p style="font-size:13px;margin:6px 0">Refait la fiche de chaque inscrit en Bachelor (sauf Mme DIALLO, jamais modifiée) : onglet historique (anciens), « BACHELOR — 2026-2027 » et « Critères d'admission Bachelor », entretien dans la semaine du 24 au 28/08/2026. Les anciennes fiches de l'étudiant vont à la corbeille Drive.</p>
+    <div class="tools" style="margin:0"><button class="btn pri" id="bBachGen" onclick="bachGenerer(this)">Générer les fiches maintenant</button><span id="bachProg" style="font-size:13px"></span></div>
+    <div id="bachRes" style="margin-top:8px"></div></div>
   <div class="card"><b style="color:var(--ink)">Critères d’admission pondérés</b> <span class="chip ${tot === 100 ? 'g' : 'r'}">Total ${tot} %</span>
     <table style="margin-top:10px"><thead><tr><th>Critère</th><th>Compétence visée (RH et paie)</th><th style="width:110px">Poids (%)</th><th></th></tr></thead><tbody>
     ${C.map((c, i) => `<tr><td><input class="in" style="width:100%" value="${esc(c[0])}" onchange="S.bach.criteres[${i}][0]=this.value"></td><td><input class="in" style="width:100%" value="${esc(c[1])}" onchange="S.bach.criteres[${i}][1]=this.value"></td>
@@ -275,6 +279,20 @@ function vueBach() {
   <div class="card"><b style="color:var(--ink)">Tests d’admission</b><p style="margin:6px 0 12px;color:var(--mu)">QCM de 20 questions (/8), exercice rédactionnel (/6), exercice de calcul de paie (/6) : sujet et corrigé au format Google Docs, mise en forme HECG.</p>
     ${T ? `<div class="tools"><a class="btn" target="_blank" href="${esc(T.sujet)}">Ouvrir le sujet</a><a class="btn" target="_blank" href="${esc(T.corrige)}">Ouvrir le corrigé (jury)</a><a class="btn" target="_blank" href="${esc(T.dossier)}">Dossier Drive</a><span style="font-size:12.5px;color:var(--mu)">Générés le ${esc(T.le)}</span></div>` : ''}
     <button class="btn ${T ? '' : 'pri'}" onclick="genererTests(this)">${T ? 'Régénérer les tests' : 'Générer les tests'}</button></div>`;
+}
+function bachAfficher(r) {
+  $('bachProg').innerHTML = `<b>${r.faits || 0} / ${r.total || '?'}</b> fiche(s)${r.fin ? ' — <b style="color:var(--ok)">terminé ✓</b>' : r.occupe ? ' — un autre traitement est en cours, nouvel essai…' : ' — génération en cours…'}`;
+  $('bachRes').innerHTML = (r.lignes || []).length ? `<table><thead><tr><th>Étudiant</th><th>Onglets</th><th>Note critères</th><th>Note fiche</th><th>Entretien</th><th>Fiche</th></tr></thead><tbody>${r.lignes.map(l => `<tr><td>${esc(l[1])} ${esc(l[2])}</td><td style="font-size:12px">${esc(l[3])}</td><td>${esc(l[4])}</td><td>${esc(l[5])}</td><td>${esc(l[6])}</td><td>${l[7] ? `<a target="_blank" href="${esc(l[7])}">ouvrir</a>` : `<span style="color:#c62828">${esc(l[8])}</span>`}</td></tr>`).join('')}</tbody></table>` : '';
+}
+async function bachGenerer(b) {
+  b.disabled = true; b.textContent = 'Génération en cours… (laissez la page ouverte)';
+  for (let i = 0; i < 20; i++) {
+    let r; try { r = await api('bachRefaire'); } catch (e) { r = { success: false, message: String(e) }; }
+    if (!r.success) { toast(r.message || 'Erreur', false); break; }
+    bachAfficher(r); if (r.fin) { toast('Fiches Bachelor générées ✓'); break; }
+    if (r.occupe) await new Promise(ok => setTimeout(ok, 20000));
+  }
+  b.disabled = false; b.textContent = 'Générer les fiches maintenant';
 }
 async function sauverBach() { const r = await api('bachelor', { criteres: S.bach.criteres }); if (!r.success) return toast(r.message, false); S.bach = r; toast('Critères enregistrés'); rendre(); }
 async function genererTests(b) { b.disabled = true; b.textContent = 'Génération…'; const r = await api('tests'); if (!r.success) { b.disabled = false; return toast(r.message, false); } S.bach.tests = r.tests; toast('Tests générés'); rendre(); }

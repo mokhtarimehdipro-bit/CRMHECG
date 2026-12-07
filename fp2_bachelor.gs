@@ -192,18 +192,18 @@ function _fp2bFaire_(ss, ctx, e, regRow, modele) {
 function fp2BachRefaireTick(budget) {
   var props = PropertiesService.getScriptProperties(), etat = {};
   try { etat = JSON.parse(props.getProperty(FP2B_PROP) || "{}"); } catch (x) {}
-  if (etat.fin) return;
-  var lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return;
+  if (etat.fin) return etat;
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) { etat.occupe = true; return etat; }
   var t0 = Date.now(), deadline = t0 + Math.min(240000, budget || 200000);
   try {
-    var ss = SpreadsheetApp.openById(FP2_SS), ctx = _fp2Ctx_(ss), modele = SpreadsheetApp.openById(FP2B_MODELE), J = _fp2bJournal_(ss);
+    var ss = SpreadsheetApp.openById(FP2_SS), ctx = _fp2Ctx_(ss), modele = SpreadsheetApp.openById(FP2B_MODELE), J = _fp2bJournal_(ss); SpreadsheetApp.flush();
     var ws = _fp2Etu_(ss), d = ws.getDataRange().getValues(), reg = {};
     for (var i = 1; i < d.length; i++) reg[String(d[i][0]).trim()] = { row: d[i], ligne: i + 1 };
     etat.fait = etat.fait || {};
     var cibles = Object.keys(ctx.etus).map(function (k) { return ctx.etus[k]; }).filter(function (e) {
       return e.typoN === "inscrit" && e.id !== FP2B_MODELE_ETU && _fp2Diplome_(_fpFormation_(e.classe)) === "BACHELOR";
     });
-    for (var k = 0; k < cibles.length && Date.now() < deadline - 40000; k++) {
+    for (var k = 0; k < cibles.length && Date.now() < deadline - 75000; k++) {
       var e = cibles[k]; if (etat.fait[e.id]) continue;
       var rg = reg[e.id];
       try {
@@ -225,5 +225,14 @@ function fp2BachRefaireTick(budget) {
       logAction(FP2_MAITRE, "", "Modification", "Étudiants — Fiches de positionnement (Bachelor 2026-2027)", "FP2_BACH_REFAIT",
         cibles.length + " fiche(s) Bachelor refaite(s) sur le modèle DIALLO Massaran");
     }
+    etat.total = cibles.length; etat.faits = cibles.filter(function (e) { return etat.fait[e.id]; }).length;
   } finally { lock.releaseLock(); }
+  return etat;
+}
+// Appel depuis positionnement.html (compte maître) : génère tout de suite (≈ 4 min par appel), renvoie l'avancement + le journal
+function _fp2bEtat_(ss, lancer) {
+  var etat = lancer ? fp2BachRefaireTick(270000) : (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(FP2B_PROP) || "{}"); } catch (x) { return {}; } })();
+  var J = ss.getSheetByName("FP2_BACH_REFAIT"), lignes = [];
+  if (J && J.getLastRow() > 1) lignes = J.getRange(2, 1, J.getLastRow() - 1, 9).getDisplayValues();
+  return { success: true, fin: !!etat.fin, occupe: !!etat.occupe, faits: etat.faits || lignes.length, total: etat.total || 0, lignes: lignes };
 }
