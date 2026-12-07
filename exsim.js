@@ -425,6 +425,7 @@ function rendreTop() {
     <span class="ex-badge" style="background:${st[2]};color:${st[1]}">${st[0]}</span>
     ${an.conflits.length ? `<button class="ex-b sm red" onclick="EXSIM.onglet('globale')">⛔ ${an.conflits.length} conflit(s)</button>` : '<span class="text-xs font-bold text-emerald-700">✓ Aucun conflit</span>'}
     ${an.alertes.length ? `<button class="ex-b sm" style="color:#b45309" onclick="EXSIM.onglet('globale')">⚠ ${an.alertes.length} point(s) d'attention</button>` : ''}
+    ${s.classes.length ? `<button class="ex-b sm" style="background:#fef9c3;border-color:#eab308;color:#713f12" title="Sélectionner les étudiants en tiers temps" onclick="EXSIM.onglet('classes')">⏱ ${Object.keys(s.tt || {}).length} TT</button>` : ''}
     <span style="flex:1"></span>
     ${X.dirty ? '<span class="text-xs font-bold text-orange-600">● Non enregistré</span>' : ''}
     ${X.ecriture ? (s.statut === 'terminee' ? '<button class="ex-b" onclick="EXSIM.rouvrir()">🔓 Rouvrir la semaine</button>' : '<button class="ex-b" style="color:#047857" onclick="EXSIM.terminer()">✅ Terminer la semaine</button>') : ''}
@@ -648,25 +649,29 @@ function vClasses() {
   const s = S(), ro = lecture() ? 'disabled' : '', sel = new Set(s.classes.map(c => c.classe));
   const q = norm(X.filtreClasse || '');
   const L = (X.ref.classes || []).filter(c => !q || norm(c.classe).includes(q));
-  return `<div class="ex-card"><h3>Classes concernées par la simulation</h3>
+  return (s.classes.length ? vTT() : '') + `<div class="ex-card"><h3>Classes concernées par la simulation</h3>
     <div class="flex gap-2 flex-wrap items-center mb-3"><input type="text" style="max-width:280px" placeholder="Filtrer…" value="${esc(X.filtreClasse || '')}" oninput="EXSIM.filtreClasse(this.value)" id="exFC">
       ${ro ? '' : `<button class="ex-b sm" onclick="EXSIM.toutesClasses(true)">Tout cocher (filtre)</button><button class="ex-b sm" onclick="EXSIM.toutesClasses(false)">Tout décocher (filtre)</button>`}
       <span class="text-xs text-gray-400">Effectifs : étudiants actifs du CRM (hors sortis et prospects).</span></div>
     <div class="ex-grid">${L.map(c => `<label class="ex-srow ${sel.has(c.classe) ? '' : 'off'}" style="display:flex;gap:8px;align-items:center;cursor:pointer;opacity:1">
       <input type="checkbox" ${ro} ${sel.has(c.classe) ? 'checked' : ''} onchange="EXSIM.classe('${esc(c.classe)}',this.checked)" style="width:auto">
       ${sel.has(c.classe) ? `<span class="ex-dot" style="background:${couleur(c.classe)}"></span>` : ''}
-      <span><b>${esc(c.classe)}</b><br><span class="text-xs text-gray-500">${c.effectif} étudiant(s)${(X.ref.matieresExb[c.classe] || []).length ? ' · ' + X.ref.matieresExb[c.classe].length + ' matière(s) EXB' : ''}</span></span></label>`).join('')}</div></div>` + vTT();
+      <span><b>${esc(c.classe)}</b><br><span class="text-xs text-gray-500">${c.effectif} étudiant(s)${(X.ref.matieresExb[c.classe] || []).length ? ' · ' + X.ref.matieresExb[c.classe].length + ' matière(s) EXB' : ''}</span></span></label>`).join('')}</div></div>`;
 }
 function vTT() {
-  const s = S(), nb = Object.keys(s.tt || {}).length;
-  if (!s.classes.length) return '';
-  return `<div class="ex-card"><h3>⏱ Tiers temps (TT) <span class="normal-case font-semibold text-gray-400">— ${nb} étudiant(s)</span></h3>
-    <p class="text-xs text-gray-500 mb-2">Cliquez sur un étudiant pour lui donner (ou retirer) un tiers temps : 1/3 de la durée de l'épreuve en plus, <b>après</b> l'épreuve le matin, <b>avant</b> l'épreuve l'après-midi. Il apparaît en jaune avec la mention TT et ses horaires sur les plans et les émargements.</p>
-    ${s.classes.map(c => { const L = etudiants(c.classe).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
-      return `<details ${L.some(e => estTT(Object.assign({ classe: c.classe }, e))) ? 'open' : ''} style="margin:4px 0"><summary class="text-sm font-bold cursor-pointer"><span class="ex-dot" style="display:inline-block;background:${couleur(c.classe)}"></span> ${esc(c.classe)} <span class="text-gray-400 font-normal">· ${L.filter(e => estTT(Object.assign({ classe: c.classe }, e))).length} TT</span></summary>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px 14px">${L.length ? L.map(e => { const on = estTT(Object.assign({ classe: c.classe }, e));
-          return `<button class="ex-b sm" ${X.ecriture ? '' : 'disabled'} style="${on ? 'background:#fde047;border-color:#ca8a04;color:#713f12;font-weight:800' : ''}" onclick="EXSIM.ttBascule('${esc(e.id || '')}','${esc(c.classe)}','${esc(e.nom).replace(/&#39;/g, '')}')">${on ? 'TT · ' : ''}${esc(nomTri(e.nom))}</button>`; }).join('') : '<span class="text-xs text-gray-400">Aucun étudiant nominatif.</span>'}</div></details>`; }).join('')}</div>`;
+  const s = S(); if (!s.classes.length) return '';
+  const q = norm(X.ttFiltre || ''), tous = [].concat(...s.classes.map(c => etudiants(c.classe).map(e => ({ id: e.id, nom: e.nom, classe: c.classe })))).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+  const sel = tous.filter(estTT), L = tous.filter(e => !q || norm(e.nom + ' ' + e.classe).includes(q));
+  const arg = e => `'${esc(e.id || '')}','${esc(e.classe)}','${esc(e.nom).replace(/&#39;/g, '')}'`;
+  return `<div class="ex-card" id="exTT" style="border-color:#eab308"><h3>⏱ Étudiants en tiers temps (TT) <span class="normal-case font-semibold text-gray-400">— ${sel.length} sélectionné(s)</span></h3>
+    <p class="text-xs text-gray-500 mb-2">Sélectionnez une seule fois les étudiants en tiers temps : tout le reste (plans de classe, horaires, alertes de surveillance, feuilles d'émargement) se met à jour automatiquement. TT = 1/3 de la durée en plus, <b>après</b> l'épreuve le matin, <b>avant</b> l'épreuve l'après-midi.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px">${sel.length ? sel.map(e => `<span class="ex-chip" style="background:#fde047;border-color:#ca8a04;color:#713f12;font-weight:800">TT · ${esc(nomTri(e.nom))} <span style="font-weight:500">(${esc(e.classe)})</span>${X.ecriture ? `<button onclick="EXSIM.ttBascule(${arg(e)})" title="Retirer le tiers temps">×</button>` : ''}</span>`).join('') : '<span class="text-xs text-gray-400">Aucun étudiant en tiers temps pour l’instant.</span>'}</div>
+    <div class="flex gap-2 items-center flex-wrap"><input type="text" id="exTTf" style="max-width:320px" placeholder="🔎 Rechercher un étudiant ou une classe…" value="${esc(X.ttFiltre || '')}" oninput="EXSIM.ttFiltre(this.value)">
+      <span class="text-xs text-gray-400">${L.length} étudiant(s) — cochez pour ajouter</span></div>
+    <div style="max-height:300px;overflow:auto;margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 12px">
+      ${L.map(e => `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:3px 6px;border-radius:6px;${estTT(e) ? 'background:#fef9c3;font-weight:800' : ''}"><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estTT(e) ? 'checked' : ''} onchange="EXSIM.ttBascule(${arg(e)})"><span class="ex-dot" style="background:${couleur(e.classe)}"></span>${esc(nomTri(e.nom))} <span class="text-gray-400">· ${esc(e.classe)}</span></label>`).join('')}</div></div>`;
 }
+function ttFiltre(v) { X.ttFiltre = v; garderScroll(); const i = $('exTTf'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
 function ttBascule(id, classe, nom) {
   if (!X.ecriture) return;
   const s = S(), k = id || (classe + '|' + (etudiants(classe).find(e => e.nom.replace(/'/g, '') === nom) || { nom }).nom);
@@ -1382,34 +1387,30 @@ function sieges(salleId) { // places dans l'ordre de lecture, coordonnées en px
 function voisins(L) {
   return L.map((a, i) => L.map((b, j) => j).filter(j => j !== i && Math.abs((L[j].x + L[j].w / 2) - (a.x + a.w / 2)) <= a.w * 1.45 && Math.abs((L[j].y + L[j].h / 2) - (a.y + a.h / 2)) <= a.h * 1.7));
 }
+// Règle HECG : une place = un seul étudiant pour toute la demi-journée ; un étudiant qui a plusieurs écrits garde sa place
+const cleE = (e, p) => e.id || ((e.classe || p.classe) + '|' + e.nom);
+const nbEtus = g => new Set((g.places || []).concat(g.restants || []).map(p => cleE(p, p))).size;
+const uniqEtus = L => { const vu = new Set(); return L.filter(p => { const k = cleE(p, p); if (vu.has(k)) return false; vu.add(k); return true; }); };
 function placer(g, prm) {
   if (prm.binome) return placerB(g);
-  const G = sieges(g.salleId), L = G.L, V = voisins(L), occ = L.map(() => []), places = [];
-  const parts = g.parts.map(p => ({ p, file: p.etus.slice() }));
-  const total = g.parts.reduce((t, p) => t + p.n, 0);
+  const G = sieges(g.salleId), L = G.L, V = voisins(L), classeOf = [], seatOf = {}, Q = {}, vu = new Set();
+  g.parts.slice().sort((a, b) => a.a0 - b.a0).forEach(p => (p.etus || []).forEach(e => { const k = cleE(e, p); if (vu.has(k)) return; vu.add(k); (Q[p.classe] = Q[p.classe] || []).push(k); }));
   let ordre = L.map((_, i) => i);
-  if (prm.unSurDeux && pic(g.parts, g.a0, g.a1) * 2 <= L.length) { // damier : rangées décalées, une place sur deux
+  if (prm.unSurDeux && vu.size * 2 <= L.length) { // damier : rangées décalées, une place sur deux
     const rangs = {}; L.forEach((s, i) => { const k = Math.round(s.y / 10); (rangs[k] = rangs[k] || []).push(i); });
     const prim = []; Object.keys(rangs).sort((a, b) => a - b).forEach((k, r) => rangs[k].sort((a, b) => L[a].x - L[b].x).forEach((i, c) => { if ((c + r) % 2 === 0) prim.push(i); }));
     ordre = prim.concat(ordre.filter(i => !prim.includes(i)));
   }
-  let progres = true;
-  while (progres && parts.some(x => x.file.length)) {
-    progres = false;
-    for (const i of ordre) {
-      const cands = parts.filter(x => x.file.length && !occ[i].some(o => ov(o.a0, o.a1, x.p.a0, x.p.a1)));
-      if (!cands.length) continue;
-      const score = x => { let mm = 0; V[i].forEach(j => occ[j].forEach(o => { if (o.classe === x.p.classe && ov(o.a0, o.a1, x.p.a0, x.p.a1)) mm++; })); return mm * 1000 - x.file.length; };
-      cands.sort((a, b) => score(a) - score(b));
-      const x = cands[0], e = x.file.shift();
-      occ[i].push({ classe: x.p.classe, a0: x.p.a0, a1: x.p.a1 });
-      places.push({ s: i, id: e.id, nom: e.nom, classe: x.p.classe, epId: x.p.epId });
-      progres = true;
-      if (!parts.some(y => y.file.length)) break;
-    }
+  for (const i of ordre) {
+    const cands = Object.keys(Q).filter(c => Q[c].length); if (!cands.length) break;
+    const score = c => V[i].filter(j => classeOf[j] === c).length * 1000 - Q[c].length;
+    cands.sort((a, b) => score(a) - score(b));
+    const c = cands[0]; seatOf[Q[c].shift()] = i; classeOf[i] = c;
   }
-  g.places = places; g.nonPlaces = total - places.length;
-  g.restants = [].concat(...parts.map(x => x.file.map(e => ({ id: e.id, nom: e.nom, epId: x.p.epId }))));
+  const places = [], rest = [];
+  g.parts.forEach(p => (p.etus || []).forEach(e => { const st = seatOf[cleE(e, p)];
+    if (st == null) rest.push({ id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); else places.push({ s: st, id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); }));
+  g.places = places; g.restants = rest; g.nonPlaces = new Set(rest.map(e => cleE(e, e))).size;
 }
 // ----- Stratégie « bureaux de 2 » : 2 épreuves max par salle, jamais la même épreuve / classe / année côte à côte -----
 // Niveau = diplôme + année (BTS CG 1A et BTS CG 1B → même niveau ; DCG 2 et DCG 3 → niveaux différents)
@@ -1427,20 +1428,24 @@ function bureaux(salleId) {
 // côté 1 : + les bureaux impairs de 3 places et plus, retournables (B A B) ; le total reste borné par capSalle
 const capCote = (id, c) => { const D = bureaux(id).desks; return D.reduce((t, d) => t + d.filter((_, i) => i % 2 === c).length, 0) + (c === 1 ? D.filter(d => d.length >= 3 && d.length % 2 === 1).length : 0); };
 function placerB(g) {
-  const { desks } = bureaux(g.salleId), occ = {}, places = [], rest = []; let total = 0;
-  const libre = (st, p) => !(occ[st] || []).some(o => ov(o.a0, o.a1, p.a0, p.a1));
-  // bureaux de 3 (ou impairs) : orientation A B A ou B A B choisie pour équilibrer les deux épreuves
-  const besoin = c => pic(g.parts.filter(p => (p.cote === 1 ? 1 : 0) === c), g.a0, g.a1), flip = new Set();
+  const { desks } = bureaux(g.salleId), places = [], rest = [], seatOf = {}, pris = new Set();
+  // besoin de chaque côté = nombre d'étudiants distincts (une place pour toute la demi-journée)
+  const dist = c => { const E = new Set(); g.parts.filter(p => (p.cote === 1 ? 1 : 0) === c).forEach(p => (p.etus || []).forEach(e => E.add(cleE(e, p)))); return E.size; };
+  // bureaux de 3 (ou impairs) : orientation A B A ou B A B choisie pour équilibrer les deux classes
+  const flip = new Set();
   let cap0 = desks.reduce((t, d) => t + d.filter((_, i) => i % 2 === 0).length, 0), cap1 = desks.reduce((t, d) => t + d.filter((_, i) => i % 2 === 1).length, 0);
-  const n0 = besoin(0), n1 = besoin(1);
+  const n0 = dist(0), n1 = dist(1);
   desks.forEach((d, j) => { if (n1 > cap1 && cap0 - 1 >= n0 && d.length >= 3 && d.length % 2 === 1) { flip.add(j); cap0--; cap1++; } });
+  const cotes = [0, 1].map(c => [].concat(...desks.map((d, j) => d.filter((_, i) => (i + (flip.has(j) ? 1 : 0)) % 2 === c)))), ptr = [0, 0];
   g.parts.slice().sort((a, b) => a.a0 - b.a0).forEach(p => {
-    total += p.n;
-    const c = p.cote === 1 ? 1 : 0, seats = [].concat(...desks.map((d, j) => d.filter((_, i) => (i + (flip.has(j) ? 1 : 0)) % 2 === c))); let k = 0;
-    (p.etus || []).forEach(e => { while (k < seats.length && !libre(seats[k], p)) k++; if (k >= seats.length) { rest.push({ id: e.id, nom: e.nom, epId: p.epId }); return; }
-      const st = seats[k++]; (occ[st] = occ[st] || []).push({ a0: p.a0, a1: p.a1 }); places.push({ s: st, id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); });
+    const c = p.cote === 1 ? 1 : 0, Ls = cotes[c];
+    (p.etus || []).forEach(e => { const k = cleE(e, p); let st = seatOf[k];
+      if (st == null) { while (ptr[c] < Ls.length && pris.has(Ls[ptr[c]])) ptr[c]++;
+        if (ptr[c] >= Ls.length) { rest.push({ id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); return; }
+        st = Ls[ptr[c]++]; pris.add(st); seatOf[k] = st; }
+      places.push({ s: st, id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); });
   });
-  g.places = places; g.nonPlaces = total - places.length; g.restants = rest;
+  g.places = places; g.restants = rest; g.nonPlaces = new Set(rest.map(e => cleE(e, e))).size;
 }
 function pic(parts, a0, a1) { const pts = [a0].concat(parts.map(p => p.a0).filter(t => t > a0 && t < a1)); return Math.max(0, ...pts.map(t => parts.filter(p => p.a0 <= t && t < p.a1).reduce((s, p) => s + p.n, 0))); }
 function optimiser(prm) {
@@ -1455,15 +1460,19 @@ function optimiser(prm) {
     } else e.salles.forEach(sa => fixes.push({ jour: e.jour, a0, a1, salleId: sa.id, surv: sa.surv, cren: sa.cren }));
   });
   const occupe = []; fixes.forEach(f => f.surv.forEach(sid => { const w = fenR(f, sid); occupe.push({ sid, jour: f.jour, a0: w[0], a1: w[1] }); }));
+  // unités : une classe sur une demi-journée, avec tous ses écrits — elle n'occupe qu'une place par étudiant pour toute la demi-journée
+  const unites = [], UX = {};
+  items.forEach(it => { const d = it.a0 < 12 * 60 ? 0 : 1, key = d + '|' + it.e.classe; let u = UX[key];
+    if (!u) { u = UX[key] = { e: { id: 'U' + key, classe: it.e.classe, matiere: '' }, jour: it.jour, demi: d, a0: d ? 12 * 60 : 0, a1: d ? 24 * 60 : 12 * 60, ra0: it.a0, ra1: it.a1, etus: it.etus, n: it.n, its: [] }; unites.push(u); }
+    u.its.push(it); u.ra0 = Math.min(u.ra0, it.a0); u.ra1 = Math.max(u.ra1, it.a1); u.e.matiere = u.its.map(x => x.e.matiere || 'épreuve').join(' / '); });
   const groupes = [], sansPlace = [];
-  for (let j = 0; j < s.nbJours; j++) {
-    const its = items.filter(i => i.jour === j).sort((a, b) => a.a0 - b.a0);
-    const clusters = []; let cur = null, fin = -1;
-    its.forEach(i => { if (cur && i.a0 < fin) { cur.push(i); fin = Math.max(fin, i.a1); } else { cur = [i]; clusters.push(cur); fin = i.a1; } });
-    clusters.forEach(C => {
-      const libre = (id, a0, a1) => !fixes.some(f => f.jour === j && f.salleId === id && ov(f.a0, f.a1, a0, a1));
+  {
+    [0, 1].map(d => unites.filter(u => u.demi === d)).filter(C => C.length).forEach(C => {
+      const j = C[0].demi, lib = j ? "l'après-midi" : 'le matin';
+      // salle libre pour une unité : libre à chacun de ses écrits de la semaine (épreuves figées, oraux)
+      const libreU = (id, u) => u.its.every(x => !fixes.some(f => f.jour === x.jour && f.salleId === id && ov(f.a0, f.a1, x.a0, x.a1)));
       const libreCap = (r, it) => {
-        if (!libre(r.id, it.a0, it.a1)) return 0;
+        if (!libreU(r.id, it)) return 0;
         // jamais deux épreuves de la même classe dans la même salle en même temps (oraux simultanés)
         if (r.parts.some(p => p.epId !== it.e.id && p.classe === it.e.classe && ov(p.a0, p.a1, it.a0, it.a1))) return 0;
         if (!prm.melanger && r.parts.some(p => p.classe !== it.e.classe && ov(p.a0, p.a1, it.a0, it.a1))) return 0;
@@ -1489,15 +1498,15 @@ function optimiser(prm) {
             let r = used.filter(x => libreCap(x, it) >= rest).sort((a, b) => libreCap(a, it) - libreCap(b, it))[0];
             if (!r) r = unused.filter(x => libreCap(x, it) > 0).sort((a, b) => libreCap(b, it) - libreCap(a, it))[0];
             if (!r) r = used.filter(x => libreCap(x, it) > 0).sort((a, b) => libreCap(b, it) - libreCap(a, it))[0];
-            if (!r) { manques.push(`${it.e.classe} · ${it.e.matiere || 'épreuve'} (${libJour(j)}) : ${rest} étudiant(s) sans place`); break; }
+            if (!r) { manques.push(`${it.e.classe} · écrits ${lib} : ${rest} étudiant(s) sans place`); break; }
             const k = Math.min(rest, libreCap(r, it));
-            r.parts.push({ epId: it.e.id, classe: it.e.classe, matiere: it.e.matiere, a0: it.a0, a1: it.a1, n: k, etus: it.etus.slice(off, off + k), cote: B ? coteDe(r, it) : undefined });
+            r.parts.push({ epId: it.e.id, classe: it.e.classe, matiere: it.e.matiere, a0: it.a0, a1: it.a1, ra0: it.ra0, ra1: it.ra1, u: it, n: k, etus: it.etus.slice(off, off + k), cote: B ? coteDe(r, it) : undefined });
             off += k; rest -= k;
           }
         });
         // réduction : chaque salle utilisée est remplacée par une salle plus petite libre si elle suffit
         rooms.filter(r => r.parts.length).sort((a, b) => b.cap - a.cap).forEach(r => {
-          const alt = rooms.filter(x => !x.parts.length && x.cap < r.cap && tient(x, r.parts) && r.parts.every(p => libre(x.id, p.a0, p.a1))).sort((a, b) => a.cap - b.cap)[0];
+          const alt = rooms.filter(x => !x.parts.length && x.cap < r.cap && tient(x, r.parts) && r.parts.every(p => libreU(x.id, p.u))).sort((a, b) => a.cap - b.cap)[0];
           if (alt) { alt.parts = r.parts; r.parts = []; }
         });
         const U = rooms.filter(r => r.parts.length);
@@ -1505,7 +1514,7 @@ function optimiser(prm) {
         return { rooms, manques, score: [manques.length, U.length, U.reduce((t, r) => t + r.cap, 0), U.reduce((t, r) => t + r.parts.length, 0)] };
       };
       // plusieurs ordres essayés (tri par effectif + mélanges reproductibles) : on garde le meilleur
-      let graine = 7 + j * 101 + C.length;
+      let graine = 7 + j * 101 + C.length;   // j = demi-journée
       const alea = () => { graine = (graine * 16807) % 2147483647; return graine / 2147483647; };
       const ordres = [C.slice().sort((a, b) => b.n - a.n), C.slice().sort((a, b) => a.n - b.n)];
       for (let t = 0; t < (C.length > 1 ? 300 : 0); t++) { const o = C.slice(); for (let i = o.length - 1; i > 0; i--) { const k = Math.floor(alea() * (i + 1)); [o[i], o[k]] = [o[k], o[i]]; } ordres.push(o); }
@@ -1513,10 +1522,20 @@ function optimiser(prm) {
       const meilleur = (x, y) => { const i = x.score.findIndex((v, k) => v !== y.score[k]); return i >= 0 && x.score[i] < y.score[i]; };
       ordres.forEach(o => { const r = remplir(o); if (!best || meilleur(r, best)) best = r; });
       const rooms = best.rooms; best.manques.forEach(m => sansPlace.push(m));
-      // une salle peut accueillir des épreuves successives : un groupe = parties qui se chevauchent
+      // places fixées une fois pour toute la semaine (même salle, même place chaque matin / chaque après-midi)…
       rooms.filter(r => r.parts.length).forEach(r => {
-        const P = r.parts.slice().sort((a, b) => a.a0 - b.a0); let gcur = null, gf = -1;
-        P.forEach(p => { if (gcur && p.a0 < gf) { gcur.parts.push(p); gf = Math.max(gf, p.a1); gcur.a1 = gf; } else { gcur = { id: uid('G'), jour: j, salleId: r.id, a0: p.a0, a1: p.a1, parts: [p], surv: [] }; groupes.push(gcur); gf = p.a1; } });
+        const V = { salleId: r.id, a0: 0, a1: 1, parts: r.parts.map(ch => ({ epId: ch.epId, classe: ch.classe, a0: 0, a1: 1, n: ch.n, etus: ch.etus, cote: ch.cote })) };
+        placer(V, prm); const siege = {}; V.places.forEach(p => { siege[cleE(p, p)] = p.s; });
+        // … puis un groupe par jour : seuls les écrits du jour (et donc les surveillants) changent
+        for (let jj = 0; jj < s.nbJours; jj++) {
+          const parts = [].concat(...r.parts.map(ch => ch.u.its.filter(it => it.jour === jj).map(it => ({ epId: it.e.id, classe: it.e.classe, matiere: it.e.matiere, a0: it.a0, a1: it.a1, n: ch.n, etus: ch.etus, cote: ch.cote })))).sort((a, b) => a.a0 - b.a0);
+          if (!parts.length) continue;
+          const places = [], restants = [];
+          parts.forEach(p => p.etus.forEach(e => { const st = siege[cleE(e, p)], x = { id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }; if (st == null) restants.push(x); else places.push(Object.assign({ s: st }, x)); }));
+          const g = { id: uid('G'), jour: jj, salleId: r.id, a0: Math.min(...parts.map(p => p.a0)), a1: Math.max(...parts.map(p => p.a1)), parts, surv: [], places, restants };
+          g.nonPlaces = new Set(restants.map(e => cleE(e, e))).size; g.pic = nbEtus(g); groupes.push(g);
+          parts.forEach(p => { delete p.etus; });
+        }
       });
     });
   }
@@ -1524,7 +1543,7 @@ function optimiser(prm) {
   const initial = new Set(); items.forEach(it => it.e.salles.forEach(sa => sa.surv.forEach(x => initial.add(x))));
   const libreSurv = (sid, g) => { const v = surv(sid); return v && dispoOk(v, g.jour, g.a0, g.a1) && !occupe.some(o => o.sid === sid && o.jour === g.jour && ov(o.a0, o.a1, g.a0, g.a1)); };
   groupes.slice().sort((a, b) => pic(b.parts, b.a0, b.a1) - pic(a.parts, a.a0, a.a1)).forEach(g => {
-    g.pic = pic(g.parts, g.a0, g.a1);
+    g.pic = nbEtus(g);
     const besoin = 1;   // règle HECG : un surveillant par salle
     const eps = g.parts.map(p => s.epreuves.find(e => e.id === p.epId));
     // uniquement les surveillants affectés dans les emplois du temps (ceux de ces épreuves d'abord), selon leurs disponibilités
@@ -1532,7 +1551,6 @@ function optimiser(prm) {
     for (const sid of ordre) { if (g.surv.length >= besoin) break; if (!g.surv.includes(sid) && libreSurv(sid, g)) { g.surv.push(sid); occupe.push({ sid, jour: g.jour, a0: g.a0, a1: g.a1 }); } }
     g.manque = besoin - g.surv.length;
   });
-  groupes.forEach(g => placer(g, prm));
   groupes.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
   // bilan avant / après
   const avant = { salles: 0, hSalle: 0, hSurv: 0 }, apres = { salles: groupes.length, hSalle: 0, hSurv: 0 };
@@ -1644,7 +1662,8 @@ async function retirerOptim() {
   rendre();
 }
 function planHtml(g, echelle, kg) {
-  const G = sieges(g.salleId), occ = {}; (g.places || []).forEach((p, idx) => (occ[p.s] = occ[p.s] || []).push(Object.assign({ idx }, p)));
+  const G = sieges(g.salleId), occ = {}; (g.places || []).forEach((p, idx) => { const o = (occ[p.s] = occ[p.s] || []); if (!o.some(q => cleE(q, q) === cleE(p, p))) o.push(Object.assign({ idx }, p)); });
+  const ttTxt = p => (g.places || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g, h = heuresTT(P.a0, P.a1); return m2h(h[0]) + '–' + m2h(h[1]); }).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
   const dnd = kg != null && X.ecriture && !vueEDT(), bad = new Set(alertesPlan(g).seats);
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
@@ -1663,10 +1682,15 @@ function planHtml(g, echelle, kg) {
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}${suppr}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
       return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
-        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${(h => m2h(h[0]) + '–' + m2h(h[1]))(heuresTT(pt(p).a0, pt(p).a1))}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
+        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
-function legendeGroupe(g) { return g.parts.map(p => `<span class="ex-chip"><span class="ex-dot" style="background:${couleur(p.classe)}"></span>${esc(p.classe)} · ${esc(p.matiere || '')} · ${m2h(p.a0)}–${m2h(p.a1)} · ${p.n} étu.</span>`).join(' '); }
+function legendeGroupe(g) {   // une classe n'apparaît qu'une fois, avec tous ses créneaux de la demi-journée
+  const C = {}; g.parts.slice().sort((a, b) => a.a0 - b.a0).forEach(p => (C[p.classe] = C[p.classe] || []).push(p));
+  return Object.keys(C).map(c => { const n = uniqEtus((g.places || []).concat(g.restants || []).filter(p => p.classe === c)).length;
+    return `<span class="ex-chip"><span class="ex-dot" style="background:${couleur(c)}"></span><b>${esc(c)}</b> · ${n} étu. · ${C[c].map(p => `${esc(p.matiere || 'Épreuve')} ${m2h(p.a0)}–${m2h(p.a1)}`).join(' · ')}</span>`; }).join(' ');
+}
+const creneauxEtu = (g, p) => (g.places || []).concat(g.restants || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g; return horaires(q, P.a0, P.a1); }).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
 // Contrôles d'un plan : voisins de bureau même épreuve / même année (bureaux de 2), plus de 2 épreuves en même temps
 function alertesPlan(g) {
   const txt = [], seats = [], pt0 = epId => g.parts.find(p => p.epId === epId) || { a0: g.a0, a1: g.a1 }, pt = x => pt0(typeof x === 'string' ? x : x.epId);
@@ -1684,45 +1708,61 @@ function alertesPlan(g) {
     const autres = grpSrc().filter(x => x !== g && x.jour === g.jour && ov(x.a0, x.a1, z[0], z[1]));
     if (autres.some(x => x.salleId === g.salleId)) { txt.push(`⛔ Salle ${salle(g.salleId).num} réutilisée pendant le tiers temps de ${nomCourt(p.nom)}`); seats.push(p.s); }
     (g.surv || []).forEach(sid => { if (autres.some(x => (x.surv || []).includes(sid))) txt.push(`⛔ ${(surv(sid) || { nom: '?' }).nom} surveille une autre salle pendant le tiers temps de ${nomCourt(p.nom)}`); }); });
+  const parPlace = {}; (g.places || []).forEach(p => { const k = cleE(p, p); (parPlace[p.s] = parPlace[p.s] || new Set()).add(k); });
+  Object.keys(parPlace).filter(st => parPlace[st].size > 1).forEach(st => { txt.push(`⛔ Place ${+st + 1} : ${parPlace[st].size} étudiants sur la même place dans la demi-journée`); seats.push(+st); });
   if (g.nonPlaces > 0) txt.push(`${g.nonPlaces} étudiant(s) sans place avec cette disposition : ${(g.restants || []).map(e => nomCourt(e.nom)).join(', ')}`);
   const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`${g.pic} étudiants pour ${cap} places`);
   return { txt, seats };
 }
 // Glisser-déposer d'étudiants entre places / salles (proposition ou optimisation appliquée)
 function pDrag(ev, k, i) { ev.dataTransfer.setData('text/plain', k + '|' + i); ev.dataTransfer.effectAllowed = 'move'; }
+// déplace un étudiant (tous ses écrits du groupe) de gA vers la place « seat » de gB ; l'occupant éventuel prend son ancienne place
+function bougerEtu(gA, gB, kA, seat) {
+  const A = gA.places.filter(p => cleE(p, p) === kA); if (!A.length) return null;
+  const ancien = A[0].s, Bq = gB.places.find(q => q.s === seat && cleE(q, q) !== kA), kB = Bq && cleE(Bq, Bq), B = kB ? gB.places.filter(q => cleE(q, q) === kB) : [];
+  const partDe = (g, pl) => g.parts.find(p => p.epId === pl.epId);
+  const deplacer = (pl, g1, g2, s2) => {
+    if (g1 !== g2) {
+      const pa = partDe(g1, pl); let pb = partDe(g2, pl);
+      if (!pb) { pb = Object.assign({}, pa, { n: 0 }); delete pb.etus; g2.parts.push(pb); }
+      const d = bureaux(g2.salleId).desks.find(x => x.includes(s2)); if (pb.cote != null && d && d.length === 2) pb.cote = d.indexOf(s2);
+      pa.n--; pb.n++; if (pa.n <= 0) g1.parts.splice(g1.parts.indexOf(pa), 1);
+      g1.places.splice(g1.places.indexOf(pl), 1); g2.places.push(pl);
+    }
+    pl.s = s2;
+  };
+  A.forEach(pl => deplacer(pl, gA, gB, seat)); B.forEach(pl => deplacer(pl, gB, gA, ancien));
+  [gA, gB].forEach(g => { if (g.parts.length) { g.a0 = Math.min(...g.parts.map(p => p.a0)); g.a1 = Math.max(...g.parts.map(p => p.a1)); g.pic = nbEtus(g); } });
+  return Bq || {};
+}
 function pDrop(ev, k2, seat) {
   ev.preventDefault(); if (!X.ecriture) return;
   if (String(ev.dataTransfer.getData('text/plain')).startsWith('prof|')) return;   // bureau du prof : géré par la salle (profDrop)
   ev.stopPropagation();
   const [k1, i] = String(ev.dataTransfer.getData('text/plain')).split('|').map(Number), GG = grpSrc(), g1 = GG[k1], g2 = GG[k2];
   const P = g1 && g1.places[i]; if (!P || !g2) return;
-  if (g1 === g2 && P.s === seat) { rendreCorps(); return; }
-  const partDe = (g, pl) => g.parts.find(p => p.epId === pl.epId), p1 = partDe(g1, P);
-  if (g2.jour !== g1.jour || !ov(p1.a0, p1.a1, g2.a0, g2.a1)) { msg('Impossible : la salle cible n’est pas utilisée pendant l’épreuve de cet étudiant.', false); rendreCorps(); return; }
-  const Q = g2.places.find(q => q !== P && q.s === seat && (pq => ov(pq.a0, pq.a1, p1.a0, p1.a1))(partDe(g2, q)));
-  if (Q && g1 !== g2) { const pq = partDe(g2, Q); if (!ov(pq.a0, pq.a1, g1.a0, g1.a1)) { msg('Échange impossible : l’autre étudiant n’a pas d’épreuve dans la salle d’origine sur ce créneau.', false); rendreCorps(); return; } }
-  const deplacer = (pl, gA, gB, s2) => {
-    if (gA !== gB) {
-      const pa = partDe(gA, pl); let pb = partDe(gB, pl);
-      if (!pb) { pb = Object.assign({}, pa, { n: 0 }); delete pb.etus; gB.parts.push(pb); }
-      const d = bureaux(gB.salleId).desks.find(x => x.includes(s2)); if (pb.cote != null && d && d.length === 2) pb.cote = d.indexOf(s2);
-      pa.n--; pb.n++; if (pa.n <= 0) gA.parts.splice(gA.parts.indexOf(pa), 1);
-      gA.places.splice(gA.places.indexOf(pl), 1); gB.places.push(pl);
-    }
-    pl.s = s2;
-  };
-  const ancien = P.s;
-  deplacer(P, g1, g2, seat); if (Q) deplacer(Q, g2, g1, ancien);
-  [g1, g2].forEach(g => { if (g.parts.length) { g.a0 = Math.min(...g.parts.map(p => p.a0)); g.a1 = Math.max(...g.parts.map(p => p.a1)); g.pic = pic(g.parts, g.a0, g.a1); } });
-  const R = S().optim || X.prop;
-  if (!g1.parts.length) { R.groupes.splice(R.groupes.indexOf(g1), 1); R.apres.salles = R.groupes.length; msg(`Salle ${salle(g1.salleId).num} libérée ✓`); }
-  else msg(Q ? `Échange : ${nomCourt(P.nom)} ↔ ${nomCourt(Q.nom)}` : `${nomCourt(P.nom)} → salle ${salle(g2.salleId).num}, place ${seat + 1}`);
-  const b = $('exBody'), y = b ? b.scrollTop : 0; rendreCorps(); if (b) b.scrollTop = y;
+  if (g1 === g2 && P.s === seat) { garderScroll(); return; }
+  const dm = demiG(g1);
+  if (g2.jour !== g1.jour || demiG(g2) !== dm) { msg('Impossible : la salle cible doit être sur la même demi-journée.', false); garderScroll(); return; }
+  const R = S().optim || X.prop, kA = cleE(P, P);
+  // la place vaut pour toute la semaine : le déplacement est reporté sur chaque jour de la même demi-journée
+  let Bq = null, jours = 0;
+  [...new Set(GG.filter(g => demiG(g) === dm && g.places.some(p => cleE(p, p) === kA)).map(g => g.jour))].forEach(dj => {
+    const gA = dj === g1.jour ? g1 : GG.find(g => g.jour === dj && demiG(g) === dm && g.places.some(p => cleE(p, p) === kA));
+    let gB = dj === g1.jour ? g2 : GG.find(g => g.jour === dj && demiG(g) === dm && g.salleId === g2.salleId);
+    if (!gB) { gB = { id: uid('G'), jour: dj, salleId: g2.salleId, a0: gA.a0, a1: gA.a1, parts: [], places: [], restants: [], surv: [], manque: 1, nonPlaces: 0 }; R.groupes.push(gB); }
+    const b = bougerEtu(gA, gB, kA, seat); if (dj === g1.jour) Bq = b; if (b) jours++;
+  });
+  const vides = R.groupes.filter(g => !g.parts.length); vides.forEach(g => R.groupes.splice(R.groupes.indexOf(g), 1));
+  R.groupes.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
+  R.apres.salles = R.groupes.length;
+  msg((Bq && Bq.nom ? `Échange : ${nomCourt(P.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P.nom)} → salle ${salle(g2.salleId).num}, place ${seat + 1}`) + (jours > 1 ? ` — reporté sur les ${jours} ${dm === 'matin' ? 'matins' : 'après-midi'} de la semaine` : '') + (vides.length ? ` · ${vides.length} salle(s) libérée(s)` : ''));
+  garderScroll();
   if (S().optim) { modifie(); clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }   // optimisation appliquée : enregistrement automatique
 }
 // ----- Plan type : le plan d'une demi-journée (matin / après-midi) appliqué aux autres jours -----
 const demiG = g => (g.a0 < MIDI ? 'matin' : 'aprem');
-const cleEtu = p => p.id || (p.classe + '|' + p.nom);
+const cleEtu = p => cleE(p, p);
 function appliquerModele(j0, demi) {
   const R = S().optim || X.prop; if (!R || !X.ecriture) return;
   const T = R.groupes.filter(g => g.jour === j0 && demiG(g) === demi);
@@ -1743,19 +1783,23 @@ function appliquerModele(j0, demi) {
     const libreSalle = (id, a0, a1) => !S().epreuves.some(e => !R.epIds.includes(e.id) && e.jour === j && e.salles.some(sa => sa.id === id) && ov(h2m(e.debut), h2m(e.fin), a0, a1))
       && !autres.some(g => g.salleId === id && ov(g.a0, g.a1, a0, a1));
     const occ = {};   // salleId|place → [{a0,a1,epId,classe}]
-    const pris = (id, st, P) => (occ[id + '|' + st] || []).some(o => ov(o.a0, o.a1, P.a0, P.a1));
+    // une place appartient à un seul étudiant pour toute la demi-journée ; un étudiant garde sa place pour tous ses écrits
+    const pris = (id, st, P, k) => (occ[id + '|' + st] || []).some(o => o.k !== k);
     const voisinOk = (id, st, P, classe) => { const d = bureaux(id).desks.find(x => x.includes(st)); if (!d) return true; const i = d.indexOf(st);
-      return [d[i - 1], d[i + 1]].filter(x => x != null).every(x => (occ[id + '|' + x] || []).every(o => !ov(o.a0, o.a1, P.a0, P.a1) || compatibles(o, { epId: P.epId, classe }))); };
-    const poser = (e, id, st) => { const P = partInfo[e.epId]; (occ[id + '|' + st] = occ[id + '|' + st] || []).push({ a0: P.a0, a1: P.a1, epId: e.epId, classe: e.classe }); e.salleId = id; e.s = st; };
+      return [d[i - 1], d[i + 1]].filter(x => x != null).every(x => (occ[id + '|' + x] || []).every(o => o.classe !== classe && niveau(o.classe) !== niveau(classe))); };
+    const deja = {};
+    const poser = (e, id, st) => { (occ[id + '|' + st] = occ[id + '|' + st] || []).push({ k: cleEtu(e), epId: e.epId, classe: e.classe }); e.salleId = id; e.s = st; deja[cleEtu(e)] = { salleId: id, s: st }; };
     const reste = [];
-    etus.forEach(e => { const P = partInfo[e.epId], m = modele[cleEtu(e)];
-      if (m && m.s < capSalle(m.salleId) && libreSalle(m.salleId, P.a0, P.a1) && !pris(m.salleId, m.s, P)) { poser(e, m.salleId, m.s); bilan.memes++; } else reste.push(e); });
+    etus.forEach(e => { const P = partInfo[e.epId], m = deja[cleEtu(e)] || modele[cleEtu(e)];
+      if (m && m.s < capSalle(m.salleId) && libreSalle(m.salleId, P.a0, P.a1) && !pris(m.salleId, m.s, P, cleEtu(e))) { poser(e, m.salleId, m.s); bilan.memes++; } else reste.push(e); });
     // les autres : salle du plan type où se trouve leur classe, puis autres salles du plan type, puis leur salle d'origine
-    reste.forEach(e => { const P = partInfo[e.epId], pref = Object.entries(salleClasse[e.classe] || {}).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    reste.forEach(e => { const P = partInfo[e.epId], dj = deja[cleEtu(e)];
+      if (dj && libreSalle(dj.salleId, P.a0, P.a1)) { poser(e, dj.salleId, dj.s); bilan.autres++; return; }
+      const pref = Object.entries(salleClasse[e.classe] || {}).sort((a, b) => b[1] - a[1]).map(x => x[0]);
       const cands = [...new Set(pref.concat(sallesT, [e.salle0]))].filter(id => libreSalle(id, P.a0, P.a1));
       for (const strict of [true, false]) for (const id of cands) { if (e.salleId) break;
-        for (let st = 0; st < capSalle(id); st++) if (!pris(id, st, P) && (!strict || voisinOk(id, st, P, e.classe))) { poser(e, id, st); bilan.autres++; break; } }
-      if (!e.salleId) bilan.sans.push(`${libJour(j)} : ${nomCourt(e.nom)} (${e.classe})`); });
+        for (let st = 0; st < capSalle(id); st++) if (!pris(id, st, P, cleEtu(e)) && (!strict || voisinOk(id, st, P, e.classe))) { poser(e, id, st); bilan.autres++; break; } }
+      if (!e.salleId && !bilan.sans.includes(`${libJour(j)} : ${nomCourt(e.nom)} (${e.classe})`)) bilan.sans.push(`${libJour(j)} : ${nomCourt(e.nom)} (${e.classe})`); });
     // nouveaux groupes : par salle, épreuves qui se chevauchent
     const nv = [], parSalle = {};
     etus.filter(e => e.salleId).forEach(e => (parSalle[e.salleId] = parSalle[e.salleId] || []).push(e));
@@ -1764,9 +1808,9 @@ function appliquerModele(j0, demi) {
       const parts = Object.keys(eps).map(ep => { const P = partInfo[ep], L = eps[ep], D = bureaux(id).desks;
         const c = L.map(e => { const d = D.find(x => x.includes(e.s)); return d ? d.indexOf(e.s) % 2 : 0; }), un = c.filter(x => x === 1).length;
         return Object.assign({ epId: ep, classe: P.classe, matiere: P.matiere, a0: P.a0, a1: P.a1, n: L.length }, R.params && R.params.binome ? { cote: un * 2 > c.length ? 1 : 0 } : {}); }).sort((a, b) => a.a0 - b.a0);
-      let gc = null, gf = -1;
-      parts.forEach(p => { if (gc && p.a0 < gf) { gc.parts.push(p); gf = Math.max(gf, p.a1); gc.a1 = gf; } else { gc = { id: uid('G'), jour: j, salleId: id, a0: p.a0, a1: p.a1, parts: [p], surv: [], places: [], restants: [], nonPlaces: 0 }; nv.push(gc); gf = p.a1; } });
-      nv.filter(g => g.salleId === id).forEach(g => { g.places = parSalle[id].filter(e => g.parts.some(p => p.epId === e.epId)).map(e => ({ s: e.s, id: e.id, nom: e.nom, classe: e.classe, epId: e.epId })); g.pic = pic(g.parts, g.a0, g.a1); });
+      const gc = { id: uid('G'), jour: j, salleId: id, a0: Math.min(...parts.map(p => p.a0)), a1: Math.max(...parts.map(p => p.a1)), parts, surv: [], restants: [], nonPlaces: 0,
+        places: parSalle[id].map(e => ({ s: e.s, id: e.id, nom: e.nom, classe: e.classe, epId: e.epId })) };
+      gc.pic = nbEtus(gc); nv.push(gc);
     });
     // surveillants : ceux du jour (emplois du temps), en priorité celui qui avait déjà la salle, selon les disponibilités
     const pool = [...new Set([].concat(...anciens.map(g => g.surv)))], occS = [];
@@ -1798,20 +1842,19 @@ function groupesEDT() {
     const n = effectif(e.classe); while (E.length < n) E.push({ id: '', nom: 'Étudiant ' + (E.length + 1) });
     let off = 0;
     e.salles.forEach((sa, i) => { const k = i === e.salles.length - 1 ? Math.max(0, E.length - off) : (pt[sa.id] || 0);
-      (parts[e.jour + '|' + sa.id] = parts[e.jour + '|' + sa.id] || []).push({ epId: e.id, classe: e.classe, matiere: e.matiere, a0, a1, n: k, etus: E.slice(off, off + k), surv: sa.surv || [], cren: sa.cren || {} }); off += k; });
+      (parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sa.id] = parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sa.id] || []).push({ epId: e.id, classe: e.classe, matiere: e.matiere, a0, a1, n: k, etus: E.slice(off, off + k), surv: sa.surv || [], cren: sa.cren || {} }); off += k; });
   });
   const G = [];
-  Object.keys(parts).forEach(key => { const [j, salleId] = [+key.split('|')[0], key.slice(key.indexOf('|') + 1)];
-    let gc = null, gf = -1;
-    parts[key].sort((a, b) => a.a0 - b.a0).forEach(p => { if (gc && p.a0 < gf) { gc.parts.push(p); gf = Math.max(gf, p.a1); gc.a1 = gf; } else { gc = { id: 'T' + j + salleId + p.a0, jour: j, salleId, a0: p.a0, a1: p.a1, parts: [p], surv: [], cren: {} }; G.push(gc); gf = p.a1; } });
-  });
+  Object.keys(parts).forEach(key => { const z = key.split('|'), j = +z[0], salleId = z.slice(2).join('|'), P = parts[key].sort((a, b) => a.a0 - b.a0);
+    G.push({ id: 'T' + key, jour: j, salleId, a0: Math.min(...P.map(p => p.a0)), a1: Math.max(...P.map(p => p.a1)), parts: P, surv: [], cren: {} }); });
   G.forEach(g => {
-    g.parts.forEach(p => p.surv.forEach(x => { if (!g.surv.includes(x)) g.surv.push(x); if (p.cren[x]) g.cren[x] = p.cren[x]; else if (g.parts.length > 1) g.cren[x] = [m2h(p.a0), m2h(p.a1)]; }));
-    const eps = [...new Set(g.parts.map(p => p.epId))];
-    if (eps.length === 2) g.parts.forEach(p => { p.cote = eps.indexOf(p.epId); });
-    if (eps.length <= 2) placerB(g);
-    if (eps.length > 2 || g.nonPlaces > 0) { g.parts.forEach(p => { delete p.cote; }); placer(g, { unSurDeux: true }); }
-    g.pic = pic(g.parts, g.a0, g.a1); g.manque = g.surv.length ? 0 : 1;
+    const fen = {}; g.parts.forEach(p => p.surv.forEach(x => { if (!g.surv.includes(x)) g.surv.push(x); const w = p.cren[x] ? [h2m(p.cren[x][0]), h2m(p.cren[x][1])] : [p.a0, p.a1]; fen[x] = fen[x] ? [Math.min(fen[x][0], w[0]), Math.max(fen[x][1], w[1])] : w; }));
+    g.surv.forEach(x => { if (fen[x][0] > g.a0 || fen[x][1] < g.a1) g.cren[x] = [m2h(fen[x][0]), m2h(fen[x][1])]; });
+    const cls = [...new Set(g.parts.map(p => p.classe))];
+    if (cls.length === 2) g.parts.forEach(p => { p.cote = cls.indexOf(p.classe); });
+    if (cls.length <= 2) placerB(g);
+    if (cls.length > 2 || g.nonPlaces > 0) { g.parts.forEach(p => { delete p.cote; }); placer(g, { unSurDeux: true }); }
+    g.pic = nbEtus(g); g.manque = g.surv.length ? 0 : 1;
     g.parts.forEach(p => { delete p.etus; delete p.surv; delete p.cren; });
   });
   return G.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
@@ -1831,9 +1874,9 @@ function cmpBascule(id) { X.cmp = (X.cmp || []).filter(x => grpSrc().some(g => g
 function vComparaison() {
   const GG = grpSrc(), C = (X.cmp || []).map(id => GG.find(g => g.id === id)).filter(Boolean); X.cmp = C.map(g => g.id);
   if (!C.length) return '';
-  const g0 = C[0], autres = GG.filter(g => !C.includes(g) && g.jour === g0.jour && ov(g.a0, g.a1, g0.a0, g0.a1)), larg = Math.floor(1180 / C.length) - 24;
+  const g0 = C[0], autres = GG.filter(g => !C.includes(g) && g.jour === g0.jour && demiG(g) === demiG(g0)), larg = Math.floor(1180 / C.length) - 24;
   return `<div class="ex-card" id="exCmp" style="border-color:#6d28d9;background:#faf5ff"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#6d28d9">⧉ Comparaison côte à côte (${C.length}/3)</h3><span style="flex:1"></span>
-      ${C.length < 3 && autres.length ? `<select style="height:30px;font-size:12px;max-width:300px" onchange="if(this.value)EXSIM.cmpBascule(this.value)"><option value="">+ Ajouter une salle du même créneau…</option>${autres.map(g => `<option value="${esc(g.id)}">Salle ${esc(salle(g.salleId).num)} · ${m2h(g.a0)}–${m2h(g.a1)} · ${g.parts.map(p => esc(p.classe)).join(' + ')}</option>`).join('')}</select>` : ''}
+      ${C.length < 3 && autres.length ? `<select style="height:30px;font-size:12px;max-width:300px" onchange="if(this.value)EXSIM.cmpBascule(this.value)"><option value="">+ Ajouter une salle de la même demi-journée…</option>${autres.map(g => `<option value="${esc(g.id)}">Salle ${esc(salle(g.salleId).num)} · ${m2h(g.a0)}–${m2h(g.a1)} · ${g.parts.map(p => esc(p.classe)).join(' + ')}</option>`).join('')}</select>` : ''}
       <button class="ex-b sm" onclick="EXSIM.cmpVider()">Fermer la comparaison</button></div>
     ${X.ecriture && !vueEDT() ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant d’une salle à l’autre : place vide = déplacement, place occupée = échange.</p>' : ''}
     <div style="display:flex;gap:12px;align-items:flex-start;overflow-x:auto">${C.map(g => { const k = GG.indexOf(g), G = sieges(g.salleId), a = alertesPlan(g);
@@ -1890,15 +1933,31 @@ function plansTous(R) {
     <button class="ex-b sm ora" onclick="EXSIM.pdfPlans()">⬇ Tous les plans (PDF)</button></div>`, jour = -1;
   let dm = '';
   const btnM = (j, d) => X.ecriture && !edt && R.groupes.some(h => h.jour !== j && demiG(h) === d) ? `<button class="ex-b sm vio" style="margin-left:8px;text-transform:none;letter-spacing:0" title="Chaque étudiant reprend la même salle et la même place les autres ${d === 'matin' ? 'matins' : 'après-midi'} où il a un écrit" onclick="EXSIM.appliquerModele(${j},'${d}')">📋 Plan type : appliquer à tous les ${d === 'matin' ? 'matins' : 'après-midi'}</button>` : '';
-  R.groupes.slice().map((g, k) => ({ g, k })).sort((a, b) => a.g.jour - b.g.jour || (demiG(a.g) === 'matin' ? 0 : 1) - (demiG(b.g) === 'matin' ? 0 : 1) || a.k - b.k).forEach(({ g, k }) => {
-    if (g.jour !== jour) { jour = g.jour; dm = ''; html += `<h3 style="margin:18px 0 6px;color:#6d28d9">📅 ${esc(libJour(jour))}</h3>`; }
-    if (demiG(g) !== dm) { dm = demiG(g); html += `<div class="flex items-center flex-wrap" style="margin:10px 0 4px;font-weight:800;color:#475569">${dm === 'matin' ? '🌅 Matin' : '🌇 Après-midi'}${btnM(jour, dm)}</div>`; }
-    html += vPlan(g, k); });
+  const DV = X.demiVue = X.demiVue || 'matin', nM = R.groupes.filter(g => demiG(g) === 'matin').length, nA = R.groupes.length - nM;
+  html += `<div class="flex gap-2 items-center flex-wrap" style="margin:6px 0 10px;padding:8px;background:#f1f5f9;border-radius:10px">
+    <button class="ex-b ${DV === 'matin' ? 'vio' : ''}" onclick="EXSIM.demiVue('matin')">🌅 Plans du matin <span class="text-xs">(${nM} salle·jour)</span></button>
+    <button class="ex-b ${DV === 'aprem' ? 'vio' : ''}" onclick="EXSIM.demiVue('aprem')">🌇 Plans de l'après-midi <span class="text-xs">(${nA} salle·jour)</span></button>
+    <span class="text-xs text-gray-500">Un plan par salle et par demi-journée : chaque étudiant garde sa place pour tous ses écrits de la demi-journée.</span>
+    ${X.vueEmarg ? `<button class="ex-b sm vio" style="margin-left:auto" onclick="EXSIM.vueEmarg(false)">🪑 Revenir aux plans</button>` : `<button class="ex-b sm" style="margin-left:auto" onclick="EXSIM.vueEmarg(true)">✍ Voir les feuilles d'émargement par salle</button>`}</div>`;
+  R.groupes.map((g, k) => ({ g, k })).filter(x => demiG(x.g) === DV).sort((a, b) => a.g.jour - b.g.jour || salle(a.g.salleId).num.localeCompare(salle(b.g.salleId).num, 'fr', { numeric: true })).forEach(({ g, k }) => {
+    if (g.jour !== jour) { jour = g.jour; html += `<h3 style="margin:18px 0 6px;color:#6d28d9;display:flex;align-items:center;flex-wrap:wrap">📅 ${esc(libJour(jour))} — ${DV === 'matin' ? 'matin' : 'après-midi'}${X.vueEmarg ? '' : btnM(jour, DV)}</h3>`; }
+    html += X.vueEmarg ? vEmargSalle(g, k) : vPlan(g, k); });
+  if (!R.groupes.some(g => demiG(g) === DV)) html += `<p class="text-sm text-gray-500">Aucun écrit ${DV === 'matin' ? 'le matin' : "l'après-midi"}.</p>`;
   return html || '<p class="text-sm text-gray-500">Aucune salle dans cette proposition.</p>';
 }
+function vEmargSalle(g, k) {
+  const L = placesTriees(g), nT = L.filter(estTT).length;
+  return `<div class="ex-card" style="max-width:1000px"><div class="flex items-center gap-2 flex-wrap"><img src="logo-hecg.png" alt="HECG" style="height:34px"><div style="flex:1"><b style="color:#1A4E8A;font-size:15px">Feuille d'émargement — Salle ${esc(salle(g.salleId).num)}</b>
+      <div class="text-xs text-gray-500">${esc(libJour(g.jour))} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} · ${m2h(g.a0)}–${m2h(g.a1)} · Surveillant(s) : <b>${esc(nomsSurv(g.surv || [], g))}</b>${nT ? ` · ${nT} TT` : ''}</div></div>
+      <button class="ex-b sm ora" onclick="EXSIM.pdfEmargement(${k})">⬇ PDF de cette salle</button></div>
+    <div class="mt-2">${legendeGroupe(g)}</div>
+    <table class="ex-tbl mt-2"><thead><tr><th style="width:44px">Place</th><th>Candidat</th><th>Classe</th><th>Épreuves · horaires</th><th style="width:180px">Émargement</th></tr></thead><tbody>
+    ${L.map(p => `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td style="text-align:center"><b>${p.s + 1}</b></td><td><b>${esc(nomTri(p.nom))}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}</td><td><span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)}</td>
+      <td class="text-xs">${(g.places || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g; return esc((P.matiere || 'Épreuve') + ' ' + horaires(q, P.a0, P.a1)); }).join('<br>')}</td><td style="height:34px"></td></tr>`).join('')}</tbody></table></div>`;
+}
 function vPlan(g, k) {
-  const L = (g.places || []).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
-  return `<div class="ex-card" id="exPlan_${k == null ? grpSrc().indexOf(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Plan de classe — Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${m2h(g.a0)}–${m2h(g.a1)}</h3><span style="flex:1"></span>
+  const L = placesTriees(g);
+  return `<div class="ex-card" id="exPlan_${k == null ? grpSrc().indexOf(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} · ${m2h(g.a0)}–${m2h(g.a1)} · ${nbEtus(g)} / ${capSalle(g.salleId)} places</h3><span style="flex:1"></span>
     ${X.ecriture && rangsSalle(g.salleId) ? `<button class="ex-b sm" title="Retirer le dernier bureau de la salle" onclick="EXSIM.dDeskDel('${esc(g.salleId)}')">➖ Bureau</button><button class="ex-b sm" title="Ajouter un bureau de 2 places" onclick="EXSIM.dDeskAdd('${esc(g.salleId)}')">➕ Bureau</button>` : ''}${dispoBtn(g.salleId)}<button class="ex-b sm ${(X.cmp || []).includes(g.id) ? 'vio' : ''}" title="Afficher cette salle côte à côte avec d'autres (3 max)" onclick="EXSIM.cmpBascule('${esc(g.id)}')">⧉ Comparer</button><button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${grpSrc().indexOf(g)})">⬇ PDF de ce plan</button></div>
     ${X.dispoOuv === g.salleId ? vDispo(g.salleId) : ''}
     <div class="mt-2">${legendeGroupe(g)}</div><p class="text-xs text-gray-400 mt-1">📐 ${esc(resumeDispo(g.salleId))}</p>
@@ -1906,7 +1965,7 @@ function vPlan(g, k) {
     ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
     ${X.ecriture && !vueEDT() ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place (même salle ou autre salle du même créneau) : place vide = déplacement, place occupée = échange. Tout se met à jour aussitôt.</p>' : ''}
     <div style="overflow:auto">${planHtml(g, null, k == null ? grpSrc().indexOf(g) : k)}</div>
-    <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})${L.some(estTT) ? ` · <span style="background:#fde047;border-radius:4px;padding:0 5px">${L.filter(estTT).length} TT</span>` : ''}</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th><th>Horaires</th><th>TT</th></tr></thead><tbody>${L.map(p => { const P = g.parts.find(q => q.epId === p.epId) || g; return `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td><td>${esc(horaires(p, P.a0, P.a1))}</td>
+    <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})${L.some(estTT) ? ` · <span style="background:#fde047;border-radius:4px;padding:0 5px">${L.filter(estTT).length} TT</span>` : ''}</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th><th>Horaires</th><th>TT</th></tr></thead><tbody>${L.map(p => { return `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td><td>${esc(creneauxEtu(g, p))}</td>
       <td><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estTT(p) ? 'checked' : ''} onchange="EXSIM.ttBascule('${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"></td></tr>`; }).join('')}</tbody></table></details></div>`;
 }
 // ----- Disposition des bureaux, salle par salle (2 rangées de 2, 2 rangées de 3, ou mixte rangée par rangée) -----
@@ -2053,11 +2112,11 @@ function sections(vue, filtre, version) {
       rows: L.map(r => [libJour(r.jour), m2h(r.a0) + ' – ' + m2h(r.a1), 'Salle ' + salle(r.salleId).num, r.parts.map(p => p.classe + ' · ' + (p.matiere || 'Épreuve')).join('\n'), nomsSurv(r.surv.filter(x => x !== v.id), r.crenAutres)]) };
   });
 }
-const placesTriees = g => (g.places || []).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+const placesTriees = g => uniqEtus(g.places || []).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
 const titreGroupe = g => `Salle ${salle(g.salleId).num} — ${libJour(g.jour)} · ${m2h(g.a0)}–${m2h(g.a1)}`;
 const sousGroupe = g => g.parts.map(p => `${p.classe} · ${p.matiere || 'Épreuve'} (${m2h(p.a0)}–${m2h(p.a1)}, ${p.n} étu.)`).join(' + ') + ' · Surveillance : ' + nomsSurv(g.surv);
 function blocsPlans() {
-  return grpSrc().map(g => { const L = (g.places || []).slice().sort((a, b) => a.s - b.s);
+  return grpSrc().map(g => { const L = uniqEtus(g.places || []).sort((a, b) => a.s - b.s);
     return { titre: titreGroupe(g), sous: sousGroupe(g), cols: ['Place', 'Étudiant', 'Classe'], rows: L.map(p => [String(p.s + 1), nomTri(p.nom), p.classe]), couleurs: L.map(p => couleur(p.classe)), vide: '—' }; });
 }
 function blocsRepartition() {
@@ -2199,7 +2258,7 @@ async function pdfEtat() {
 }
 function pdfPlanSalle(doc, g, y) {
   const P = sieges(g.salleId), zw = PW - 2 * MX, zh = 108, k = Math.min(zw / P.W, zh / P.H), w = P.W * k, h = P.H * k, ox = MX + (zw - w) / 2, oy = y;
-  const occ = {}; (g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
+  const occ = {}; uniqEtus(g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
   doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
@@ -2315,16 +2374,16 @@ async function pdfEmargEpreuves() {
     doc.save(nomFichier('émargement par épreuve', 'pdf')); msg('PDF téléchargé ✓');
   } catch (e) { msg('Export PDF impossible : ' + e.message, false); }
 }
-async function pdfEmargement() {
+async function pdfEmargement(k) {
   try {
-    const { doc, lg } = await pdfNouveau();
-    S().optim.groupes.forEach((g, i) => {
+    const { doc, lg } = await pdfNouveau(), GG = vueEDT() || !S().optim ? grpSrc() : S().optim.groupes;
+    (k != null ? [GG[k]] : GG).forEach((g, i) => {
       if (i) doc.addPage();
-      const L = (g.places || []).slice().sort((a, b) => a.classe.localeCompare(b.classe, 'fr') || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
-      pdfSection(doc, TOP + 4, { titre: 'Émargement — ' + titreGroupe(g), sous: sousGroupe(g), cols: ['Place', 'Étudiant', 'Classe', 'Signature à l\'arrivée', 'Heure de sortie'],
-        rows: L.map(p => [String(p.s + 1), nomTri(p.nom) + (estTT(p) ? '  (TT ' + horaires(p, (g.parts.find(q => q.epId === p.epId) || g).a0, (g.parts.find(q => q.epId === p.epId) || g).a1).slice(3) + ')' : ''), p.classe, '', '']), couleurs: L.map(p => couleur(p.classe)), vide: 'Aucun étudiant placé.' },
+      const L = uniqEtus(g.places || []).sort((a, b) => a.classe.localeCompare(b.classe, 'fr') || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+      pdfSection(doc, TOP + 4, { titre: 'Émargement — ' + titreGroupe(g), sous: sousGroupe(g), cols: ['Place', 'Étudiant', 'Classe', 'Horaires', 'Signature à l\'arrivée', 'Heure de sortie'],
+        rows: L.map(p => [String(p.s + 1), nomTri(p.nom) + (estTT(p) ? '  (TT)' : ''), p.classe, creneauxEtu(g, p), '', '']), couleurs: L.map(p => couleur(p.classe)), vide: 'Aucun étudiant placé.' },
         { styles: { fontSize: 9, minCellHeight: 9, cellPadding: { top: 2, bottom: 2, left: 3.5, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle' },
-          columnStyles: { 0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 }, 3: { cellWidth: 72 }, 4: { cellWidth: 34 } } });
+          columnStyles: { 0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 }, 3: { cellWidth: 58 }, 4: { cellWidth: 62 }, 5: { cellWidth: 30 } } });
     });
     pdfHabiller(doc, lg, 'Listes d\'émargement');
     doc.save(nomFichier('émargement', 'pdf')); msg('PDF téléchargé ✓');
@@ -2336,5 +2395,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
