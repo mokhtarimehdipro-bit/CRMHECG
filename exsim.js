@@ -1506,21 +1506,21 @@ function vOptim() {
     <div><b>${H(R.avant.hSurv)} → ${H(R.apres.hSurv)}</b><span>heures de surveillance</span></div><div><b>${R.liberes.length}</b><span>surveillant(s) entièrement libéré(s)</span></div></div>`;
   const alertes = [].concat(R.sansPlace, R.groupes.filter(g => g.manque > 0).map(g => `${libJour(g.jour)} ${m2h(g.a0)}–${m2h(g.a1)} salle ${salle(g.salleId).num} : il manque ${g.manque} surveillant(s) disponible(s)`), R.groupes.filter(g => g.nonPlaces > 0).map(g => `Salle ${salle(g.salleId).num} ${libJour(g.jour)} : ${g.nonPlaces} étudiant(s) sans place sur le plan`));
   const oV = X.oVue || 'tableau';
-  const bascule = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Affichage</span>${[['tableau', 'Détail par salle'], ['cj', '📅 Semaine : classes × jours'], ['jc', '📅 Semaine : jours × classes']].map(([k, l]) => `<button class="ex-b sm ${oV === k ? 'vio' : ''}" onclick="EXSIM.oVue('${k}')">${l}</button>`).join('')}
-    ${oV !== 'tableau' ? `<span style="flex:1"></span><button class="ex-b sm" onclick="EXSIM.exportGrille('${oV}','xlsx',true)">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${oV}','pdf',true)">⬇ PDF</button>` : ''}</div>`;
+  const bascule = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Affichage</span>${[['tableau', 'Détail par salle'], ['plans', '🪑 Plans salle par salle'], ['cj', '📅 Semaine : classes × jours'], ['jc', '📅 Semaine : jours × classes']].map(([k, l]) => `<button class="ex-b sm ${oV === k ? 'vio' : ''}" onclick="EXSIM.oVue('${k}')">${l}</button>`).join('')}
+    ${oV === 'cj' || oV === 'jc' ? `<span style="flex:1"></span><button class="ex-b sm" onclick="EXSIM.exportGrille('${oV}','xlsx',true)">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${oV}','pdf',true)">⬇ PDF</button>` : ''}</div>`;
   const tableau0 = `<table class="ex-tbl"><thead><tr><th>Jour</th><th>Horaires</th><th>Salle</th><th>Classes regroupées</th><th>Occupation</th><th>Surveillants</th><th></th></tr></thead><tbody>${R.groupes.map((g, k) => `<tr>
     <td>${esc(libJour(g.jour))}</td><td>${m2h(g.a0)}–${m2h(g.a1)}</td><td><b>Salle ${esc(salle(g.salleId).num)}</b></td>
     <td>${g.parts.map(p => `<span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)} (${p.n}) · ${esc(p.matiere || '')} <span class="text-gray-400">${m2h(p.a0)}–${m2h(p.a1)}${p.cote != null ? (p.cote ? ' · place droite' : ' · place gauche') : ''}</span>${!s.optim && !ro ? ` <button class="ex-b sm" style="padding:0 6px" title="Figer cette classe dans ses salles actuelles et recalculer" onclick="EXSIM.figer('${esc(p.classe)}')">🔒</button>` : ''}`).join('<br>')}
       ${!s.optim && !ro ? `<br><select style="margin-top:4px;height:28px;font-size:11.5px;max-width:220px" onchange="if(this.value)EXSIM.deplacerGroupe(${k},this.value)"><option value="">↔ Changer de salle…</option>${s.salles.filter(x => x.id !== g.salleId).map(x => `<option value="${esc(x.id)}">Salle ${esc(x.num)} · ${capSalle(x.id)} pl.</option>`).join('')}</select>` : ''}</td>
     <td>${g.pic} / ${capSalle(g.salleId)}</td><td>${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ')}${g.manque > 0 ? ` <b style="color:#dc2626">(manque ${g.manque})</b>` : ''}</td>
-    <td>${s.optim ? `<button class="ex-b sm" onclick="EXSIM.voirPlan(${k})">🪑 Plan</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
-  const tableau = bascule + (oV === 'tableau' ? tableau0 : `<p class="text-xs text-gray-500 mb-2">Vue d'ensemble de la semaine ${s.optim ? 'après optimisation' : 'selon le pré-audit (non appliqué)'} : chaque case indique l'épreuve, la salle, les classes regroupées et les surveillants.</p>` + vGrille(oV, R));
+    <td><button class="ex-b sm" onclick="EXSIM.voirPlan(${k})">🪑 Plan</button></td></tr>`).join('')}</tbody></table>`;
+  const tableau = bascule + (oV === 'tableau' ? tableau0 : oV === 'plans' ? plansTous(R) : `<p class="text-xs text-gray-500 mb-2">Vue d'ensemble de la semaine ${s.optim ? 'après optimisation' : 'selon le pré-audit (non appliqué)'} : chaque case indique l'épreuve, la salle, les classes regroupées et les surveillants.</p>` + vGrille(oV, R));
   if (!s.optim) return choix + `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">${pre ? '🔍 Résultat du pré-audit <span class="normal-case font-semibold text-gray-400">— simulation non appliquée, calculée sur le planning actuel</span>' : 'Proposition d’optimisation'}</h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
     ${R.liberes.length ? `<p class="text-sm mb-2"><b>Surveillants libérés :</b> ${R.liberes.map(x => esc((surv(x) || { nom: x }).nom)).join(', ')}</p>` : ''}${tableau}
     ${pre ? `<div class="flex gap-2 mt-3 items-center flex-wrap"><button class="ex-b" onclick="EXSIM.abandonProp()">Effacer le pré-audit</button><span class="text-xs text-gray-500">Pour appliquer cette répartition et générer les plans de classe : terminez la semaine, puis relancez le calcul.</span></div>`
       : ro ? '' : `<div class="flex gap-2 mt-3"><button class="ex-b vio" onclick="EXSIM.appliquer()">✔ Appliquer et générer les plans de classe</button><button class="ex-b" onclick="EXSIM.abandonProp()">Abandonner</button></div>`}</div>`;
-  const pl = X.planSel != null && s.optim.groupes[X.planSel] ? vPlan(s.optim.groupes[X.planSel]) : '';
+  const pl = '';
   return `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">✨ Optimisation appliquée <span class="normal-case font-semibold text-gray-400">— le ${esc(new Date(s.optim.date).toLocaleString('fr-FR'))}</span></h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
     <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
@@ -1578,15 +1578,23 @@ function planHtml(g, echelle) {
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
 function legendeGroupe(g) { return g.parts.map(p => `<span class="ex-chip"><span class="ex-dot" style="background:${couleur(p.classe)}"></span>${esc(p.classe)} · ${esc(p.matiere || '')} · ${m2h(p.a0)}–${m2h(p.a1)} · ${p.n} étu.</span>`).join(' '); }
-function vPlan(g) {
+const grpSrc = () => (S().optim || X.prop || { groupes: [] }).groupes;
+function plansTous(R) {
+  const appl = !!S().optim;
+  let html = `<div class="flex items-center gap-2 flex-wrap mb-2"><p class="text-xs text-gray-500" style="flex:1">${appl ? 'Plans de l’optimisation appliquée' : '<b>Proposition non appliquée</b> — plans indicatifs, recalculés si vous changez une salle ou figez une classe'} : chaque bureau affiche le nom et la classe de chaque étudiant${R.params && R.params.binome ? ' (bureaux de 2 : une épreuve à gauche, l’autre à droite)' : ''}.</p>
+    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans()">⬇ Tous les plans (PDF)</button></div>`, jour = -1;
+  R.groupes.forEach((g, k) => { if (g.jour !== jour) { jour = g.jour; html += `<h3 style="margin:18px 0 6px;color:#6d28d9">📅 ${esc(libJour(jour))}</h3>`; } html += vPlan(g, k); });
+  return html || '<p class="text-sm text-gray-500">Aucune salle dans cette proposition.</p>';
+}
+function vPlan(g, k) {
   const L = (g.places || []).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
-  return `<div class="ex-card"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Plan de classe — Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${m2h(g.a0)}–${m2h(g.a1)}</h3><span style="flex:1"></span>
-    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${S().optim.groupes.indexOf(g)})">⬇ PDF de ce plan</button><button class="ex-b sm" onclick="EXSIM.voirPlan(null)">Fermer</button></div>
+  return `<div class="ex-card" id="exPlan_${k == null ? grpSrc().indexOf(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Plan de classe — Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${m2h(g.a0)}–${m2h(g.a1)}</h3><span style="flex:1"></span>
+    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${grpSrc().indexOf(g)})">⬇ PDF de ce plan</button></div>
     <div class="mt-2">${legendeGroupe(g)}</div>${sieges(g.salleId).plan ? '' : '<p class="text-xs text-gray-400 mt-1">Grille automatique (aucun plan enregistré pour cette salle).</p>'}
     <div style="overflow:auto">${planHtml(g)}</div>
     <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td></tr>`).join('')}</tbody></table></details></div>`;
 }
-function voirPlan(k) { X.planSel = k; rendreCorps(); if (k != null) setTimeout(() => { const b = $('exBody'); b.scrollTop = b.scrollHeight; }, 30); }
+function voirPlan(k) { X.oVue = 'plans'; X.planSel = null; rendreCorps(); if (k != null) setTimeout(() => { const el = $('exPlan_' + k); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40); }
 /* ---------- exports Excel / PDF aux couleurs HECG (bleu #1A4E8A, orange #F26522) ---------- */
 const RGB = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const PALE = (h, k) => RGB(h).map(v => Math.round(v + (255 - v) * (k == null ? 0.84 : k)));
@@ -1653,7 +1661,7 @@ const placesTriees = g => (g.places || []).slice().sort((a, b) => nomTri(a.nom).
 const titreGroupe = g => `Salle ${salle(g.salleId).num} — ${libJour(g.jour)} · ${m2h(g.a0)}–${m2h(g.a1)}`;
 const sousGroupe = g => g.parts.map(p => `${p.classe} · ${p.matiere || 'Épreuve'} (${m2h(p.a0)}–${m2h(p.a1)}, ${p.n} étu.)`).join(' + ') + ' · Surveillance : ' + nomsSurv(g.surv);
 function blocsPlans() {
-  return S().optim.groupes.map(g => { const L = (g.places || []).slice().sort((a, b) => a.s - b.s);
+  return grpSrc().map(g => { const L = (g.places || []).slice().sort((a, b) => a.s - b.s);
     return { titre: titreGroupe(g), sous: sousGroupe(g), cols: ['Place', 'Étudiant', 'Classe'], rows: L.map(p => [String(p.s + 1), nomTri(p.nom), p.classe]), couleurs: L.map(p => couleur(p.classe)), vide: '—' }; });
 }
 function blocsRepartition() {
@@ -1825,7 +1833,7 @@ function pdfPlanSalle(doc, g, y) {
 }
 async function pdfPlans(k) {
   try {
-    const { doc, lg } = await pdfNouveau(), s = S(), G = k != null ? [s.optim.groupes[k]] : s.optim.groupes;
+    const { doc, lg } = await pdfNouveau(), GG = grpSrc(), G = k != null ? [GG[k]] : GG;
     G.forEach((g, gi) => {
       if (gi) doc.addPage();
       let y = pdfTitreSection(doc, TOP + 4, { titre: titreGroupe(g), sous: sousGroupe(g) });
