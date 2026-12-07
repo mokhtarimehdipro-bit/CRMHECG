@@ -1320,6 +1320,7 @@ function voisins(L) {
   return L.map((a, i) => L.map((b, j) => j).filter(j => j !== i && Math.abs((L[j].x + L[j].w / 2) - (a.x + a.w / 2)) <= a.w * 1.45 && Math.abs((L[j].y + L[j].h / 2) - (a.y + a.h / 2)) <= a.h * 1.7));
 }
 function placer(g, prm) {
+  if (prm.binome) return placerB(g);
   const G = sieges(g.salleId), L = G.L, V = voisins(L), occ = L.map(() => []), places = [];
   const parts = g.parts.map(p => ({ p, file: p.etus.slice() }));
   const total = g.parts.reduce((t, p) => t + p.n, 0);
@@ -1346,9 +1347,32 @@ function placer(g, prm) {
   }
   g.places = places; g.nonPlaces = total - places.length;
 }
+// ----- Stratégie « bureaux de 2 » : 2 épreuves max par salle, jamais la même épreuve / classe / année côte à côte -----
+// Niveau = diplôme + année (BTS CG 1A et BTS CG 1B → même niveau ; DCG 2 et DCG 3 → niveaux différents)
+function niveau(c) { const x = norm(c).replace(/^AIX_?/, '').replace(/_?AIX$/, '').replace(/[^A-Z0-9]/g, ''), an = (x.match(/\d/) || [''])[0]; return x.replace(/\d[A-Z]?$/, '').replace(/\d/g, '') + an; }
+function compatibles(a, b) { return a.epId !== b.epId && a.classe !== b.classe && niveau(a.classe) !== niveau(b.classe); }
+// Bureaux de 2 places (plan enregistré : places de chaque bureau groupées par 2 ; grille auto : colonnes appariées)
+function bureaux(salleId) {
+  const G = sieges(salleId), L = G.L, desks = [], p = plan(salleId);
+  if (p) { let k = 0; p.bureaux.filter(b => b.type !== 'prof').slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => { const n = (b.places || []).length || 1; for (let i = 0; i < n; i += 2) desks.push(i + 1 < n ? [k + i, k + i + 1] : [k + i]); k += n; }); }
+  else { const cols = Math.max(4, Math.round(Math.sqrt(Math.max(1, capSalle(salleId)) * 1.6))); for (let i = 0; i < L.length; i++) if ((i % cols) % 2 === 0) desks.push(i + 1 < L.length && (i + 1) % cols !== 0 ? [i, i + 1] : [i]); }
+  return { G, desks, d2: desks.filter(d => d.length === 2).length, d1: desks.filter(d => d.length === 1).length };
+}
+const capCote = (id, c) => { const B = bureaux(id); return c === 1 ? B.d2 : B.d2 + B.d1; };   // côté 0 = place de gauche (+ bureaux individuels), 1 = droite
+function placerB(g) {
+  const { desks } = bureaux(g.salleId), occ = {}, places = []; let total = 0;
+  const libre = (st, p) => !(occ[st] || []).some(o => ov(o.a0, o.a1, p.a0, p.a1));
+  g.parts.slice().sort((a, b) => a.a0 - b.a0).forEach(p => {
+    total += p.n;
+    const seats = desks.map(d => p.cote === 1 ? d[1] : d[0]).filter(x => x != null); let k = 0;
+    (p.etus || []).forEach(e => { while (k < seats.length && !libre(seats[k], p)) k++; if (k >= seats.length) return;
+      const st = seats[k++]; (occ[st] = occ[st] || []).push({ a0: p.a0, a1: p.a1 }); places.push({ s: st, id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); });
+  });
+  g.places = places; g.nonPlaces = total - places.length;
+}
 function pic(parts, a0, a1) { const pts = [a0].concat(parts.map(p => p.a0).filter(t => t > a0 && t < a1)); return Math.max(0, ...pts.map(t => parts.filter(p => p.a0 <= t && t < p.a1).reduce((s, p) => s + p.n, 0))); }
 function optimiser(prm) {
-  const s = S(), selS = new Set(prm.salles), selC = new Set(prm.classes);
+  const s = S(), selS = new Set(prm.salles), selC = new Set(prm.classes), B = !!prm.binome, M2 = B || !!prm.max2;
   const items = [], fixes = [];
   s.epreuves.forEach(e => {
     const a0 = h2m(e.debut), a1 = h2m(e.fin);
@@ -1371,8 +1395,18 @@ function optimiser(prm) {
         // jamais deux épreuves de la même classe dans la même salle en même temps (oraux simultanés)
         if (r.parts.some(p => p.epId !== it.e.id && p.classe === it.e.classe && ov(p.a0, p.a1, it.a0, it.a1))) return 0;
         if (!prm.melanger && r.parts.some(p => p.classe !== it.e.classe && ov(p.a0, p.a1, it.a0, it.a1))) return 0;
-        return r.cap - pic(r.parts.filter(p => ov(p.a0, p.a1, it.a0, it.a1)), it.a0, it.a1);
+        const O = r.parts.filter(p => ov(p.a0, p.a1, it.a0, it.a1)), autres = O.filter(p => p.epId !== it.e.id);
+        if (M2 && new Set(autres.map(p => p.epId)).size >= 2) return 0;   // 2 épreuves différentes au plus dans la salle
+        if (!B) return r.cap - pic(O, it.a0, it.a1);
+        if (autres.some(p => !compatibles(p, { epId: it.e.id, classe: it.e.classe }))) return 0;
+        const c = coteDe(r, it);
+        return capCote(r.id, c) - pic(O.filter(p => p.cote === c), it.a0, it.a1);
       };
+      // côté du bureau : à l'opposé de l'autre épreuve présente, sinon le même que les autres morceaux de cette épreuve, sinon gauche
+      const coteDe = (r, it) => { const O = r.parts.filter(p => ov(p.a0, p.a1, it.a0, it.a1)), a = O.find(p => p.epId !== it.e.id), m = O.find(p => p.epId === it.e.id);
+        return a ? 1 - a.cote : m ? m.cote : 0; };
+      const tient = (x, parts) => { const lo = Math.min(...parts.map(p => p.a0)), hi = Math.max(...parts.map(p => p.a1));
+        return B ? [0, 1].every(c => pic(parts.filter(p => p.cote === c), lo, hi) <= capCote(x.id, c)) : pic(parts, lo, hi) <= x.cap; };
       // remplissage pour un ordre d'épreuves donné (premier qui convient, ouverture de la plus grande salle libre, puis réduction)
       const remplir = ordre => {
         const rooms = [...selS].map(id => ({ id, cap: capSalle(id), parts: [] })).filter(r => r.cap > 0).sort((a, b) => b.cap - a.cap), manques = [];
@@ -1385,14 +1419,13 @@ function optimiser(prm) {
             if (!r) r = used.filter(x => libreCap(x, it) > 0).sort((a, b) => libreCap(b, it) - libreCap(a, it))[0];
             if (!r) { manques.push(`${it.e.classe} · ${it.e.matiere || 'épreuve'} (${libJour(j)}) : ${rest} étudiant(s) sans place`); break; }
             const k = Math.min(rest, libreCap(r, it));
-            r.parts.push({ epId: it.e.id, classe: it.e.classe, matiere: it.e.matiere, a0: it.a0, a1: it.a1, n: k, etus: it.etus.slice(off, off + k) });
+            r.parts.push({ epId: it.e.id, classe: it.e.classe, matiere: it.e.matiere, a0: it.a0, a1: it.a1, n: k, etus: it.etus.slice(off, off + k), cote: B ? coteDe(r, it) : undefined });
             off += k; rest -= k;
           }
         });
         // réduction : chaque salle utilisée est remplacée par une salle plus petite libre si elle suffit
         rooms.filter(r => r.parts.length).sort((a, b) => b.cap - a.cap).forEach(r => {
-          const besoin = pic(r.parts, Math.min(...r.parts.map(p => p.a0)), Math.max(...r.parts.map(p => p.a1)));
-          const alt = rooms.filter(x => !x.parts.length && x.cap >= besoin && x.cap < r.cap && r.parts.every(p => libre(x.id, p.a0, p.a1))).sort((a, b) => a.cap - b.cap)[0];
+          const alt = rooms.filter(x => !x.parts.length && x.cap < r.cap && tient(x, r.parts) && r.parts.every(p => libre(x.id, p.a0, p.a1))).sort((a, b) => a.cap - b.cap)[0];
           if (alt) { alt.parts = r.parts; r.parts = []; }
         });
         const U = rooms.filter(r => r.parts.length);
@@ -1434,7 +1467,7 @@ function optimiser(prm) {
   groupes.forEach(g => { apres.hSalle += g.a1 - g.a0; apres.hSurv += (g.a1 - g.a0) * g.surv.length; });
   const gardes = new Set([].concat(...groupes.map(g => g.surv)));
   return { params: prm, date: new Date().toISOString(), epIds: items.map(i => i.e.id), groupes: groupes.map(g => ({ id: g.id, jour: g.jour, salleId: g.salleId, a0: g.a0, a1: g.a1, pic: g.pic, surv: g.surv, manque: g.manque, nonPlaces: g.nonPlaces,
-    parts: g.parts.map(p => ({ epId: p.epId, classe: p.classe, matiere: p.matiere, a0: p.a0, a1: p.a1, n: p.n })), places: g.places })),
+    parts: g.parts.map(p => Object.assign({ epId: p.epId, classe: p.classe, matiere: p.matiere, a0: p.a0, a1: p.a1, n: p.n }, B ? { cote: p.cote } : {})), places: g.places })),
     liberes: [...initial].filter(x => !gardes.has(x)), avant, apres, sansPlace };
 }
 function vOptim() {
@@ -1446,15 +1479,19 @@ function vOptim() {
       <ul style="font-size:13px;line-height:1.8;margin:8px 0;padding-left:18px"><li>${s.epreuves.length ? '✅' : '⬜'} ${s.epreuves.length} épreuve(s) planifiée(s)</li><li>${L.length ? '⬜' : '✅'} ${L.length ? L.length + ' point(s) bloquant(s) à corriger avant de terminer (voir la vue globale)' : 'Aucun point bloquant'}</li></ul>
       ${X.ecriture ? `<button class="ex-b" style="color:#047857" onclick="EXSIM.terminer()">✅ Terminer la semaine</button>` : ''}</div>`;
   }
-  const P = X.prmOptim = X.prmOptim || { salles: s.salles.map(x => x.id), classes: s.classes.map(c => c.classe), ratio: +s.ratio || 25, melanger: true, unSurDeux: true };
+  const P = X.prmOptim = X.prmOptim || { salles: s.salles.map(x => x.id), classes: s.classes.map(c => c.classe), ratio: +s.ratio || 25, melanger: true, unSurDeux: true, binome: true, max2: true };
   const ro = !X.ecriture && !pre;
   const choix = verrou + (s.optim ? '' : `<div class="ex-card"><h3>${pre ? '🔍 Pré-audit des salles — périmètre (toute la semaine)' : 'Périmètre de l’optimisation (toute la semaine)'}</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px">
       <div><label class="l">Salles à optimiser</label>${s.salles.map(x => `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:3px 0"><input type="checkbox" style="width:auto" ${P.salles.includes(x.id) ? 'checked' : ''} onchange="EXSIM.prm('salles','${esc(x.id)}',this.checked)"> Salle ${esc(x.num)} <span class="text-gray-400">· ${capSalle(x.id)} pl.</span></label>`).join('')}</div>
-      <div><label class="l">Classes à optimiser</label>${s.classes.map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:3px 0"><input type="checkbox" style="width:auto" ${P.classes.includes(c.classe) ? 'checked' : ''} onchange="EXSIM.prm('classes','${esc(c.classe)}',this.checked)"><span class="ex-dot" style="background:${couleur(c.classe)}"></span> ${esc(c.classe)} <span class="text-gray-400">· ${effectif(c.classe)}</span></label>`).join('')}</div></div>
+      <div><label class="l">Classes à optimiser <span class="text-gray-400" style="font-weight:400;text-transform:none">— décochée = 🔒 figée dans ses salles actuelles</span></label>${s.classes.map(c => `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;margin:3px 0"><input type="checkbox" style="width:auto" ${P.classes.includes(c.classe) ? 'checked' : ''} onchange="EXSIM.prm('classes','${esc(c.classe)}',this.checked)"><span class="ex-dot" style="background:${couleur(c.classe)}"></span> ${esc(c.classe)} <span class="text-gray-400">· ${effectif(c.classe)}</span>${P.classes.includes(c.classe) ? '' : ' <b style="color:#b45309">🔒 figée</b>'}</label>`).join('')}</div></div>
+    <label class="l">Stratégie</label><div class="flex gap-2 flex-wrap">
+      <button class="ex-b sm ${P.binome ? 'vio' : ''}" onclick="EXSIM.prm('binome',null,true)">🪑🪑 Bureaux de 2 — 2 épreuves max par salle, jamais la même épreuve côte à côte</button>
+      <button class="ex-b sm ${P.binome ? '' : 'vio'}" onclick="EXSIM.prm('binome',null,false)">Classique</button></div>
+    ${P.binome ? `<p class="text-xs text-gray-500 mt-1">Chaque bureau de 2 accueille un étudiant de chaque épreuve (gauche / droite) : deux voisins ne sont jamais de la même classe ni de la même année (ex. un DCG 2 à côté d'un DCG 3, jamais BTS CG 1A à côté de BTS CG 1B). Une épreuve seule dans une salle = un étudiant par bureau.</p>` : `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:600;margin-top:6px"><input type="checkbox" style="width:auto" ${P.max2 ? 'checked' : ''} onchange="EXSIM.prm('max2',null,this.checked)"> 2 épreuves différentes au plus par salle</label>`}
     <div class="flex flex-wrap gap-4 items-center mt-3" style="font-size:12.5px;font-weight:600">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${P.melanger ? 'checked' : ''} onchange="EXSIM.prm('melanger',null,this.checked)"> Regrouper plusieurs classes dans une même salle (mélange nominatif)</label>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${P.unSurDeux ? 'checked' : ''} onchange="EXSIM.prm('unSurDeux',null,this.checked)"> Une place sur deux quand la salle le permet</label>
+      ${P.binome ? '' : `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${P.unSurDeux ? 'checked' : ''} onchange="EXSIM.prm('unSurDeux',null,this.checked)"> Une place sur deux quand la salle le permet</label>`}
       <span class="text-xs text-gray-500">Encadrement : 1 surveillant par salle</span></div>
     <p class="text-xs text-gray-400 mt-2">Seules les épreuves dont la classe et toutes les salles sont cochées sont optimisées ; les autres restent telles quelles et leurs salles restent bloquées sur leurs créneaux. Les étudiants d'une classe ne sont jamais mis côte à côte quand une autre classe partage la salle.</p>
     ${pre ? '<p class="text-xs text-gray-500 mt-2">Pré-audit : les épreuves sans salle sont aussi prises en compte (on leur cherche une salle libre). Rien n’est enregistré.</p>' : ''}
@@ -1462,7 +1499,10 @@ function vOptim() {
   const R = s.optim || X.prop;
   if (!R) return choix;
   const H = m => (m / 60).toFixed(1).replace('.', ',') + ' h';
-  const kpi = `<div class="ex-kpi"><div><b>${R.avant.salles} → ${R.apres.salles}</b><span>salles·créneaux</span></div><div><b>${H(R.avant.hSalle)} → ${H(R.apres.hSalle)}</b><span>heures de salle occupées</span></div>
+  const nomStrat = x => x && x.params && x.params.binome ? 'Bureaux de 2' : 'Classique';
+  const comp = !s.optim && X.propAlt ? `<div class="ex-warn" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95">⚖ <b>Comparatif</b> — ${[R, X.propAlt].map(x => `<b>${nomStrat(x)}</b> : ${x.apres.salles} salle(s)·créneau(x), ${H(x.apres.hSurv)} de surveillance, ${x.liberes.length} surveillant(s) libéré(s)${x.sansPlace.length ? `, <span style="color:#b91c1c">${x.sansPlace.length} manque(s) de place</span>` : ''}`).join(' · ')}
+    <button class="ex-b sm" style="margin-left:8px" onclick="EXSIM.basculerProp()">Voir la proposition « ${nomStrat(X.propAlt)} »</button></div>` : '';
+  const kpi = comp + `<div class="ex-kpi"><div><b>${R.avant.salles} → ${R.apres.salles}</b><span>salles·créneaux</span></div><div><b>${H(R.avant.hSalle)} → ${H(R.apres.hSalle)}</b><span>heures de salle occupées</span></div>
     <div><b>${H(R.avant.hSurv)} → ${H(R.apres.hSurv)}</b><span>heures de surveillance</span></div><div><b>${R.liberes.length}</b><span>surveillant(s) entièrement libéré(s)</span></div></div>`;
   const alertes = [].concat(R.sansPlace, R.groupes.filter(g => g.manque > 0).map(g => `${libJour(g.jour)} ${m2h(g.a0)}–${m2h(g.a1)} salle ${salle(g.salleId).num} : il manque ${g.manque} surveillant(s) disponible(s)`), R.groupes.filter(g => g.nonPlaces > 0).map(g => `Salle ${salle(g.salleId).num} ${libJour(g.jour)} : ${g.nonPlaces} étudiant(s) sans place sur le plan`));
   const oV = X.oVue || 'tableau';
@@ -1470,7 +1510,8 @@ function vOptim() {
     ${oV !== 'tableau' ? `<span style="flex:1"></span><button class="ex-b sm" onclick="EXSIM.exportGrille('${oV}','xlsx',true)">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${oV}','pdf',true)">⬇ PDF</button>` : ''}</div>`;
   const tableau0 = `<table class="ex-tbl"><thead><tr><th>Jour</th><th>Horaires</th><th>Salle</th><th>Classes regroupées</th><th>Occupation</th><th>Surveillants</th><th></th></tr></thead><tbody>${R.groupes.map((g, k) => `<tr>
     <td>${esc(libJour(g.jour))}</td><td>${m2h(g.a0)}–${m2h(g.a1)}</td><td><b>Salle ${esc(salle(g.salleId).num)}</b></td>
-    <td>${g.parts.map(p => `<span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)} (${p.n}) · ${esc(p.matiere || '')} <span class="text-gray-400">${m2h(p.a0)}–${m2h(p.a1)}</span>`).join('<br>')}</td>
+    <td>${g.parts.map(p => `<span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)} (${p.n}) · ${esc(p.matiere || '')} <span class="text-gray-400">${m2h(p.a0)}–${m2h(p.a1)}${p.cote != null ? (p.cote ? ' · place droite' : ' · place gauche') : ''}</span>${!s.optim && !ro ? ` <button class="ex-b sm" style="padding:0 6px" title="Figer cette classe dans ses salles actuelles et recalculer" onclick="EXSIM.figer('${esc(p.classe)}')">🔒</button>` : ''}`).join('<br>')}
+      ${!s.optim && !ro ? `<br><select style="margin-top:4px;height:28px;font-size:11.5px;max-width:220px" onchange="if(this.value)EXSIM.deplacerGroupe(${k},this.value)"><option value="">↔ Changer de salle…</option>${s.salles.filter(x => x.id !== g.salleId).map(x => `<option value="${esc(x.id)}">Salle ${esc(x.num)} · ${capSalle(x.id)} pl.</option>`).join('')}</select>` : ''}</td>
     <td>${g.pic} / ${capSalle(g.salleId)}</td><td>${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ')}${g.manque > 0 ? ` <b style="color:#dc2626">(manque ${g.manque})</b>` : ''}</td>
     <td>${s.optim ? `<button class="ex-b sm" onclick="EXSIM.voirPlan(${k})">🪑 Plan</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
   const tableau = bascule + (oV === 'tableau' ? tableau0 : `<p class="text-xs text-gray-500 mb-2">Vue d'ensemble de la semaine ${s.optim ? 'après optimisation' : 'selon le pré-audit (non appliqué)'} : chaque case indique l'épreuve, la salle, les classes regroupées et les surveillants.</p>` + vGrille(oV, R));
@@ -1488,18 +1529,33 @@ function vOptim() {
 function prm(k, v, on) {
   const P = X.prmOptim;
   if (k === 'salles' || k === 'classes') { P[k] = P[k].filter(x => x !== v); if (on) P[k].push(v); } else P[k] = on;
-  X.prop = null; rendreCorps();
+  X.prop = null; X.propAlt = null; rendreCorps();
 }
 function calculer() {
   const P = X.prmOptim; if (!P.salles.length || !P.classes.length) { msg('Cochez au moins une salle et une classe.', false); return; }
   X.prop = optimiser(JSON.parse(JSON.stringify(P)));
+  X.propAlt = optimiser(JSON.parse(JSON.stringify(Object.assign({}, P, { binome: !P.binome, max2: true }))));   // proposition de comparaison
   if (!X.prop.groupes.length) msg('Aucune épreuve dans ce périmètre.', false);
   rendreCorps();
 }
 function oVue(v) { X.oVue = v; rendreCorps(); }
-function abandonProp() { X.prop = null; rendreCorps(); }
+function basculerProp() { if (!X.propAlt) return; [X.prop, X.propAlt] = [X.propAlt, X.prop]; X.prmOptim.binome = !!X.prop.params.binome; rendreCorps(); }
+function figer(classe) { const P = X.prmOptim; P.classes = P.classes.filter(c => c !== classe); msg(`${classe} figée dans ses salles actuelles — recalcul.`); calculer(); }
+// Ajustement manuel : déplacer un groupe de la proposition vers une autre salle (contrôles : salle libre, capacité, côtés des bureaux)
+function deplacerGroupe(k, id) {
+  const R = X.prop, g = R && R.groupes[k]; if (!g) return;
+  const lib = 'Salle ' + salle(id).num;
+  if (R.groupes.some(h => h !== g && h.jour === g.jour && h.salleId === id && ov(h.a0, h.a1, g.a0, g.a1))) { msg(lib + ' : déjà utilisée par la proposition sur ce créneau.', false); rendreCorps(); return; }
+  if (S().epreuves.some(e => !R.epIds.includes(e.id) && e.jour === g.jour && e.salles.some(sa => sa.id === id) && ov(h2m(e.debut), h2m(e.fin), g.a0, g.a1))) { msg(lib + ' : occupée par une épreuve figée sur ce créneau.', false); rendreCorps(); return; }
+  const ok = R.params.binome ? [0, 1].every(c => pic(g.parts.filter(p => p.cote === c), g.a0, g.a1) <= capCote(id, c)) : g.pic <= capSalle(id);
+  if (!ok) { msg(lib + ' : pas assez de places' + (R.params.binome ? ' (bureaux de 2)' : '') + '.', false); rendreCorps(); return; }
+  g.parts.forEach(p => { const L = (g.places || []).filter(x => x.epId === p.epId).map(x => ({ id: x.id, nom: x.nom })); while (L.length < p.n) L.push({ id: '', nom: 'Étudiant ' + (L.length + 1) }); p.etus = L; });
+  g.salleId = id; placer(g, R.params); g.parts.forEach(p => { delete p.etus; });
+  msg(`Groupe déplacé en ${lib} ✓ (ajustement manuel — appliquez pour l'enregistrer).`); rendreCorps();
+}
+function abandonProp() { X.prop = null; X.propAlt = null; rendreCorps(); }
 async function appliquer() {
-  if (!X.prop || S().statut !== 'terminee') return; S().optim = X.prop; X.prop = null; X.dirty = true;
+  if (!X.prop || S().statut !== 'terminee') return; S().optim = X.prop; X.prop = null; X.propAlt = null; X.dirty = true;
   if (!(await enregistrer())) { S().optim = null; rendreCorps(); return; }
   X.etatVersion = 'optim'; rendre();
 }
@@ -1513,7 +1569,10 @@ function planHtml(g, echelle) {
   const G = sieges(g.salleId), occ = {}; (g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
-  return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px"><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>
+  const bin = g.parts.some(p => p.cote != null), D = bin ? bureaux(g.salleId).desks.filter(d => d.length === 2) : [];
+  const cadres = D.map(d => { const a = G.L[d[0]], b = G.L[d[1]], x0 = Math.min(a.x, b.x) - 4, y0 = Math.min(a.y, b.y) - 4, x1 = Math.max(a.x + a.w, b.x + b.w) + 4, y1 = Math.max(a.y + a.h, b.y + b.h) + 4;
+    return `<div style="position:absolute;left:${x0 * k}px;top:${y0 * k}px;width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;border:2px solid #94a3b8;border-radius:8px;background:#f1f5f9"></div>`; }).join('');
+  return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px"><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
       return `<div class="ex-seat ${o.length ? '' : 'vide'}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"><i>${i + 1}</i> ${o.map(p => `<b>${court(p.nom)}</b><br><span style="color:#64748b">${esc(p.classe)}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
@@ -1740,6 +1799,9 @@ function pdfPlanSalle(doc, g, y) {
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
   doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
+  if (g.parts.some(p => p.cote != null)) bureaux(g.salleId).desks.filter(d => d.length === 2).forEach(d => { const a = P.L[d[0]], b = P.L[d[1]];
+    const x0 = Math.min(a.x, b.x) - 3, y0 = Math.min(a.y, b.y) - 3, x1 = Math.max(a.x + a.w, b.x + b.w) + 3, y1 = Math.max(a.y + a.h, b.y + b.h) + 3;
+    doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
   P.L.forEach((st, i) => {
     const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [];
     if (o.length) {
@@ -1810,5 +1872,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
