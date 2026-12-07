@@ -1607,7 +1607,8 @@ function optimiser(prm) {
     const eps = g.parts.map(p => s.epreuves.find(e => e.id === p.epId));
     // uniquement les surveillants affectés dans les emplois du temps (ceux de ces épreuves d'abord), selon leurs disponibilités
     const ordre = [].concat(...eps.map(e => (e.salles.find(sa => sa.id === g.salleId) || { surv: [] }).surv), ...eps.map(e => [].concat(...e.salles.map(sa => sa.surv))), [...initial]);
-    for (const sid of ordre) { if (g.surv.length >= besoin) break; if (!g.surv.includes(sid) && libreSurv(sid, g)) { g.surv.push(sid); occupe.push({ sid, jour: g.jour, a0: g.a0, a1: g.a1 }); } }
+    // plus d'affectation automatique : le choix se fait salle par salle parmi les surveillants libres (vSurvG)
+    void ordre; void libreSurv;
     g.manque = besoin - g.surv.length;
   });
   groupes.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
@@ -1654,8 +1655,9 @@ function vOptim() {
   const comp = !s.optim && X.propAlt ? `<div class="ex-warn" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95">⚖ <b>Comparatif</b> — ${[R, X.propAlt].map(x => `<b>${nomStrat(x)}</b> : ${x.apres.salles} salle(s)·créneau(x), ${H(x.apres.hSurv)} de surveillance, ${x.liberes.length} surveillant(s) libéré(s)${x.sansPlace.length ? `, <span style="color:#b91c1c">${x.sansPlace.length} manque(s) de place</span>` : ''}`).join(' · ')}
     <button class="ex-b sm" style="margin-left:8px" onclick="EXSIM.basculerProp()">Voir la proposition « ${nomStrat(X.propAlt)} »</button></div>` : '';
   const kpi = comp + `<div class="ex-kpi"><div><b>${R.avant.salles} → ${R.apres.salles}</b><span>salles·créneaux</span></div><div><b>${H(R.avant.hSalle)} → ${H(R.apres.hSalle)}</b><span>heures de salle occupées</span></div>
-    <div><b>${H(R.avant.hSurv)} → ${H(R.apres.hSurv)}</b><span>heures de surveillance</span></div><div><b>${R.liberes.length}</b><span>surveillant(s) entièrement libéré(s)</span></div></div>`;
-  const alertes = [].concat(R.sansPlace, R.groupes.filter(g => g.manque > 0).map(g => `${libJour(g.jour)} ${m2h(g.a0)}–${m2h(g.a1)} salle ${salle(g.salleId).num} : il manque ${g.manque} surveillant(s) disponible(s)`), R.groupes.filter(g => g.nonPlaces > 0).map(g => `Salle ${salle(g.salleId).num} ${libJour(g.jour)} : ${g.nonPlaces} étudiant(s) sans place sur le plan`));
+    <div><b>${H(R.avant.hSurv)} → ${H(R.apres.hSurv)}</b><span>heures de surveillance</span></div>${aPourvoir0(R) ? `<div><b style="color:#b45309">${aPourvoir0(R)}</b><span>salle(s)·jour à pourvoir en surveillant</span></div>` : `<div><b>${R.liberes.length}</b><span>surveillant(s) entièrement libéré(s)</span></div>`}</div>`;
+  const aPourvoir = R.groupes.filter(g => !(g.surv || []).length || trousG(g).length).length;
+  const alertes = [].concat(R.sansPlace, aPourvoir ? [`👁 ${aPourvoir} salle(s)·jour sans surveillance complète : choisissez les surveillants dans « 🪑 Plans salle par salle » (volet 👁 Surveillants de chaque salle), parmi les surveillants libres proposés.`] : [], R.groupes.filter(g => g.nonPlaces > 0).map(g => `Salle ${salle(g.salleId).num} ${libJour(g.jour)} : ${g.nonPlaces} étudiant(s) sans place sur le plan`));
   const oV = X.oVue || 'tableau';
   const bascule = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Affichage</span>${[['tableau', 'Détail par salle'], ['plans', '🪑 Plans salle par salle'], ['cj', '📅 Semaine : classes × jours'], ['jc', '📅 Semaine : jours × classes']].map(([k, l]) => `<button class="ex-b sm ${oV === k ? 'vio' : ''}" onclick="EXSIM.oVue('${k}')">${l}</button>`).join('')}
     ${oV === 'cj' || oV === 'jc' ? `<span style="flex:1"></span><button class="ex-b sm" onclick="EXSIM.exportGrille('${oV}','xlsx',true)">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${oV}','pdf',true)">⬇ PDF</button>` : ''}</div>`;
@@ -1674,7 +1676,7 @@ function vOptim() {
   const pl = '';
   return `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">✨ Optimisation appliquée <span class="normal-case font-semibold text-gray-400">— le ${esc(new Date(s.optim.date).toLocaleString('fr-FR'))}</span></h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
-    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Feuilles d'émargement par épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
+    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Toutes les feuilles d'émargement — par jour, salle, épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
       ${ro ? '' : '<span style="flex:1"></span><button class="ex-b red" onclick="EXSIM.retirerOptim()">Retirer l\'optimisation</button>'}</div>${tableau}</div>${pl}`;
 }
 function prm(k, v, on) {
@@ -1990,6 +1992,8 @@ function vComparaison() {
 function cmpVider() { X.cmp = []; garderScroll(); }
 
 // ----- Surveillants d'une salle (proposition / optimisation) : choix direct, plusieurs avec créneaux -----
+// surveillants prévus dans les emplois du temps (proposés en premier, ★)
+const edtSurv = () => new Set([].concat(...S().epreuves.map(e => [].concat(...e.salles.map(sa => sa.surv || [])))));
 function zoneG(g) { let a0 = g.a0, a1 = g.a1; (g.places || []).filter(estTT).forEach(p => { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); a0 = Math.min(a0, h[0]); a1 = Math.max(a1, h[1]); }); return [a0, a1]; }
 function fenG(g, sid) { const c = g.cren && g.cren[sid], z = zoneG(g); return c ? [h2m(c[0]), h2m(c[1])] : z; }
 function trousG(g) { const z = zoneG(g), W = (g.surv || []).map(x => fenG(g, x)).sort((a, b) => a[0] - b[0]), out = []; let t = z[0];
@@ -2010,10 +2014,14 @@ function vSurvG(g, k) {
   const L = S().surveillants.filter(v => !(g.surv || []).includes(v.id)).map(v => { const w = T[0] || z, occ = occupeAilleurs(v.id, g, w), ok = dispoOk(v, g.jour, w[0], w[1]);
     return { v, rang: !occ && ok ? 0 : occ ? 1 : 2, lib: !occ && ok ? 'libre' : occ ? occ : 'indisponible' }; }).sort((a, b) => a.rang - b.rang || a.v.nom.localeCompare(b.v.nom, 'fr'));
   return `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="text-xs font-black uppercase" style="color:#1A4E8A">👁 Surveillance ${m2h(z[0])}–${m2h(z[1])}</span>${chips || '<span class="text-xs" style="color:#b91c1c;font-weight:700">aucun surveillant</span>'}
-    <select style="height:28px;font-size:12px;width:auto;max-width:280px" onchange="if(this.value)EXSIM.gSurvAdd(${k},this.value)"><option value="">+ Affecter un surveillant${T.length && g.surv.length ? ' (relais ' + m2h(T[0][0]) + '–' + m2h(T[0][1]) + ')' : ''}…</option>
-      ${[['Libres', 0], ['Occupés ailleurs', 1], ['Indisponibles', 2]].map(([t, r]) => { const M = L.filter(x => x.rang === r); return M.length ? `<optgroup label="${t}">${M.map(x => `<option value="${esc(x.v.id)}">${esc(x.v.nom)}${r ? ' — ' + esc(x.lib) : ''}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>
+    ${(() => { const LL = L.filter(x => x.rang === 0).sort((a, b) => (edtSurv().has(b.v.id) ? 1 : 0) - (edtSurv().has(a.v.id) ? 1 : 0) || a.v.nom.localeCompare(b.v.nom, 'fr')), w = T[0] || z;
+      if (!T.length && g.surv.length) return '';
+      if (!LL.length) return `<span class="text-xs" style="color:#b91c1c;font-weight:700">Aucun surveillant libre ${m2h(w[0])}–${m2h(w[1])}</span>`;
+      return `<span class="text-xs text-gray-500">Libres ${m2h(w[0])}–${m2h(w[1])} :</span>` + LL.slice(0, 6).map(x => `<button class="ex-b sm" style="padding:0 8px" title="${edtSurv().has(x.v.id) ? 'Prévu dans les emplois du temps' : 'Libre sur ce créneau'}" onclick="EXSIM.gSurvAdd(${k},'${esc(x.v.id)}')">${edtSurv().has(x.v.id) ? '★ ' : ''}${esc(x.v.nom)} +</button>`).join('')
+        + (LL.length > 6 ? `<select style="height:28px;font-size:12px;width:auto;max-width:220px" onchange="if(this.value)EXSIM.gSurvAdd(${k},this.value)"><option value="">+ ${LL.length - 6} autre(s) libre(s)…</option>${LL.slice(6).map(x => `<option value="${esc(x.v.id)}">${esc(x.v.nom)}</option>`).join('')}</select>` : ''); })()}
     ${T.length ? `<span class="text-xs" style="color:#b45309;font-weight:700">⚠ Non surveillée : ${T.map(t => m2h(t[0]) + '–' + m2h(t[1])).join(', ')}</span>` : '<span class="text-xs" style="color:#047857;font-weight:700">✓ Surveillance couverte</span>'}</div>`;
 }
+const aPourvoir0 = R => R.groupes.filter(g => !(g.surv || []).length || trousG(g).length).length;
 function majSurvG(g) {
   const R = S().optim || X.prop; g.cren = g.cren || {}; Object.keys(g.cren).forEach(x => { if (!g.surv.includes(x)) delete g.cren[x]; });
   g.manque = trousG(g).length ? 1 : 0;
@@ -2026,6 +2034,12 @@ function majSurvG(g) {
 function gSurvAdd(k, sid) { const g = grpSrc()[k]; if (!g || vueEDT()) return; g.surv = g.surv || []; const T = trousG(g); g.surv.push(sid); g.cren = g.cren || {};
   if (g.surv.length > 1 && T.length) g.cren[sid] = [m2h(T[0][0]), m2h(T[0][1])];
   msg(`${(surv(sid) || { nom: '?' }).nom} affecté(e) à la salle ${salle(g.salleId).num}`); majSurvG(g); }
+function gSurvTous(mi, sid) {   // même surveillant sur tous les jours d'une salle (vue fusionnée), là où il n'y est pas déjà
+  const m = (X.mergeG || [])[mi], R = S().optim || X.prop; if (!m || !R) return;
+  m.src.map(i => R.groupes[i]).filter(Boolean).forEach(g => { if (!(g.surv || []).includes(sid)) { const T = trousG(g); g.surv = (g.surv || []).concat(sid); g.cren = g.cren || {}; if (g.surv.length > 1 && T.length) g.cren[sid] = [m2h(T[0][0]), m2h(T[0][1])]; g.manque = trousG(g).length ? 1 : 0; } });
+  msg(`${(surv(sid) || { nom: '?' }).nom} affecté(e) à la salle ${salle(m.salleId).num} tous les jours (${m.demi === 'matin' ? 'matin' : 'après-midi'})`);
+  majSurvG(R.groupes[m.src[0]]);
+}
 function gSurvDel(k, sid) { const g = grpSrc()[k]; if (!g || vueEDT()) return; g.surv = (g.surv || []).filter(x => x !== sid); majSurvG(g); }
 function gSurvCren(k, sid, i, v) { const g = grpSrc()[k]; if (!g || vueEDT()) return; const z = zoneG(g), c = (g.cren && g.cren[sid] ? g.cren[sid] : [m2h(z[0]), m2h(z[1])]).slice(); c[i] = v;
   if (h2m(c[0]) >= h2m(c[1])) { msg('Créneau invalide : l’heure de fin doit suivre l’heure de début.', false); garderScroll(); return; }
@@ -2033,7 +2047,7 @@ function gSurvCren(k, sid, i, v) { const g = grpSrc()[k]; if (!g || vueEDT()) re
 function plansTous(R) {
   const appl = !!S().optim, edt = vueEDT();
   let html = vNonRep(vueEDT() ? null : R, R.groupes) + vComparaison() + `<div class="flex items-center gap-2 flex-wrap mb-2"><p class="text-xs text-gray-500" style="flex:1">${edt ? 'Plans selon l’emploi du temps' : appl ? 'Plans de l’optimisation appliquée' : '<b>Proposition non appliquée</b> — plans indicatifs, recalculés si vous changez une salle ou figez une classe'} : chaque bureau affiche le nom et la classe de chaque étudiant${R.params && R.params.binome ? ' (bureaux de 2 : une épreuve à gauche, l’autre à droite)' : ''}.</p>
-    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans()">⬇ Tous les plans (PDF)</button></div>`, jour = -1;
+    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans()">⬇ Tous les plans (PDF)</button><button class="ex-b sm ora" onclick="EXSIM.pdfEmargEpreuves()" title="Une feuille par jour, par salle et par épreuve">✍ Toutes les feuilles d'émargement (PDF)</button></div>`, jour = -1;
   let dm = '';
   const btnM = (j, d) => X.ecriture && !edt && R.groupes.some(h => h.jour !== j && demiG(h) === d) ? `<button class="ex-b sm vio" style="margin-left:8px;text-transform:none;letter-spacing:0" title="Chaque étudiant reprend la même salle et la même place les autres ${d === 'matin' ? 'matins' : 'après-midi'} où il a un écrit" onclick="EXSIM.appliquerModele(${j},'${d}')">📋 Plan type : appliquer à tous les ${d === 'matin' ? 'matins' : 'après-midi'}</button>` : '';
   const DV = X.demiVue = X.demiVue || 'matin', FG = fusionVue() ? fusion(R) : R.groupes.map(g => Object.assign({ demi: demiG(g) }, g)), nM = FG.filter(g => g.demi === 'matin').length, nA = FG.length - nM, uS = fusionVue() ? 'salle(s)' : 'salle·jour';
@@ -2066,7 +2080,10 @@ function vEmargSalle(g, k) {
 function vPlan(g, k) {
   const L = placesTriees(g); if (k == null) k = kDe(g);
   const titre = g.merged ? `🪑 Salle ${esc(salle(g.salleId).num)} · ${libDemi(g.demi)} · ${nbEtus(g)} / ${capSalle(g.salleId)} places` : `🪑 Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} · ${m2h(g.a0)}–${m2h(g.a1)} · ${nbEtus(g)} / ${capSalle(g.salleId)} places`;
-  const R = S().optim || X.prop, survJ = g.merged && X.ecriture ? `<details class="mt-1"><summary class="text-xs font-bold cursor-pointer" style="color:#1A4E8A">👁 Surveillants (${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ') || 'aucun'}) — affecter / modifier</summary>${g.src.map(i => R.groupes[i]).filter(Boolean).map(h => `<div style="margin-left:10px"><span class="text-xs text-gray-500">${esc(libJour(h.jour))} · ${h.parts.map(p => esc(p.classe + ' ' + (p.matiere || ''))).join(', ')}</span>${vSurvG(h, R.groupes.indexOf(h))}</div>`).join('')}</details>` : '';
+  const R = S().optim || X.prop, SG = g.merged ? g.src.map(i => R.groupes[i]).filter(Boolean) : [], manqueS = SG.filter(h => !(h.surv || []).length || trousG(h).length).length;
+  const tousL = g.merged ? S().surveillants.filter(v => SG.some(h => !(h.surv || []).includes(v.id)) && SG.every(h => (h.surv || []).includes(v.id) || (dispoOk(v, h.jour, ...zoneG(h)) && !occupeAilleurs(v.id, h, zoneG(h))))) : [];
+  const survJ = g.merged && X.ecriture ? `<details class="mt-1" ${manqueS ? 'open' : ''}><summary class="text-xs font-bold cursor-pointer" style="color:${manqueS ? '#b45309' : '#1A4E8A'}">👁 Surveillants (${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ') || 'aucun'})${manqueS ? ` — ⚠ ${manqueS} jour(s) à pourvoir` : ' — ✓ complet'}</summary>
+    ${tousL.length ? `<div style="margin:6px 0 4px 10px" class="text-xs"><b>Libres tous les jours de cette salle :</b> ${tousL.map(v => `<button class="ex-b sm" style="padding:0 8px" onclick="EXSIM.gSurvTous(${X.mergeG.indexOf(g)},'${esc(v.id)}')">${edtSurv().has(v.id) ? '★ ' : ''}${esc(v.nom)} → tous les jours</button>`).join(' ')}</div>` : ''}${g.src.map(i => R.groupes[i]).filter(Boolean).map(h => `<div style="margin-left:10px"><span class="text-xs text-gray-500">${esc(libJour(h.jour))} · ${h.parts.map(p => esc(p.classe + ' ' + (p.matiere || ''))).join(', ')}</span>${vSurvG(h, R.groupes.indexOf(h))}</div>`).join('')}</details>` : '';
   return `<div class="ex-card" id="exPlan_${g.merged ? kId(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">${titre}</h3><span style="flex:1"></span>
     ${X.ecriture && rangsSalle(g.salleId) ? `<button class="ex-b sm" title="Retirer le dernier bureau de la salle" onclick="EXSIM.dDeskDel('${esc(g.salleId)}')">➖ Bureau</button><button class="ex-b sm" title="Ajouter un bureau de 2 places" onclick="EXSIM.dDeskAdd('${esc(g.salleId)}')">➕ Bureau</button>` : ''}${dispoBtn(g.salleId)}<button class="ex-b sm ${(X.cmp || []).includes(g.id) ? 'vio' : ''}" title="Afficher cette salle côte à côte avec d'autres (3 max)" onclick="EXSIM.cmpBascule('${esc(g.id)}')">⧉ Comparer</button><button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${k})">⬇ PDF de ce plan</button></div>
     ${X.dispoOuv === g.salleId ? vDispo(g.salleId) : ''}
@@ -2435,27 +2452,34 @@ async function pdfRepartition() {
 }
 // Feuilles d'émargement par épreuve (une page par épreuve et par salle) : matière, candidat, horaires (TT), surveillant, signature
 function blocsEmargEpreuves() {
-  const s = S(), R = s.optim, out = [];
+  const s = S(), R = vueEDT() ? null : (s.optim || X.prop), out = [];
   s.epreuves.slice().sort((a, b) => a.jour - b.jour || h2m(a.debut) - h2m(b.debut) || a.classe.localeCompare(b.classe, 'fr')).forEach(e => {
     const a0 = h2m(e.debut), a1 = h2m(e.fin), salles = [];
     if (R && R.epIds.includes(e.id)) R.groupes.forEach(g => { const L = (g.places || []).filter(p => p.epId === e.id).concat((g.restants || []).filter(p => p.epId === e.id).map(p => Object.assign({ classe: e.classe, s: null }, p)));
-      if (L.length) salles.push({ salleId: g.salleId, surv: g.surv || [], L }); });
+      if (L.length) salles.push({ salleId: g.salleId, surv: (g.surv || []).filter(x => ov(...fenG(g, x), h2m(e.debut), h2m(e.fin))), g, L }); });
     else { const pt = partage(e), E = presents(e.classe).slice().sort((x, y) => nomTri(x.nom).localeCompare(nomTri(y.nom), 'fr')); let k = 0;
       e.salles.forEach((sa, i) => { const n = i === e.salles.length - 1 ? E.length - k : (pt[sa.id] || 0); salles.push({ salleId: sa.id, surv: sa.surv || [], L: E.slice(k, k + n).map(x => ({ id: x.id, nom: x.nom, classe: e.classe, s: null })) }); k += n; });
       if (!e.salles.length) salles.push({ salleId: '', surv: [], L: E.map(x => ({ id: x.id, nom: x.nom, classe: e.classe, s: null })) }); }
     salles.forEach(x => {
       const L = x.L.slice().sort((p, q) => nomTri(p.nom).localeCompare(nomTri(q.nom), 'fr')), nT = L.filter(estTT).length;
-      out.push({ e, titre: `Émargement — ${e.matiere || 'Épreuve'}${estOral(e) ? ' (oral)' : ''}`, coul: couleur(e.classe),
-        sous: `${e.classe} · ${libJour(e.jour)} · ${e.debut}–${e.fin}${x.salleId ? ' · Salle ' + salle(x.salleId).num : ''} · Surveillant(s) : ${nomsSurv(x.surv)}${nT ? ` · ${nT} candidat(s) en tiers temps (TT)` : ''}`,
+      out.push({ e, salleId: x.salleId, titre: `${libJour(e.jour)} · ${x.salleId ? 'Salle ' + salle(x.salleId).num : 'Sans salle'} — ${e.matiere || 'Épreuve'}${estOral(e) ? ' (oral)' : ''}`, coul: couleur(e.classe),
+        sous: `${e.classe} · ${e.debut}–${e.fin} · Surveillant(s) : ${nomsSurv(x.surv, x.g)}${nT ? ` · ${nT} candidat(s) en tiers temps (TT)` : ''}`,
         cols: ['N°', 'Candidat', 'Classe', 'Place', 'Horaires', 'Émargement'],
         rows: L.map((p, i) => [String(i + 1), nomTri(p.nom) + (estTT(p) ? '  (TT)' : ''), p.classe, p.s == null ? '—' : String(p.s + 1), horaires(p, a0, a1), '']),
-        tt: L.map(estTT), couleurs: L.map(p => couleur(p.classe)), surv: nomsSurv(x.surv), vide: 'Aucun candidat.' });
+        tt: L.map(estTT), couleurs: L.map(p => couleur(p.classe)), surv: nomsSurv(x.surv, x.g), vide: 'Aucun candidat.' });
     });
   });
-  return out;
+  // ordre : jour, puis salle, puis heure de l'épreuve
+  return out.sort((a, b) => a.e.jour - b.e.jour || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || h2m(a.e.debut) - h2m(b.e.debut) || a.e.classe.localeCompare(b.e.classe, 'fr'));
 }
 async function pdfEmargEpreuves() {
   try {
+    const R = vueEDT() ? null : (S().optim || X.prop);
+    if (R) { const pb = [], nS = aPourvoir0(R), N = nonRepresentes(R, R.groupes);
+      if (nS) pb.push(`${nS} salle(s)·jour sans surveillance complète`);
+      if (N.sansPlace.length + N.hors.length) pb.push(`${N.sansPlace.length + N.hors.length} étudiant(s) sans place ou hors plan`);
+      if (!S().optim) pb.push('proposition non appliquée');
+      if (pb.length && !confirm('Points à vérifier avant d’imprimer :\n• ' + pb.join('\n• ') + '\n\nGénérer quand même toutes les feuilles ?')) return; }
     const B = blocsEmargEpreuves(); if (!B.length) { msg('Aucune épreuve.', false); return; }
     const J = await libPdf(), lg = await logo(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), mx = 12;
@@ -2509,5 +2533,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
