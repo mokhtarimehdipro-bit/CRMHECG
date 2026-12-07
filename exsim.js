@@ -296,7 +296,7 @@ function css() {
   .ex-kpi div{background:#f8fafd;border:1px solid #e6ecf4;border-radius:16px;padding:18px 20px}.ex-kpi b{display:block;font-size:24px;color:#0e1a2b}.ex-kpi span{font-size:12px;color:#7d8a9c;font-weight:700}
   .ex-plan{position:relative;background:#fff;border:3px solid #1A4E8A;border-radius:8px;margin:18px 0}
   .ex-seat{position:absolute;border-radius:6px;border:1.5px solid #cbd5e1;background:#fff;font-size:9.5px;line-height:1.2;padding:2px 4px;overflow:hidden;border-left-width:5px}
-  .ex-seat i{font-style:normal;color:#94a3b8;font-weight:800}.ex-seat.vide{background:#f8fafc;border-style:dashed}
+  .ex-seat i{font-style:normal;color:#94a3b8;font-weight:800}.ex-seat.vide{background:#f8fafc;border-style:dashed}.ex-seat.bad{border-color:#dc2626;background:#fef2f2}.ex-seat.dropok{outline:3px solid #6d28d9;outline-offset:1px}
   .ex-msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:10003;padding:12px 20px;border-radius:14px;color:#fff;font-weight:700;font-size:13.5px;box-shadow:0 14px 34px -12px rgba(0,0,0,.45);max-width:90vw}
   .ex-ov .gap-2{gap:12px}.ex-ov .mb-3{margin-bottom:20px}.ex-ov .mt-3{margin-top:20px}.ex-ov .mt-2{margin-top:12px}.ex-ov .text-xs{font-size:12px}
   `;
@@ -1565,8 +1565,9 @@ async function retirerOptim() {
   if (!(await enregistrer())) S().optim = o;
   rendre();
 }
-function planHtml(g, echelle) {
-  const G = sieges(g.salleId), occ = {}; (g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
+function planHtml(g, echelle, kg) {
+  const G = sieges(g.salleId), occ = {}; (g.places || []).forEach((p, idx) => (occ[p.s] = occ[p.s] || []).push(Object.assign({ idx }, p)));
+  const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats);
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
   const bin = g.parts.some(p => p.cote != null), D = bin ? bureaux(g.salleId).desks.filter(d => d.length === 2) : [];
@@ -1574,10 +1575,55 @@ function planHtml(g, echelle) {
     return `<div style="position:absolute;left:${x0 * k}px;top:${y0 * k}px;width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;border:2px solid #94a3b8;border-radius:8px;background:#f1f5f9"></div>`; }).join('');
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px"><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
-      return `<div class="ex-seat ${o.length ? '' : 'vide'}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"><i>${i + 1}</i> ${o.map(p => `<b>${court(p.nom)}</b><br><span style="color:#64748b">${esc(p.classe)}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
+      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
+        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b><br><span style="color:#64748b">${esc(p.classe)}</span></span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
 function legendeGroupe(g) { return g.parts.map(p => `<span class="ex-chip"><span class="ex-dot" style="background:${couleur(p.classe)}"></span>${esc(p.classe)} · ${esc(p.matiere || '')} · ${m2h(p.a0)}–${m2h(p.a1)} · ${p.n} étu.</span>`).join(' '); }
+// Contrôles d'un plan : voisins de bureau même épreuve / même année (bureaux de 2), plus de 2 épreuves en même temps
+function alertesPlan(g) {
+  const txt = [], seats = [], pt = epId => g.parts.find(p => p.epId === epId) || { a0: g.a0, a1: g.a1 };
+  if (g.parts.some(p => p.cote != null)) bureaux(g.salleId).desks.forEach((d, n) => {
+    if (d.length < 2) return;
+    const A = g.places.filter(p => p.s === d[0]), B = g.places.filter(p => p.s === d[1]);
+    A.forEach(a => B.forEach(b => { const x = pt(a.epId), y = pt(b.epId); if (!ov(x.a0, x.a1, y.a0, y.a1)) return;
+      if (a.epId === b.epId || niveau(a.classe) === niveau(b.classe)) { txt.push(`Bureau ${n + 1} (places ${d[0] + 1}-${d[1] + 1}) : ${nomCourt(a.nom)} et ${nomCourt(b.nom)} ${a.epId === b.epId ? 'passent la même épreuve' : 'sont de la même année'} côte à côte`); seats.push(d[0], d[1]); } }));
+  });
+  const t = [...new Set(g.parts.map(p => p.a0))].filter(x => g.parts.filter(p => p.a0 <= x && x < p.a1).length > 2);
+  if (t.length) txt.push(`Plus de 2 épreuves en même temps dans la salle (à partir de ${m2h(t[0])})`);
+  const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`${g.pic} étudiants pour ${cap} places`);
+  return { txt, seats };
+}
+// Glisser-déposer d'étudiants entre places / salles (proposition ou optimisation appliquée)
+function pDrag(ev, k, i) { ev.dataTransfer.setData('text/plain', k + '|' + i); ev.dataTransfer.effectAllowed = 'move'; }
+function pDrop(ev, k2, seat) {
+  ev.preventDefault(); if (!X.ecriture) return;
+  const [k1, i] = String(ev.dataTransfer.getData('text/plain')).split('|').map(Number), GG = grpSrc(), g1 = GG[k1], g2 = GG[k2];
+  const P = g1 && g1.places[i]; if (!P || !g2) return;
+  if (g1 === g2 && P.s === seat) { rendreCorps(); return; }
+  const partDe = (g, pl) => g.parts.find(p => p.epId === pl.epId), p1 = partDe(g1, P);
+  if (g2.jour !== g1.jour || !ov(p1.a0, p1.a1, g2.a0, g2.a1)) { msg('Impossible : la salle cible n’est pas utilisée pendant l’épreuve de cet étudiant.', false); rendreCorps(); return; }
+  const Q = g2.places.find(q => q !== P && q.s === seat && (pq => ov(pq.a0, pq.a1, p1.a0, p1.a1))(partDe(g2, q)));
+  if (Q && g1 !== g2) { const pq = partDe(g2, Q); if (!ov(pq.a0, pq.a1, g1.a0, g1.a1)) { msg('Échange impossible : l’autre étudiant n’a pas d’épreuve dans la salle d’origine sur ce créneau.', false); rendreCorps(); return; } }
+  const deplacer = (pl, gA, gB, s2) => {
+    if (gA !== gB) {
+      const pa = partDe(gA, pl); let pb = partDe(gB, pl);
+      if (!pb) { pb = Object.assign({}, pa, { n: 0 }); delete pb.etus; gB.parts.push(pb); }
+      const d = bureaux(gB.salleId).desks.find(x => x.includes(s2)); if (pb.cote != null && d && d.length === 2) pb.cote = d.indexOf(s2);
+      pa.n--; pb.n++; if (pa.n <= 0) gA.parts.splice(gA.parts.indexOf(pa), 1);
+      gA.places.splice(gA.places.indexOf(pl), 1); gB.places.push(pl);
+    }
+    pl.s = s2;
+  };
+  const ancien = P.s;
+  deplacer(P, g1, g2, seat); if (Q) deplacer(Q, g2, g1, ancien);
+  [g1, g2].forEach(g => { if (g.parts.length) { g.a0 = Math.min(...g.parts.map(p => p.a0)); g.a1 = Math.max(...g.parts.map(p => p.a1)); g.pic = pic(g.parts, g.a0, g.a1); } });
+  const R = S().optim || X.prop;
+  if (!g1.parts.length) { R.groupes.splice(R.groupes.indexOf(g1), 1); R.apres.salles = R.groupes.length; msg(`Salle ${salle(g1.salleId).num} libérée ✓`); }
+  else msg(Q ? `Échange : ${nomCourt(P.nom)} ↔ ${nomCourt(Q.nom)}` : `${nomCourt(P.nom)} → salle ${salle(g2.salleId).num}, place ${seat + 1}`);
+  const b = $('exBody'), y = b ? b.scrollTop : 0; rendreCorps(); if (b) b.scrollTop = y;
+  if (S().optim) { modifie(); clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }   // optimisation appliquée : enregistrement automatique
+}
 const grpSrc = () => (S().optim || X.prop || { groupes: [] }).groupes;
 function plansTous(R) {
   const appl = !!S().optim;
@@ -1591,7 +1637,9 @@ function vPlan(g, k) {
   return `<div class="ex-card" id="exPlan_${k == null ? grpSrc().indexOf(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Plan de classe — Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${m2h(g.a0)}–${m2h(g.a1)}</h3><span style="flex:1"></span>
     <button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${grpSrc().indexOf(g)})">⬇ PDF de ce plan</button></div>
     <div class="mt-2">${legendeGroupe(g)}</div>${sieges(g.salleId).plan ? '' : '<p class="text-xs text-gray-400 mt-1">Grille automatique (aucun plan enregistré pour cette salle).</p>'}
-    <div style="overflow:auto">${planHtml(g)}</div>
+    ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
+    ${X.ecriture ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place (même salle ou autre salle du même créneau) : place vide = déplacement, place occupée = échange. Tout se met à jour aussitôt.</p>' : ''}
+    <div style="overflow:auto">${planHtml(g, null, k == null ? grpSrc().indexOf(g) : k)}</div>
     <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td></tr>`).join('')}</tbody></table></details></div>`;
 }
 function voirPlan(k) { X.oVue = 'plans'; X.planSel = null; rendreCorps(); if (k != null) setTimeout(() => { const el = $('exPlan_' + k); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40); }
@@ -1880,5 +1928,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
