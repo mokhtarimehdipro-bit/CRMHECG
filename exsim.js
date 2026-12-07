@@ -35,7 +35,29 @@ const S = () => X.S;
 const salle = id => (S().salles || []).find(s => s.id === id) || { id, num: String(id).split('||')[1] || id, campus: String(id).split('||')[0] || '', capacite: 0 };
 const surv = id => (S().surveillants || []).find(s => s.id === id);
 const plan = id => (X.ref && X.ref.plans && X.ref.plans[id]) || null;
+// Disposition des bureaux d'une salle : rangées de l'avant vers le fond, chaque rangée = tailles des bureaux de gauche à droite
+// (défaut : 2 bureaux de 2 par rangée ; « plan » = plan de salle enregistré)
+const DISPO_MOTIFS = { '2x2': [2, 2], '2x3': [3, 3] };
+function rangsPreset(motif, cap) {
+  const R = [], t = motif.reduce((a, b) => a + b, 0); let rest = Math.max(0, cap || 0);
+  while (rest > 0) { if (rest >= t) { R.push(motif.slice()); rest -= t; } else { const r = []; motif.forEach(b => { const k = Math.min(b, rest); if (k > 0) r.push(k); rest -= k; }); R.push(r); } }
+  return R;
+}
+function rangsSalle(id) {   // null = plan de salle enregistré
+  const sa = ((S() && S().salles) || []).find(x => x.id === id), d = sa && sa.dispo;
+  if (d && d.mode === 'plan' && plan(id)) return null;
+  if (d && Array.isArray(d.rangs) && d.rangs.length) return d.rangs;
+  if (plan(id)) return null;
+  return rangsPreset(DISPO_MOTIFS['2x2'], salle(id).capacite || 0);
+}
+function typeDispo(id) {
+  const R = rangsSalle(id), sa = (S().salles || []).find(x => x.id === id), d = sa && sa.dispo;
+  if (!R) return 'plan';
+  if (d && d.type) return d.type;
+  return '2x2';
+}
 function capSalle(id) {
+  const R = rangsSalle(id); if (R) { const n = R.reduce((t, r) => t + r.reduce((a, b) => a + b, 0), 0); if (n || !plan(id)) return n || salle(id).capacite || 0; }
   const p = plan(id);
   if (p) { const n = p.bureaux.filter(b => b.type !== 'prof').reduce((t, b) => t + (b.places || []).length, 0); if (n) return n; }
   return salle(id).capacite || 0;
@@ -654,8 +676,9 @@ function vSalles() {
     <div class="ex-grid">${parCampus[cp].map(x => { const p = plan(x.id), np = p ? p.bureaux.filter(b => b.type !== 'prof').reduce((t, b) => t + (b.places || []).length, 0) : 0;
       return `<label class="ex-srow ${sel.has(x.id) ? '' : 'off'}" style="display:flex;gap:8px;align-items:center;cursor:pointer;opacity:1">
       <input type="checkbox" ${ro} ${sel.has(x.id) ? 'checked' : ''} onchange="EXSIM.salle('${esc(x.id)}',this.checked)" style="width:auto">
-      <span><b>Salle ${esc(x.num)}</b><br><span class="text-xs text-gray-500">${x.capacite || '?'} places${p ? ` · 🪑 plan : ${np} places` : ' · pas de plan (grille auto)'}</span></span></label>`; }).join('')}</div></div>`).join('')
-    + '<p class="text-xs text-gray-400">Le plan de salle (bouton 🪑 de l\'onglet Salles) sert à placer les étudiants nominativement après l\'optimisation ; sans plan, une grille est générée selon la capacité.</p>';
+      <span><b>Salle ${esc(x.num)}</b><br><span class="text-xs text-gray-500">${sel.has(x.id) ? esc(resumeDispo(x.id)) : (x.capacite || '?') + ' places' + (p ? ` · 🪑 plan : ${np} places` : '')}</span>${sel.has(x.id) ? '<br>' + dispoBtn(x.id) : ''}</span></label>`; }).join('')}</div>
+      ${X.dispoOuv && sel.has(X.dispoOuv) && parCampus[cp].some(x => x.id === X.dispoOuv) ? vDispo(X.dispoOuv) + `<div style="overflow:auto">${planHtml({ salleId: X.dispoOuv, parts: [], places: [], pic: 0 })}</div>` : ''}</div>`).join('')
+    + '<p class="text-xs text-gray-400">Par défaut chaque salle est disposée en 2 rangées de bureaux de 2 (selon sa capacité). Le bouton 📐 Disposition permet de passer en 2 rangées de 3 ou en mixte, rangée par rangée ; un plan de salle enregistré peut aussi être repris tel quel.</p>';
 }
 function salleCoche(id, on) {
   const s = S();
@@ -1304,7 +1327,13 @@ async function enregistrer() {
 
 /* ---------- 8. Optimisation & plans de classe ---------- */
 function sieges(salleId) { // places dans l'ordre de lecture, coordonnées en px
-  const p = plan(salleId), out = [];
+  const R = rangsSalle(salleId), p = plan(salleId), out = [];
+  if (R) {
+    const w = 112, h = 46, gs = 4, allee = 46, larg = r => r.reduce((t, b) => t + b * w + (b - 1) * gs, 0) + (r.length - 1) * allee;
+    const W = Math.max(420, 60 + Math.max(0, ...R.map(larg)));
+    R.forEach((r, ri) => { let x = (W - larg(r)) / 2; const y = 50 + ri * (h + 26); r.forEach(b => { for (let i = 0; i < b; i++) out.push({ x: x + i * (w + gs), y, w, h }); x += b * w + (b - 1) * gs + allee; }); });
+    return { L: out, W, H: 70 + R.length * (h + 26), plan: false, rangs: R };
+  }
   if (p) {
     p.bureaux.filter(b => b.type !== 'prof').slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => {
       const n = (b.places || []).length || 1, w = (b.w - 8) / n;
@@ -1346,6 +1375,7 @@ function placer(g, prm) {
     }
   }
   g.places = places; g.nonPlaces = total - places.length;
+  g.restants = [].concat(...parts.map(x => x.file.map(e => ({ id: e.id, nom: e.nom, epId: x.p.epId }))));
 }
 // ----- Stratégie « bureaux de 2 » : 2 épreuves max par salle, jamais la même épreuve / classe / année côte à côte -----
 // Niveau = diplôme + année (BTS CG 1A et BTS CG 1B → même niveau ; DCG 2 et DCG 3 → niveaux différents)
@@ -1353,22 +1383,30 @@ function niveau(c) { const x = norm(c).replace(/^AIX_?/, '').replace(/_?AIX$/, '
 function compatibles(a, b) { return a.epId !== b.epId && a.classe !== b.classe && niveau(a.classe) !== niveau(b.classe); }
 // Bureaux de 2 places (plan enregistré : places de chaque bureau groupées par 2 ; grille auto : colonnes appariées)
 function bureaux(salleId) {
-  const G = sieges(salleId), L = G.L, desks = [], p = plan(salleId);
-  if (p) { let k = 0; p.bureaux.filter(b => b.type !== 'prof').slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => { const n = (b.places || []).length || 1; for (let i = 0; i < n; i += 2) desks.push(i + 1 < n ? [k + i, k + i + 1] : [k + i]); k += n; }); }
-  else { const cols = Math.max(4, Math.round(Math.sqrt(Math.max(1, capSalle(salleId)) * 1.6))); for (let i = 0; i < L.length; i++) if ((i % cols) % 2 === 0) desks.push(i + 1 < L.length && (i + 1) % cols !== 0 ? [i, i + 1] : [i]); }
-  return { G, desks, d2: desks.filter(d => d.length === 2).length, d1: desks.filter(d => d.length === 1).length };
+  const G = sieges(salleId), L = G.L, desks = [], R = rangsSalle(salleId), p = plan(salleId); let k = 0;
+  if (R) R.forEach(r => r.forEach(b => { const d = []; for (let i = 0; i < b; i++) d.push(k++); desks.push(d); }));
+  else if (p) p.bureaux.filter(b => b.type !== 'prof').slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(b => { const n = (b.places || []).length || 1, d = []; for (let i = 0; i < n; i++) d.push(k++); desks.push(d); });
+  else for (let i = 0; i < L.length; i += 2) desks.push(i + 1 < L.length ? [i, i + 1] : [i]);
+  return { G, desks };
 }
-const capCote = (id, c) => { const B = bureaux(id); return c === 1 ? B.d2 : B.d2 + B.d1; };   // côté 0 = place de gauche (+ bureaux individuels), 1 = droite
+// places alternées dans chaque bureau : côté 0 = 1re, 3e… place (+ bureaux individuels), côté 1 = 2e, 4e… (bureau de 3 : A B A)
+// côté 1 : + les bureaux impairs de 3 places et plus, retournables (B A B) ; le total reste borné par capSalle
+const capCote = (id, c) => { const D = bureaux(id).desks; return D.reduce((t, d) => t + d.filter((_, i) => i % 2 === c).length, 0) + (c === 1 ? D.filter(d => d.length >= 3 && d.length % 2 === 1).length : 0); };
 function placerB(g) {
-  const { desks } = bureaux(g.salleId), occ = {}, places = []; let total = 0;
+  const { desks } = bureaux(g.salleId), occ = {}, places = [], rest = []; let total = 0;
   const libre = (st, p) => !(occ[st] || []).some(o => ov(o.a0, o.a1, p.a0, p.a1));
+  // bureaux de 3 (ou impairs) : orientation A B A ou B A B choisie pour équilibrer les deux épreuves
+  const besoin = c => pic(g.parts.filter(p => (p.cote === 1 ? 1 : 0) === c), g.a0, g.a1), flip = new Set();
+  let cap0 = desks.reduce((t, d) => t + d.filter((_, i) => i % 2 === 0).length, 0), cap1 = desks.reduce((t, d) => t + d.filter((_, i) => i % 2 === 1).length, 0);
+  const n0 = besoin(0), n1 = besoin(1);
+  desks.forEach((d, j) => { if (n1 > cap1 && cap0 - 1 >= n0 && d.length >= 3 && d.length % 2 === 1) { flip.add(j); cap0--; cap1++; } });
   g.parts.slice().sort((a, b) => a.a0 - b.a0).forEach(p => {
     total += p.n;
-    const seats = desks.map(d => p.cote === 1 ? d[1] : d[0]).filter(x => x != null); let k = 0;
-    (p.etus || []).forEach(e => { while (k < seats.length && !libre(seats[k], p)) k++; if (k >= seats.length) return;
+    const c = p.cote === 1 ? 1 : 0, seats = [].concat(...desks.map((d, j) => d.filter((_, i) => (i + (flip.has(j) ? 1 : 0)) % 2 === c))); let k = 0;
+    (p.etus || []).forEach(e => { while (k < seats.length && !libre(seats[k], p)) k++; if (k >= seats.length) { rest.push({ id: e.id, nom: e.nom, epId: p.epId }); return; }
       const st = seats[k++]; (occ[st] = occ[st] || []).push({ a0: p.a0, a1: p.a1 }); places.push({ s: st, id: e.id, nom: e.nom, classe: p.classe, epId: p.epId }); });
   });
-  g.places = places; g.nonPlaces = total - places.length;
+  g.places = places; g.nonPlaces = total - places.length; g.restants = rest;
 }
 function pic(parts, a0, a1) { const pts = [a0].concat(parts.map(p => p.a0).filter(t => t > a0 && t < a1)); return Math.max(0, ...pts.map(t => parts.filter(p => p.a0 <= t && t < p.a1).reduce((s, p) => s + p.n, 0))); }
 function optimiser(prm) {
@@ -1400,13 +1438,13 @@ function optimiser(prm) {
         if (!B) return r.cap - pic(O, it.a0, it.a1);
         if (autres.some(p => !compatibles(p, { epId: it.e.id, classe: it.e.classe }))) return 0;
         const c = coteDe(r, it);
-        return capCote(r.id, c) - pic(O.filter(p => p.cote === c), it.a0, it.a1);
+        return Math.min(capCote(r.id, c) - pic(O.filter(p => p.cote === c), it.a0, it.a1), r.cap - pic(O, it.a0, it.a1));
       };
       // côté du bureau : à l'opposé de l'autre épreuve présente, sinon le même que les autres morceaux de cette épreuve, sinon gauche
       const coteDe = (r, it) => { const O = r.parts.filter(p => ov(p.a0, p.a1, it.a0, it.a1)), a = O.find(p => p.epId !== it.e.id), m = O.find(p => p.epId === it.e.id);
         return a ? 1 - a.cote : m ? m.cote : 0; };
       const tient = (x, parts) => { const lo = Math.min(...parts.map(p => p.a0)), hi = Math.max(...parts.map(p => p.a1));
-        return B ? [0, 1].every(c => pic(parts.filter(p => p.cote === c), lo, hi) <= capCote(x.id, c)) : pic(parts, lo, hi) <= x.cap; };
+        return B ? [0, 1].every(c => pic(parts.filter(p => p.cote === c), lo, hi) <= capCote(x.id, c)) && pic(parts, lo, hi) <= x.cap : pic(parts, lo, hi) <= x.cap; };
       // remplissage pour un ordre d'épreuves donné (premier qui convient, ouverture de la plus grande salle libre, puis réduction)
       const remplir = ordre => {
         const rooms = [...selS].map(id => ({ id, cap: capSalle(id), parts: [] })).filter(r => r.cap > 0).sort((a, b) => b.cap - a.cap), manques = [];
@@ -1466,7 +1504,7 @@ function optimiser(prm) {
   items.forEach(it => it.e.salles.forEach(sa => { avant.salles++; avant.hSalle += it.a1 - it.a0; avant.hSurv += (it.a1 - it.a0) * sa.surv.length; }));
   groupes.forEach(g => { apres.hSalle += g.a1 - g.a0; apres.hSurv += (g.a1 - g.a0) * g.surv.length; });
   const gardes = new Set([].concat(...groupes.map(g => g.surv)));
-  return { params: prm, date: new Date().toISOString(), epIds: items.map(i => i.e.id), groupes: groupes.map(g => ({ id: g.id, jour: g.jour, salleId: g.salleId, a0: g.a0, a1: g.a1, pic: g.pic, surv: g.surv, manque: g.manque, nonPlaces: g.nonPlaces,
+  return { params: prm, date: new Date().toISOString(), epIds: items.map(i => i.e.id), groupes: groupes.map(g => ({ id: g.id, jour: g.jour, salleId: g.salleId, a0: g.a0, a1: g.a1, pic: g.pic, surv: g.surv, manque: g.manque, nonPlaces: g.nonPlaces, restants: g.restants || [],
     parts: g.parts.map(p => Object.assign({ epId: p.epId, classe: p.classe, matiere: p.matiere, a0: p.a0, a1: p.a1, n: p.n }, B ? { cote: p.cote } : {})), places: g.places })),
     liberes: [...initial].filter(x => !gardes.has(x)), avant, apres, sansPlace };
 }
@@ -1547,11 +1585,15 @@ function deplacerGroupe(k, id) {
   const lib = 'Salle ' + salle(id).num;
   if (R.groupes.some(h => h !== g && h.jour === g.jour && h.salleId === id && ov(h.a0, h.a1, g.a0, g.a1))) { msg(lib + ' : déjà utilisée par la proposition sur ce créneau.', false); rendreCorps(); return; }
   if (S().epreuves.some(e => !R.epIds.includes(e.id) && e.jour === g.jour && e.salles.some(sa => sa.id === id) && ov(h2m(e.debut), h2m(e.fin), g.a0, g.a1))) { msg(lib + ' : occupée par une épreuve figée sur ce créneau.', false); rendreCorps(); return; }
-  const ok = R.params.binome ? [0, 1].every(c => pic(g.parts.filter(p => p.cote === c), g.a0, g.a1) <= capCote(id, c)) : g.pic <= capSalle(id);
+  const ok = (R.params.binome ? [0, 1].every(c => pic(g.parts.filter(p => p.cote === c), g.a0, g.a1) <= capCote(id, c)) : true) && g.pic <= capSalle(id);
   if (!ok) { msg(lib + ' : pas assez de places' + (R.params.binome ? ' (bureaux de 2)' : '') + '.', false); rendreCorps(); return; }
-  g.parts.forEach(p => { const L = (g.places || []).filter(x => x.epId === p.epId).map(x => ({ id: x.id, nom: x.nom })); while (L.length < p.n) L.push({ id: '', nom: 'Étudiant ' + (L.length + 1) }); p.etus = L; });
-  g.salleId = id; placer(g, R.params); g.parts.forEach(p => { delete p.etus; });
+  g.salleId = id; replacer(g, R.params);
   msg(`Groupe déplacé en ${lib} ✓ (ajustement manuel — appliquez pour l'enregistrer).`); rendreCorps();
+}
+// replace les étudiants d'un groupe (salle ou disposition changée) sans perdre les noms non placés
+function replacer(g, prm) {
+  g.parts.forEach(p => { const L = (g.places || []).concat(g.restants || []).filter(x => x.epId === p.epId).map(x => ({ id: x.id, nom: x.nom })); while (L.length < p.n) L.push({ id: '', nom: 'Étudiant ' + (L.length + 1) }); p.etus = L.slice(0, Math.max(p.n, 0)); });
+  placer(g, prm || {}); g.parts.forEach(p => { delete p.etus; });
 }
 function abandonProp() { X.prop = null; X.propAlt = null; rendreCorps(); }
 async function appliquer() {
@@ -1570,8 +1612,8 @@ function planHtml(g, echelle, kg) {
   const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats);
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
-  const bin = g.parts.some(p => p.cote != null), D = bin ? bureaux(g.salleId).desks.filter(d => d.length === 2) : [];
-  const cadres = D.map(d => { const a = G.L[d[0]], b = G.L[d[1]], x0 = Math.min(a.x, b.x) - 4, y0 = Math.min(a.y, b.y) - 4, x1 = Math.max(a.x + a.w, b.x + b.w) + 4, y1 = Math.max(a.y + a.h, b.y + b.h) + 4;
+  const D = bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => G.L[i]));
+  const cadres = D.map(d => { const S2 = d.map(i => G.L[i]), x0 = Math.min(...S2.map(a => a.x)) - 4, y0 = Math.min(...S2.map(a => a.y)) - 4, x1 = Math.max(...S2.map(a => a.x + a.w)) + 4, y1 = Math.max(...S2.map(a => a.y + a.h)) + 4;
     return `<div style="position:absolute;left:${x0 * k}px;top:${y0 * k}px;width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;border:2px solid #94a3b8;border-radius:8px;background:#f1f5f9"></div>`; }).join('');
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px"><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
@@ -1583,14 +1625,16 @@ function legendeGroupe(g) { return g.parts.map(p => `<span class="ex-chip"><span
 // Contrôles d'un plan : voisins de bureau même épreuve / même année (bureaux de 2), plus de 2 épreuves en même temps
 function alertesPlan(g) {
   const txt = [], seats = [], pt = epId => g.parts.find(p => p.epId === epId) || { a0: g.a0, a1: g.a1 };
-  if (g.parts.some(p => p.cote != null)) bureaux(g.salleId).desks.forEach((d, n) => {
-    if (d.length < 2) return;
-    const A = g.places.filter(p => p.s === d[0]), B = g.places.filter(p => p.s === d[1]);
-    A.forEach(a => B.forEach(b => { const x = pt(a.epId), y = pt(b.epId); if (!ov(x.a0, x.a1, y.a0, y.a1)) return;
-      if (a.epId === b.epId || niveau(a.classe) === niveau(b.classe)) { txt.push(`Bureau ${n + 1} (places ${d[0] + 1}-${d[1] + 1}) : ${nomCourt(a.nom)} et ${nomCourt(b.nom)} ${a.epId === b.epId ? 'passent la même épreuve' : 'sont de la même année'} côte à côte`); seats.push(d[0], d[1]); } }));
+  if (g.parts.some(p => p.cote != null) || rangsSalle(g.salleId)) bureaux(g.salleId).desks.forEach((d, n) => {
+    for (let q = 0; q + 1 < d.length; q++) {
+      const A = (g.places || []).filter(p => p.s === d[q]), B = (g.places || []).filter(p => p.s === d[q + 1]);
+      A.forEach(a => B.forEach(b => { const x = pt(a.epId), y = pt(b.epId); if (!ov(x.a0, x.a1, y.a0, y.a1)) return;
+        if (a.epId === b.epId || niveau(a.classe) === niveau(b.classe)) { txt.push(`Bureau ${n + 1} (places ${d[q] + 1}-${d[q + 1] + 1}) : ${nomCourt(a.nom)} et ${nomCourt(b.nom)} ${a.epId === b.epId ? 'passent la même épreuve' : 'sont de la même année'} côte à côte`); seats.push(d[q], d[q + 1]); } }));
+    }
   });
   const t = [...new Set(g.parts.map(p => p.a0))].filter(x => g.parts.filter(p => p.a0 <= x && x < p.a1).length > 2);
   if (t.length) txt.push(`Plus de 2 épreuves en même temps dans la salle (à partir de ${m2h(t[0])})`);
+  if (g.nonPlaces > 0) txt.push(`${g.nonPlaces} étudiant(s) sans place avec cette disposition : ${(g.restants || []).map(e => nomCourt(e.nom)).join(', ')}`);
   const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`${g.pic} étudiants pour ${cap} places`);
   return { txt, seats };
 }
@@ -1635,13 +1679,64 @@ function plansTous(R) {
 function vPlan(g, k) {
   const L = (g.places || []).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
   return `<div class="ex-card" id="exPlan_${k == null ? grpSrc().indexOf(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">🪑 Plan de classe — Salle ${esc(salle(g.salleId).num)} · ${esc(libJour(g.jour))} ${m2h(g.a0)}–${m2h(g.a1)}</h3><span style="flex:1"></span>
-    <button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${grpSrc().indexOf(g)})">⬇ PDF de ce plan</button></div>
-    <div class="mt-2">${legendeGroupe(g)}</div>${sieges(g.salleId).plan ? '' : '<p class="text-xs text-gray-400 mt-1">Grille automatique (aucun plan enregistré pour cette salle).</p>'}
+    ${dispoBtn(g.salleId)}<button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${grpSrc().indexOf(g)})">⬇ PDF de ce plan</button></div>
+    ${X.dispoOuv === g.salleId ? vDispo(g.salleId) : ''}
+    <div class="mt-2">${legendeGroupe(g)}</div><p class="text-xs text-gray-400 mt-1">📐 ${esc(resumeDispo(g.salleId))}</p>
     ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
     ${X.ecriture ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place (même salle ou autre salle du même créneau) : place vide = déplacement, place occupée = échange. Tout se met à jour aussitôt.</p>' : ''}
     <div style="overflow:auto">${planHtml(g, null, k == null ? grpSrc().indexOf(g) : k)}</div>
     <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td></tr>`).join('')}</tbody></table></details></div>`;
 }
+// ----- Disposition des bureaux, salle par salle (2 rangées de 2, 2 rangées de 3, ou mixte rangée par rangée) -----
+function resumeDispo(id) {
+  const R = rangsSalle(id), t = typeDispo(id);
+  if (!R) return 'Plan de salle enregistré · ' + capSalle(id) + ' places';
+  const lib = { '2x2': '2 rangées de bureaux de 2', '2x3': '2 rangées de bureaux de 3', mixte: 'Mixte' }[t] || 'Mixte';
+  return `${lib} · ${R.length} rangée(s) · ${R.reduce((t, r) => t + r.length, 0)} bureaux · ${capSalle(id)} places`;
+}
+function dispoBtn(id) { return X.ecriture ? `<button class="ex-b sm ${X.dispoOuv === id ? 'vio' : ''}" title="Ajuster la disposition des bureaux de cette salle" onclick="event.preventDefault();event.stopPropagation();EXSIM.dispoOuv('${esc(id)}')">📐 Disposition</button>` : ''; }
+function vDispo(id) {
+  const sa = (S().salles || []).find(x => x.id === id); if (!sa) return '';
+  const R = rangsSalle(id), t = typeDispo(id), cap = salle(id).capacite || 0, n = capSalle(id), e = esc(id);
+  const b = (k, l) => `<button class="ex-b sm ${t === k ? 'vio' : ''}" onclick="EXSIM.dType('${e}','${k}')">${l}</button>`;
+  const lignes = R ? R.map((r, i) => `<span style="display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:3px 6px;font-size:12px">
+      <b style="color:#64748b">R${i + 1}</b><input list="exDispoL" value="${r.join('+')}" style="width:74px;height:26px;font-size:12px;text-align:center" title="Bureaux de gauche à droite, ex. 2+2, 3+3, 2+3, 2+2+2" onchange="EXSIM.dRang('${e}',${i},this.value)">
+      <button class="ex-b sm" style="padding:0 6px" title="Supprimer cette rangée" onclick="EXSIM.dRangDel('${e}',${i})">✕</button></span>`).join(' ') : '';
+  return `<div style="margin-top:8px;padding:10px 12px;border:1.5px solid #a78bfa;border-radius:10px;background:#faf5ff">
+    <div class="flex items-center gap-2 flex-wrap"><b style="font-size:13px">📐 Disposition — Salle ${esc(salle(id).num)}</b>
+      <span class="text-xs text-gray-500">${n} places${cap && cap !== n ? ` <b style="color:#b45309">(fiche salle : ${cap})</b>` : ''}</span><span style="flex:1"></span>
+      ${b('2x2', '🪑🪑 🪑🪑 2 rangées de 2')}${b('2x3', '🪑🪑🪑 🪑🪑🪑 2 rangées de 3')}${b('mixte', '✏ Mixte — rangée par rangée')}${plan(id) ? b('plan', '🗺 Plan enregistré') : ''}</div>
+    ${R ? `<p class="text-xs text-gray-500" style="margin:6px 0">Chaque rangée (de l'avant vers le fond) = tailles des bureaux de gauche à droite, séparés par une allée. Modifier une rangée passe la salle en « mixte ».</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${lignes}
+      <button class="ex-b sm" onclick="EXSIM.dRangAdd('${e}')">+ Rangée</button></div>
+      <datalist id="exDispoL">${['2+2', '3+3', '2+3', '3+2', '2+2+2', '3+3+3', '2', '3', '2+2+2+2'].map(v => `<option value="${v}">`).join('')}</datalist>` : '<p class="text-xs text-gray-500" style="margin:6px 0">Le plan de salle dessiné dans l’onglet Salles est utilisé tel quel.</p>'}
+    <p class="text-xs text-gray-400" style="margin:6px 0 0">Bureaux de 3 : les deux épreuves alternent (A B A), jamais deux voisins directs de la même épreuve. Les plans de cette salle sont recalculés aussitôt${S().optim ? ' et enregistrés' : ''}.</p></div>`;
+}
+function dispoOuv(id) { X.dispoOuv = X.dispoOuv === id ? null : id; garderScroll(); }
+function garderScroll() { const b = $('exBody'), y = b ? b.scrollTop : 0; rendreCorps(); if (b) b.scrollTop = y; }
+function majDispo(id, d) {
+  if (!X.ecriture) return;
+  const sa = (S().salles || []).find(x => x.id === id); if (!sa) return;
+  sa.dispo = d;
+  [S().optim, X.prop, X.propAlt].forEach(R => { if (R) R.groupes.filter(g => g.salleId === id).forEach(g => replacer(g, R.params)); });
+  modifie();
+  if (S().optim || S().statut === 'terminee') { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }
+  msg(`Salle ${salle(id).num} : ${resumeDispo(id)}`);
+  garderScroll();
+}
+function dType(id, t) {
+  const cap = salle(id).capacite || capSalle(id), R = rangsSalle(id);
+  if (t === 'plan') return majDispo(id, { mode: 'plan' });
+  if (t === 'mixte') return majDispo(id, { type: 'mixte', rangs: (R || rangsPreset(DISPO_MOTIFS['2x2'], cap)).map(r => r.slice()) });
+  majDispo(id, { type: t, rangs: rangsPreset(DISPO_MOTIFS[t], cap) });
+}
+function dRang(id, i, v) {
+  const r = String(v || '').split(/[^0-9]+/).filter(Boolean).map(Number);
+  if (!r.length || r.some(x => x < 1 || x > 6)) { msg('Rangée invalide : indiquez les bureaux de gauche à droite, ex. 2+2 ou 3+3 (1 à 6 places par bureau).', false); garderScroll(); return; }
+  const R = (rangsSalle(id) || []).map(x => x.slice()); R[i] = r; majDispo(id, { type: 'mixte', rangs: R });
+}
+function dRangAdd(id) { const R = (rangsSalle(id) || []).map(x => x.slice()); R.push((R[R.length - 1] || [2, 2]).slice()); majDispo(id, { type: 'mixte', rangs: R }); }
+function dRangDel(id, i) { const R = (rangsSalle(id) || []).map(x => x.slice()); if (R.length <= 1) { msg('Il faut au moins une rangée.', false); return; } R.splice(i, 1); majDispo(id, { type: 'mixte', rangs: R }); }
 function voirPlan(k) { X.oVue = 'plans'; X.planSel = null; rendreCorps(); if (k != null) setTimeout(() => { const el = $('exPlan_' + k); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40); }
 /* ---------- exports Excel / PDF aux couleurs HECG (bleu #1A4E8A, orange #F26522) ---------- */
 const RGB = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -1855,8 +1950,8 @@ function pdfPlanSalle(doc, g, y) {
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
   doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
-  if (g.parts.some(p => p.cote != null)) bureaux(g.salleId).desks.filter(d => d.length === 2).forEach(d => { const a = P.L[d[0]], b = P.L[d[1]];
-    const x0 = Math.min(a.x, b.x) - 3, y0 = Math.min(a.y, b.y) - 3, x1 = Math.max(a.x + a.w, b.x + b.w) + 3, y1 = Math.max(a.y + a.h, b.y + b.h) + 3;
+  bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => P.L[i])).forEach(d => { const S2 = d.map(i => P.L[i]);
+    const x0 = Math.min(...S2.map(a => a.x)) - 3, y0 = Math.min(...S2.map(a => a.y)) - 3, x1 = Math.max(...S2.map(a => a.x + a.w)) + 3, y1 = Math.max(...S2.map(a => a.y + a.h)) + 3;
     doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
   P.L.forEach((st, i) => {
     const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [];
@@ -1928,5 +2023,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
