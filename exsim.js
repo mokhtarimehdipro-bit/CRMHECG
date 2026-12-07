@@ -65,6 +65,11 @@ function capSalle(id) {
   if (p) { const n = p.bureaux.filter(b => b.type !== 'prof').reduce((t, b) => t + (b.places || []).length, 0); if (n) return n; }
   return salle(id).capacite || 0;
 }
+// Tiers temps : S().tt = { cléÉtudiant: true } ; +1/3 de la durée — APRÈS l'épreuve le matin, AVANT l'épreuve l'après-midi
+const cleTT = p => p.id || ((p.classe || '') + '|' + (p.nom || ''));
+const estTT = p => !!(p && S().tt && S().tt[cleTT(p)]);
+function heuresTT(a0, a1) { const x = Math.round((a1 - a0) / 3); return a0 < 12 * 60 ? [a0, a1 + x] : [a0 - x, a1]; }
+const horaires = (p, a0, a1) => { if (!estTT(p)) return m2h(a0) + '–' + m2h(a1); const h = heuresTT(a0, a1); return 'TT ' + m2h(h[0]) + '–' + m2h(h[1]); };
 const estOral = e => !!e && e.nature === 'oral';   // nature de l'épreuve : écrit (défaut) ou oral — seuls les écrits vont dans les plans de salle
 const etudiants = c => (X.ref && X.ref.etudiants && X.ref.etudiants[c]) || [];
 function effectif(c) { const n = etudiants(c).length; if (n) return n; const k = (S().classes || []).find(x => x.classe === c); return k ? k.effectif || 0 : 0; }
@@ -323,6 +328,7 @@ function css() {
   .ex-plan{position:relative;background:#fff;border:3px solid #1A4E8A;border-radius:8px;margin:18px 0}
   .ex-seat{position:absolute;border-radius:6px;border:1.5px solid #cbd5e1;background:#fff;font-size:9.5px;line-height:1.2;padding:2px 4px;overflow:hidden;border-left-width:5px}
   .ex-seat i{font-style:normal;color:#94a3b8;font-weight:800}.ex-seat.vide{background:#f8fafc;border-style:dashed}.ex-seat.bad{border-color:#dc2626;background:#fef2f2}.ex-seat.dropok{outline:3px solid #6d28d9;outline-offset:1px}
+  .ex-seat.tt{background:#fef9c3;border-color:#eab308}.ex-tt{background:#facc15;color:#713f12;border-radius:3px;padding:0 3px;font-size:9px}
   .ex-msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:10003;padding:12px 20px;border-radius:14px;color:#fff;font-weight:700;font-size:13.5px;box-shadow:0 14px 34px -12px rgba(0,0,0,.45);max-width:90vw}
   .ex-ov .gap-2{gap:12px}.ex-ov .mb-3{margin-bottom:20px}.ex-ov .mt-3{margin-top:20px}.ex-ov .mt-2{margin-top:12px}.ex-ov .text-xs{font-size:12px}
   `;
@@ -649,7 +655,24 @@ function vClasses() {
     <div class="ex-grid">${L.map(c => `<label class="ex-srow ${sel.has(c.classe) ? '' : 'off'}" style="display:flex;gap:8px;align-items:center;cursor:pointer;opacity:1">
       <input type="checkbox" ${ro} ${sel.has(c.classe) ? 'checked' : ''} onchange="EXSIM.classe('${esc(c.classe)}',this.checked)" style="width:auto">
       ${sel.has(c.classe) ? `<span class="ex-dot" style="background:${couleur(c.classe)}"></span>` : ''}
-      <span><b>${esc(c.classe)}</b><br><span class="text-xs text-gray-500">${c.effectif} étudiant(s)${(X.ref.matieresExb[c.classe] || []).length ? ' · ' + X.ref.matieresExb[c.classe].length + ' matière(s) EXB' : ''}</span></span></label>`).join('')}</div></div>`;
+      <span><b>${esc(c.classe)}</b><br><span class="text-xs text-gray-500">${c.effectif} étudiant(s)${(X.ref.matieresExb[c.classe] || []).length ? ' · ' + X.ref.matieresExb[c.classe].length + ' matière(s) EXB' : ''}</span></span></label>`).join('')}</div></div>` + vTT();
+}
+function vTT() {
+  const s = S(), nb = Object.keys(s.tt || {}).length;
+  if (!s.classes.length) return '';
+  return `<div class="ex-card"><h3>⏱ Tiers temps (TT) <span class="normal-case font-semibold text-gray-400">— ${nb} étudiant(s)</span></h3>
+    <p class="text-xs text-gray-500 mb-2">Cliquez sur un étudiant pour lui donner (ou retirer) un tiers temps : 1/3 de la durée de l'épreuve en plus, <b>après</b> l'épreuve le matin, <b>avant</b> l'épreuve l'après-midi. Il apparaît en jaune avec la mention TT et ses horaires sur les plans et les émargements.</p>
+    ${s.classes.map(c => { const L = etudiants(c.classe).slice().sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+      return `<details ${L.some(e => estTT(Object.assign({ classe: c.classe }, e))) ? 'open' : ''} style="margin:4px 0"><summary class="text-sm font-bold cursor-pointer"><span class="ex-dot" style="display:inline-block;background:${couleur(c.classe)}"></span> ${esc(c.classe)} <span class="text-gray-400 font-normal">· ${L.filter(e => estTT(Object.assign({ classe: c.classe }, e))).length} TT</span></summary>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 8px 14px">${L.length ? L.map(e => { const on = estTT(Object.assign({ classe: c.classe }, e));
+          return `<button class="ex-b sm" ${X.ecriture ? '' : 'disabled'} style="${on ? 'background:#fde047;border-color:#ca8a04;color:#713f12;font-weight:800' : ''}" onclick="EXSIM.ttBascule('${esc(e.id || '')}','${esc(c.classe)}','${esc(e.nom).replace(/&#39;/g, '')}')">${on ? 'TT · ' : ''}${esc(nomTri(e.nom))}</button>`; }).join('') : '<span class="text-xs text-gray-400">Aucun étudiant nominatif.</span>'}</div></details>`; }).join('')}</div>`;
+}
+function ttBascule(id, classe, nom) {
+  if (!X.ecriture) return;
+  const s = S(), k = id || (classe + '|' + (etudiants(classe).find(e => e.nom.replace(/'/g, '') === nom) || { nom }).nom);
+  s.tt = s.tt || {}; if (s.tt[k]) delete s.tt[k]; else s.tt[k] = true;
+  modifie(); if (s.optim || s.statut === 'terminee') { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); }
+  garderScroll();
 }
 function filtreClasse(v) { X.filtreClasse = v; rendreCorps(); const i = $('exFC'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
 function classe(c, on) {
@@ -1574,7 +1597,7 @@ function vOptim() {
   const pl = '';
   return `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">✨ Optimisation appliquée <span class="normal-case font-semibold text-gray-400">— le ${esc(new Date(s.optim.date).toLocaleString('fr-FR'))}</span></h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
-    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
+    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Feuilles d'émargement par épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
       ${ro ? '' : '<span style="flex:1"></span><button class="ex-b red" onclick="EXSIM.retirerOptim()">Retirer l\'optimisation</button>'}</div>${tableau}</div>${pl}`;
 }
 function prm(k, v, on) {
@@ -1625,6 +1648,7 @@ function planHtml(g, echelle, kg) {
   const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats);
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
+  const pt = p => g.parts.find(q => q.epId === p.epId) || { a0: g.a0, a1: g.a1 };
   const D = bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => G.L[i]));
   const cadres = D.map(d => { const S2 = d.map(i => G.L[i]), x0 = Math.min(...S2.map(a => a.x)) - 4, y0 = Math.min(...S2.map(a => a.y)) - 4, x1 = Math.max(...S2.map(a => a.x + a.w)) + 4, y1 = Math.max(...S2.map(a => a.y + a.h)) + 4;
     return `<div style="position:absolute;left:${x0 * k}px;top:${y0 * k}px;width:${(x1 - x0) * k}px;height:${(y1 - y0) * k}px;border:2px solid #94a3b8;border-radius:8px;background:#f1f5f9"></div>`; }).join('');
@@ -1638,14 +1662,14 @@ function planHtml(g, echelle, kg) {
       <b style="color:#1A4E8A">🧑‍🏫 Bureau du surveillant</b><br>${sv.length ? `<b>${sv.map(esc).join(' · ')}</b>` : `<span style="color:#94a3b8">${g.parts && g.parts.length ? 'aucun surveillant affecté' : 'surveillant affecté ici'}</span>`}</div>` : '';
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}${suppr}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
-      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
-        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b><br><span style="color:#64748b">${esc(p.classe)}</span></span>`).join('<br>')}</div>`; }).join('')}</div>`;
+      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
+        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${(h => m2h(h[0]) + '–' + m2h(h[1]))(heuresTT(pt(p).a0, pt(p).a1))}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
 function legendeGroupe(g) { return g.parts.map(p => `<span class="ex-chip"><span class="ex-dot" style="background:${couleur(p.classe)}"></span>${esc(p.classe)} · ${esc(p.matiere || '')} · ${m2h(p.a0)}–${m2h(p.a1)} · ${p.n} étu.</span>`).join(' '); }
 // Contrôles d'un plan : voisins de bureau même épreuve / même année (bureaux de 2), plus de 2 épreuves en même temps
 function alertesPlan(g) {
-  const txt = [], seats = [], pt = epId => g.parts.find(p => p.epId === epId) || { a0: g.a0, a1: g.a1 };
+  const txt = [], seats = [], pt0 = epId => g.parts.find(p => p.epId === epId) || { a0: g.a0, a1: g.a1 }, pt = x => pt0(typeof x === 'string' ? x : x.epId);
   if (g.parts.some(p => p.cote != null) || rangsSalle(g.salleId)) bureaux(g.salleId).desks.forEach((d, n) => {
     for (let q = 0; q + 1 < d.length; q++) {
       const A = (g.places || []).filter(p => p.s === d[q]), B = (g.places || []).filter(p => p.s === d[q + 1]);
@@ -1655,6 +1679,11 @@ function alertesPlan(g) {
   });
   const t = [...new Set(g.parts.map(p => p.a0))].filter(x => g.parts.filter(p => p.a0 <= x && x < p.a1).length > 2);
   if (t.length) txt.push(`Plus de 2 épreuves en même temps dans la salle (à partir de ${m2h(t[0])})`);
+  (g.places || []).filter(estTT).forEach(p => { const P = pt(p), h = heuresTT(P.a0, P.a1), z = h[0] < P.a0 ? [h[0], P.a0] : [P.a1, h[1]];
+    txt.push(`⏱ ${nomCourt(p.nom)} (TT) : ${m2h(h[0])}–${m2h(h[1])} — la salle et le surveillant doivent rester de ${m2h(z[0])} à ${m2h(z[1])}`);
+    const autres = grpSrc().filter(x => x !== g && x.jour === g.jour && ov(x.a0, x.a1, z[0], z[1]));
+    if (autres.some(x => x.salleId === g.salleId)) { txt.push(`⛔ Salle ${salle(g.salleId).num} réutilisée pendant le tiers temps de ${nomCourt(p.nom)}`); seats.push(p.s); }
+    (g.surv || []).forEach(sid => { if (autres.some(x => (x.surv || []).includes(sid))) txt.push(`⛔ ${(surv(sid) || { nom: '?' }).nom} surveille une autre salle pendant le tiers temps de ${nomCourt(p.nom)}`); }); });
   if (g.nonPlaces > 0) txt.push(`${g.nonPlaces} étudiant(s) sans place avec cette disposition : ${(g.restants || []).map(e => nomCourt(e.nom)).join(', ')}`);
   const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`${g.pic} étudiants pour ${cap} places`);
   return { txt, seats };
@@ -1780,7 +1809,8 @@ function vPlan(g, k) {
     ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
     ${X.ecriture ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place (même salle ou autre salle du même créneau) : place vide = déplacement, place occupée = échange. Tout se met à jour aussitôt.</p>' : ''}
     <div style="overflow:auto">${planHtml(g, null, k == null ? grpSrc().indexOf(g) : k)}</div>
-    <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th></tr></thead><tbody>${L.map(p => `<tr><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td></tr>`).join('')}</tbody></table></details></div>`;
+    <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})${L.some(estTT) ? ` · <span style="background:#fde047;border-radius:4px;padding:0 5px">${L.filter(estTT).length} TT</span>` : ''}</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th><th>Horaires</th><th>TT</th></tr></thead><tbody>${L.map(p => { const P = g.parts.find(q => q.epId === p.epId) || g; return `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td><td>${esc(horaires(p, P.a0, P.a1))}</td>
+      <td><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estTT(p) ? 'checked' : ''} onchange="EXSIM.ttBascule('${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"></td></tr>`; }).join('')}</tbody></table></details></div>`;
 }
 // ----- Disposition des bureaux, salle par salle (2 rangées de 2, 2 rangées de 3, ou mixte rangée par rangée) -----
 function resumeDispo(id) {
@@ -2085,8 +2115,8 @@ function pdfPlanSalle(doc, g, y) {
   P.L.forEach((st, i) => {
     const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [];
     if (o.length) {
-      const c = couleur(o[0].classe);
-      doc.setFillColor(...PALE(c, 0.88)); doc.setDrawColor(...PALE(c, 0.45)); doc.setLineWidth(0.25); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD');
+      const c = couleur(o[0].classe), tt = o.some(estTT);
+      doc.setFillColor(...(tt ? [254, 240, 138] : PALE(c, 0.88))); doc.setDrawColor(...PALE(c, 0.45)); doc.setLineWidth(0.25); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD');
       doc.setFillColor(...RGB(c)); doc.rect(x, yy, 1.2, sh, 'F');
     } else {
       doc.setFillColor(248, 250, 252); doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.2); doc.setLineDashPattern([0.8, 0.8], 0); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD'); doc.setLineDashPattern([], 0);
@@ -2096,7 +2126,8 @@ function pdfPlanSalle(doc, g, y) {
     if (o.length) {
       const p = o[0];
       doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(14, 26, 43);
-      doc.text(doc.splitTextToSize(pdfT(nomCourt(p.nom)), tw)[0] || '', tx, yy + lh * 2);
+      doc.text(doc.splitTextToSize(pdfT(nomCourt(p.nom) + (estTT(p) ? ' (TT)' : '')), tw)[0] || '', tx, yy + lh * 2);
+      if (estTT(p)) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFont('helvetica', 'bold'); doc.setFontSize(fs * 0.8); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw - 1, yy + lh * 0.95, { align: 'right' }); }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(fs * 0.85); doc.setTextColor(100, 116, 139);
       if (sh > lh * 2.6) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
     }
@@ -2131,6 +2162,60 @@ async function pdfRepartition() {
     doc.save(nomFichier('répartition nominative', 'pdf')); msg('PDF téléchargé ✓');
   } catch (e) { msg('Export PDF impossible : ' + e.message, false); }
 }
+// Feuilles d'émargement par épreuve (une page par épreuve et par salle) : matière, candidat, horaires (TT), surveillant, signature
+function blocsEmargEpreuves() {
+  const s = S(), R = s.optim, out = [];
+  s.epreuves.slice().sort((a, b) => a.jour - b.jour || h2m(a.debut) - h2m(b.debut) || a.classe.localeCompare(b.classe, 'fr')).forEach(e => {
+    const a0 = h2m(e.debut), a1 = h2m(e.fin), salles = [];
+    if (R && R.epIds.includes(e.id)) R.groupes.forEach(g => { const L = (g.places || []).filter(p => p.epId === e.id).concat((g.restants || []).filter(p => p.epId === e.id).map(p => Object.assign({ classe: e.classe, s: null }, p)));
+      if (L.length) salles.push({ salleId: g.salleId, surv: g.surv || [], L }); });
+    else { const pt = partage(e), E = etudiants(e.classe).slice().sort((x, y) => nomTri(x.nom).localeCompare(nomTri(y.nom), 'fr')); let k = 0;
+      e.salles.forEach((sa, i) => { const n = i === e.salles.length - 1 ? E.length - k : (pt[sa.id] || 0); salles.push({ salleId: sa.id, surv: sa.surv || [], L: E.slice(k, k + n).map(x => ({ id: x.id, nom: x.nom, classe: e.classe, s: null })) }); k += n; });
+      if (!e.salles.length) salles.push({ salleId: '', surv: [], L: E.map(x => ({ id: x.id, nom: x.nom, classe: e.classe, s: null })) }); }
+    salles.forEach(x => {
+      const L = x.L.slice().sort((p, q) => nomTri(p.nom).localeCompare(nomTri(q.nom), 'fr')), nT = L.filter(estTT).length;
+      out.push({ e, titre: `Émargement — ${e.matiere || 'Épreuve'}${estOral(e) ? ' (oral)' : ''}`, coul: couleur(e.classe),
+        sous: `${e.classe} · ${libJour(e.jour)} · ${e.debut}–${e.fin}${x.salleId ? ' · Salle ' + salle(x.salleId).num : ''} · Surveillant(s) : ${nomsSurv(x.surv)}${nT ? ` · ${nT} candidat(s) en tiers temps (TT)` : ''}`,
+        cols: ['N°', 'Candidat', 'Classe', 'Place', 'Horaires', 'Émargement'],
+        rows: L.map((p, i) => [String(i + 1), nomTri(p.nom) + (estTT(p) ? '  (TT)' : ''), p.classe, p.s == null ? '—' : String(p.s + 1), horaires(p, a0, a1), '']),
+        tt: L.map(estTT), couleurs: L.map(p => couleur(p.classe)), surv: nomsSurv(x.surv), vide: 'Aucun candidat.' });
+    });
+  });
+  return out;
+}
+async function pdfEmargEpreuves() {
+  try {
+    const B = blocsEmargEpreuves(); if (!B.length) { msg('Aucune épreuve.', false); return; }
+    const J = await libPdf(), lg = await logo(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), mx = 12;
+    B.forEach((b, i) => {
+      if (i) doc.addPage();
+      let y = 40;
+      doc.setFillColor(...RGB(b.coul)); doc.roundedRect(mx, y - 5, 1.8, 7, 0.8, 0.8, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(26, 78, 138); doc.text(pdfT(b.titre), mx + 5, y); y += 6;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(71, 85, 105); const L = doc.splitTextToSize(pdfT(b.sous), pw - 2 * mx - 5); doc.text(L, mx + 5, y); y += L.length * 4.4 + 2;
+      doc.autoTable({ startY: y, head: [b.cols.map(pdfT)], body: b.rows.map(r => r.map(pdfT)), theme: 'grid', margin: { left: mx, right: mx, top: 34, bottom: 40 },
+        styles: { font: 'helvetica', fontSize: 9.5, minCellHeight: 10, cellPadding: { top: 2, bottom: 2, left: 2.5, right: 2 }, lineColor: [203, 213, 225], lineWidth: 0.25, textColor: [14, 26, 43], valign: 'middle' },
+        headStyles: { fillColor: [26, 78, 138], textColor: 255, fontStyle: 'bold' },
+        columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 2: { cellWidth: 26 }, 3: { halign: 'center', cellWidth: 14 }, 4: { cellWidth: 32, fontStyle: 'bold' }, 5: { cellWidth: 52 } },
+        didParseCell: d => { if (d.section === 'body' && b.tt[d.row.index]) { d.cell.styles.fillColor = [254, 240, 138]; if (d.column.index === 4) d.cell.styles.textColor = [133, 77, 14]; } },
+        didDrawCell: d => { if (d.section === 'body' && d.column.index === 0) { doc.setFillColor(...RGB(b.couleurs[d.row.index])); doc.rect(d.cell.x, d.cell.y, 1.3, d.cell.height, 'F'); } } });
+      let yf = doc.lastAutoTable.finalY + 8; if (yf > ph - 42) { doc.addPage(); yf = 40; }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(71, 85, 105);
+      doc.text(pdfT(`Présents : ......  /  ${b.rows.length}      Absents : ......`), mx, yf);
+      doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.3); doc.roundedRect(pw - mx - 80, yf - 4, 80, 24, 1.5, 1.5, 'S');
+      doc.setFont('helvetica', 'bold'); doc.text(pdfT('Signature du surveillant'), pw - mx - 77, yf + 1); doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(pdfT(b.surv), 74)[0] || '', pw - mx - 77, yf + 5.5);
+    });
+    const n = doc.getNumberOfPages(), ed = new Date().toLocaleDateString('fr-FR');
+    for (let i = 1; i <= n; i++) { doc.setPage(i);
+      let x = mx; if (lg) { const h = 15, w = h / lg.r; doc.addImage(lg.url, 'PNG', mx, 6, w, h, 'logoHECG'); x = mx + w + 5; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(26, 78, 138); doc.text(pdfT('Feuille d\'émargement'), x, 13);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139); doc.text(pdfT((S().titre || '') + '  ·  ' + semaineTxt()), x, 19);
+      doc.setFillColor(26, 78, 138); doc.rect(0, 25, pw, 1.2, 'F'); doc.setFillColor(242, 101, 34); doc.rect(0, 26.2, pw * 0.32, 1.2, 'F');
+      doc.setFontSize(7.5); doc.setTextColor(125, 138, 156); doc.text(pdfT('HECG · hecg.fr · édité le ' + ed + ' · TT = tiers temps (+1/3 : après l\'épreuve le matin, avant l\'après-midi)'), mx, ph - 6); doc.text(`Page ${i} / ${n}`, pw - mx, ph - 6, { align: 'right' }); }
+    doc.save(nomFichier('émargement par épreuve', 'pdf')); msg('PDF téléchargé ✓');
+  } catch (e) { msg('Export PDF impossible : ' + e.message, false); }
+}
 async function pdfEmargement() {
   try {
     const { doc, lg } = await pdfNouveau();
@@ -2138,7 +2223,7 @@ async function pdfEmargement() {
       if (i) doc.addPage();
       const L = (g.places || []).slice().sort((a, b) => a.classe.localeCompare(b.classe, 'fr') || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
       pdfSection(doc, TOP + 4, { titre: 'Émargement — ' + titreGroupe(g), sous: sousGroupe(g), cols: ['Place', 'Étudiant', 'Classe', 'Signature à l\'arrivée', 'Heure de sortie'],
-        rows: L.map(p => [String(p.s + 1), nomTri(p.nom), p.classe, '', '']), couleurs: L.map(p => couleur(p.classe)), vide: 'Aucun étudiant placé.' },
+        rows: L.map(p => [String(p.s + 1), nomTri(p.nom) + (estTT(p) ? '  (TT ' + horaires(p, (g.parts.find(q => q.epId === p.epId) || g).a0, (g.parts.find(q => q.epId === p.epId) || g).a1).slice(3) + ')' : ''), p.classe, '', '']), couleurs: L.map(p => couleur(p.classe)), vide: 'Aucun étudiant placé.' },
         { styles: { fontSize: 9, minCellHeight: 9, cellPadding: { top: 2, bottom: 2, left: 3.5, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle' },
           columnStyles: { 0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 }, 3: { cellWidth: 72 }, 4: { cellWidth: 34 } } });
     });
@@ -2152,5 +2237,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
