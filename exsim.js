@@ -1182,10 +1182,10 @@ function affectations(version, optX) { // lignes {jour,a0,a1,salleId,parts:[{cla
 /* ---------- grilles demi-journées (classes × jours / jours × classes) ---------- */
 const MIDI = 12 * 60; // une épreuve qui commence avant 12 h est « matin »
 const DEMI = ['Matin', 'Après-midi'];
-function celluleEp(classe, jour, demi, R) {
+function celluleEp(classe, jour, demi, R, court) {   // court : horaires + matière seulement (aperçu Optimisation & plans)
   return S().epreuves.filter(e => e.classe === classe && e.jour === jour && (h2m(e.debut) < MIDI ? 0 : 1) === demi)
     .sort((a, b) => h2m(a.debut) - h2m(b.debut))
-    .map(e => { const L = R.filter(r => r.parts.some(p => p.epId === e.id));
+    .map(e => { const L = court ? [] : R.filter(r => r.parts.some(p => p.epId === e.id));
       const lieux = L.map(r => 'Salle ' + salle(r.salleId).num + (r.parts.length > 1 ? ' avec ' + [...new Set(r.parts.filter(p => p.epId !== e.id).map(p => p.classe))].join(', ') : '') + (r.surv.length ? ' (' + nomsSurv(r.surv, r) + ')' : '')).join(', ');
       return { e, txt: `${e.matiere || 'Épreuve'}\n${e.debut} – ${e.fin}${lieux ? '\n' + lieux : ''}` }; });
 }
@@ -1194,10 +1194,10 @@ function celluleEp(classe, jour, demi, R) {
 function grille(mode, optX) {
   const s = S(), R = optX ? affectations('optim', optX) : affectations(s.optim ? X.etatVersion : 'init'), J = Array.from({ length: s.nbJours }, (_, j) => j);
   if (mode === 'cj') return { cols: J.map(libJour), groupes: DEMI.map((d, k) => ({ titre: d,
-    lignes: s.classes.map(c => ({ lab: c.classe, coul: couleur(c.classe), cells: J.map(j => celluleEp(c.classe, j, k, R)) }))
+    lignes: s.classes.map(c => ({ lab: c.classe, coul: couleur(c.classe), cells: J.map(j => celluleEp(c.classe, j, k, R, !!optX)) }))
       .filter(l => l.cells.some(L => L.length)) })).filter(g => g.lignes.length) }; // classes sans épreuve sur la demi-journée masquées
   return { cols: s.classes.map(c => c.classe), colCoul: s.classes.map(c => couleur(c.classe)), groupes: J.map(j => ({ titre: libJour(j),
-    lignes: DEMI.map((d, k) => ({ lab: d, cells: s.classes.map(c => celluleEp(c.classe, j, k, R)) })) })) };
+    lignes: DEMI.map((d, k) => ({ lab: d, cells: s.classes.map(c => celluleEp(c.classe, j, k, R, !!optX)) })) })) };
 }
 function vGrille(mode, optX) {
   const G = grille(mode, optX), n = G.cols.length;
@@ -1606,7 +1606,7 @@ function vOptim() {
       ${!s.optim && !ro ? `<br><select style="margin-top:4px;height:28px;font-size:11.5px;max-width:220px" onchange="if(this.value)EXSIM.deplacerGroupe(${k},this.value)"><option value="">↔ Changer de salle…</option>${s.salles.filter(x => x.id !== g.salleId).map(x => `<option value="${esc(x.id)}">Salle ${esc(x.num)} · ${capSalle(x.id)} pl.</option>`).join('')}</select>` : ''}</td>
     <td>${g.pic} / ${capSalle(g.salleId)}</td><td>${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ')}${g.manque > 0 ? ` <b style="color:#dc2626">(manque ${g.manque})</b>` : ''}</td>
     <td><button class="ex-b sm" onclick="EXSIM.voirPlan(${k})">🪑 Plan</button></td></tr>`).join('')}</tbody></table>`;
-  const tableau = bascule + (oV === 'tableau' ? tableau0 : oV === 'plans' ? plansTous(R) : `<p class="text-xs text-gray-500 mb-2">Vue d'ensemble de la semaine ${s.optim ? 'après optimisation' : 'selon le pré-audit (non appliqué)'} : chaque case indique l'épreuve, la salle, les classes regroupées et les surveillants.</p>` + vGrille(oV, R));
+  const tableau = bascule + (oV === 'tableau' ? tableau0 : oV === 'plans' ? plansTous(R) : `<p class="text-xs text-gray-500 mb-2">Vue d'ensemble de la semaine ${s.optim ? 'après optimisation' : 'selon le pré-audit (non appliqué)'} : chaque case indique la matière et les horaires (salles et surveillants : voir le détail par salle et les plans).</p>` + vGrille(oV, R));
   if (!s.optim) return choix + `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">${pre ? '🔍 Résultat du pré-audit <span class="normal-case font-semibold text-gray-400">— simulation non appliquée, calculée sur le planning actuel</span>' : 'Proposition d’optimisation'}</h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
     ${R.liberes.length ? `<p class="text-sm mb-2"><b>Surveillants libérés :</b> ${R.liberes.map(x => esc((surv(x) || { nom: x }).nom)).join(', ')}</p>` : ''}${tableau}
