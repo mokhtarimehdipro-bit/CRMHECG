@@ -686,6 +686,21 @@ function vAbs() {
     <input type="text" id="exAbsF" style="max-width:320px" placeholder="🔎 Rechercher l'étudiant à retirer…" value="${esc(X.absFiltre || '')}" oninput="EXSIM.absFiltre(this.value)">
     ${L.length ? `<div style="max-height:220px;overflow:auto;margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 12px">${L.map(e => `<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;padding:3px 6px;border-radius:6px;${estAbsent(e) ? 'background:#fee2e2;font-weight:800' : ''}"><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estAbsent(e) ? 'checked' : ''} onchange="EXSIM.absBascule(${arg(e)})"><span class="ex-dot" style="background:${couleur(e.classe)}"></span>${esc(nomTri(e.nom))} <span class="text-gray-400">· ${esc(e.classe)}</span></label>`).join('')}</div>` : ''}</div>`;
 }
+// clic sur un étudiant (plans, émargements) : petit menu absent / tiers temps
+function etuMenu(ev, id, classe, nom) {
+  ev.stopPropagation(); ev.preventDefault(); if (!X.ecriture) return;
+  const old = $('exEtuMenu'); if (old) old.remove();
+  const p = { id, classe, nom }, k = id || (classe + '|' + nom), abs = !!(S().absents && S().absents[k]), tt = estTT(p);
+  const m = document.createElement('div'); m.id = 'exEtuMenu';
+  m.style.cssText = `position:fixed;z-index:100000;left:${Math.min(ev.clientX, innerWidth - 270)}px;top:${Math.min(ev.clientY + 6, innerHeight - 170)}px;width:260px;background:#fff;border:1.5px solid #1A4E8A;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;font-size:13px`;
+  const a = `'${esc(id)}','${esc(classe)}','${esc(nom)}'`;
+  m.innerHTML = `<div style="font-weight:900;color:#1A4E8A">${esc(nomTri(nom))}</div><div style="color:#64748b;font-size:11.5px;margin-bottom:8px">${esc(classe)}${tt ? ' · TT' : ''}${abs ? ' · noté absent' : ''}</div>
+    <button class="ex-b sm" style="width:100%;margin-bottom:5px;${abs ? '' : 'background:#fee2e2;border-color:#dc2626;color:#7f1d1d'}" onclick="document.getElementById('exEtuMenu').remove();EXSIM.absBascule(${a})">${abs ? '↺ Rétablir (présent)' : '🚫 Noter absent — retirer des plans et émargements'}</button>
+    <button class="ex-b sm" style="width:100%;margin-bottom:5px;background:#fef9c3;border-color:#eab308;color:#713f12" onclick="document.getElementById('exEtuMenu').remove();EXSIM.ttBascule(${a})">${tt ? '⏱ Retirer le tiers temps' : '⏱ Donner un tiers temps'}</button>
+    <button class="ex-b sm" style="width:100%" onclick="document.getElementById('exEtuMenu').remove()">Fermer</button>`;
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('click', function f(e) { const x = $('exEtuMenu'); if (x && !x.contains(e.target)) x.remove(); document.removeEventListener('click', f); }), 0);
+}
 function absFiltre(v) { X.absFiltre = v; garderScroll(); const i = $('exAbsF'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
 // retire (ou rétablit) un étudiant : purge immédiate de la proposition / optimisation, place libérée
 function absBascule(id, classe, nom, sansRendu) {
@@ -1745,7 +1760,7 @@ function planHtml(g, echelle, kg) {
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}${suppr}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
       return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
-        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Glisser vers une autre place ou une autre salle"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
+        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Cliquer : absent / tiers temps — glisser : changer de place"` : X.ecriture ? 'style="cursor:pointer" title="Cliquer : absent / tiers temps"' : ''} ${X.ecriture ? `onclick="EXSIM.etuMenu(event,'${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
 function legendeGroupe(g) {   // une classe n'apparaît qu'une fois, avec tous ses créneaux de la demi-journée
@@ -2074,7 +2089,7 @@ function vEmargSalle(g, k) {
       <button class="ex-b sm ora" onclick="EXSIM.pdfEmargement(${k})">⬇ PDF de cette salle</button></div>
     <div class="mt-2">${legendeGroupe(g)}</div>
     <table class="ex-tbl mt-2"><thead><tr><th style="width:44px">Place</th><th>Candidat</th><th>Classe</th><th>Épreuves · horaires</th><th style="width:180px">Émargement</th></tr></thead><tbody>
-    ${L.map(p => `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td style="text-align:center"><b>${p.s + 1}</b></td><td><b>${esc(nomTri(p.nom))}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}</td><td><span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)}</td>
+    ${L.map(p => `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td style="text-align:center"><b>${p.s + 1}</b></td><td><b ${X.ecriture ? `style="cursor:pointer" title="Cliquer : absent / tiers temps" onclick="EXSIM.etuMenu(event,'${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"` : ''}>${esc(nomTri(p.nom))}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}</td><td><span class="ex-dot" style="display:inline-block;background:${couleur(p.classe)}"></span> ${esc(p.classe)}</td>
       <td class="text-xs">${(g.places || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g; return esc((P.matiere || 'Épreuve') + ' ' + horaires(q, P.a0, P.a1)); }).join('<br>')}</td><td style="height:34px"></td></tr>`).join('')}</tbody></table></div>`;
 }
 function vPlan(g, k) {
@@ -2533,5 +2548,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
