@@ -1748,7 +1748,7 @@ async function retirerOptim() {
 function planHtml(g, echelle, kg) {
   const G = sieges(g.salleId), occ = {}; (g.places || []).forEach((p, idx) => { const o = (occ[p.s] = occ[p.s] || []); if (!o.some(q => cleE(q, q) === cleE(p, p))) o.push(Object.assign({ idx }, p)); });
   const ttTxt = p => g.merged ? '+1/3 temps' : (g.places || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g, h = heuresTT(P.a0, P.a1); return m2h(h[0]) + '–' + m2h(h[1]); }).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
-  const dnd = kg != null && X.ecriture && !vueEDT(), bad = new Set(alertesPlan(g).seats);
+  const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats);
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
   const pt = p => g.parts.find(q => q.epId === p.epId) || { a0: g.a0, a1: g.a1 };
@@ -1782,6 +1782,7 @@ function alertesPlan(g) {
     for (let q = 0; q + 1 < d.length; q++) {
       const A = (g.places || []).filter(p => p.s === d[q]), B = (g.places || []).filter(p => p.s === d[q + 1]);
       A.forEach(a => B.forEach(b => { const x = pt(a.epId), y = pt(b.epId); if (!ov(x.a0, x.a1, y.a0, y.a1)) return;
+        if (vueEDT() && a.epId === b.epId) return;   // onglet Plans de classe : pas encore optimisé, voisins d'une même épreuve normaux
         if (a.epId === b.epId || niveau(a.classe) === niveau(b.classe)) { txt.push(`Bureau ${n + 1} (places ${d[q] + 1}-${d[q + 1] + 1}) : ${nomCourt(a.nom)} et ${nomCourt(b.nom)} ${a.epId === b.epId ? 'passent la même épreuve' : 'sont de la même année'} côte à côte`); seats.push(d[q], d[q + 1]); } }));
     }
   });
@@ -1825,6 +1826,18 @@ function pDrop(ev, k2, seat) {
   if (String(ev.dataTransfer.getData('text/plain')).startsWith('prof|')) return;   // bureau du prof : géré par la salle (profDrop)
   ev.stopPropagation();
   const d0 = String(ev.dataTransfer.getData('text/plain')).split('|'), GG = grpSrc(), R0 = S().optim || X.prop;
+  if (vueEDT()) {   // onglet Plans de classe : la retouche est mémorisée (salle + place) et le plan recalculé depuis l'emploi du temps
+    const a = GG[+d0[0]], b = GG[k2], P1 = a && a.places[+d0[1]]; if (!P1 || !b) return;
+    if (a === b && P1.s === seat) { garderScroll(); return; }
+    if (b.jour !== a.jour || demiG(b) !== demiG(a)) { msg('Impossible : la salle cible doit être sur la même demi-journée.', false); garderScroll(); return; }
+    const EP = edtPl(), pj = a.jour + '|' + demiG(a) + '|', kA = cleE(P1, P1), Bq = b.places.find(q => q.s === seat && cleE(q, q) !== kA), kB = Bq && cleE(Bq, Bq);
+    const oter = k => Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + k)).forEach(x => delete EP.siege[x]);
+    oter(kA); if (kB) oter(kB);
+    if (a !== b) { EP.salle[pj + kA] = b.salleId; if (kB) EP.salle[pj + kB] = a.salleId; }
+    EP.siege[pj + b.salleId + '|' + kA] = seat; if (kB) EP.siege[pj + a.salleId + '|' + kB] = P1.s;
+    X.edtG = null; modifie();
+    msg(Bq ? `Échange : ${nomCourt(P1.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P1.nom)} → salle ${salle(b.salleId).num}, place ${seat + 1}`); garderScroll(); return;
+  }
   let g1, g2, P;
   if (d0[0][0] === 'm') {   // vue fusionnée (semaine) : on agit sur un jour où l'étudiant est présent, puis report sur les autres jours
     const m1 = X.mergeG[+d0[0].slice(1)], P0 = m1 && m1.places[+d0[1]], m2 = X.mergeG[+String(k2).slice(1)]; if (!P0 || !m2) return;
@@ -1966,9 +1979,12 @@ function groupesEDT() {
     const a0 = h2m(e.debut), a1 = h2m(e.fin), pt = partage(e);
     const E = presents(e.classe).map(x => ({ id: x.id, nom: x.nom })).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
     const n = effPresent(e.classe); while (E.length < n) E.push({ id: '', nom: 'Étudiant ' + (E.length + 1) });
-    let off = 0;
+    let off = 0; const dm = a0 < 12 * 60 ? 'matin' : 'aprem', parSalle = {}, EP = edtPl();
     e.salles.forEach((sa, i) => { const k = i === e.salles.length - 1 ? Math.max(0, E.length - off) : (pt[sa.id] || 0);
-      (parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sa.id] = parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sa.id] || []).push({ epId: e.id, classe: e.classe, matiere: e.matiere, a0, a1, n: k, etus: E.slice(off, off + k), surv: sa.surv || [], cren: sa.cren || {} }); off += k; });
+      E.slice(off, off + k).forEach(x => { const o = EP.salle[e.jour + '|' + dm + '|' + cleE(x, { classe: e.classe })], sid = o && salle(o) && salle(o).num ? o : sa.id; (parSalle[sid] = parSalle[sid] || []).push(x); }); off += k; });
+    e.salles.forEach(sa => { parSalle[sa.id] = parSalle[sa.id] || []; });
+    Object.keys(parSalle).forEach(sid => { const sa = e.salles.find(x => x.id === sid) || {}, L = parSalle[sid]; if (!L.length && !e.salles.some(x => x.id === sid)) return;
+      (parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sid] = parts[e.jour + '|' + (a0 < 12 * 60 ? 0 : 1) + '|' + sid] || []).push({ epId: e.id, classe: e.classe, matiere: e.matiere, a0, a1, n: L.length, etus: L, surv: sa.surv || [], cren: sa.cren || {} }); });
   });
   const G = [];
   Object.keys(parts).forEach(key => { const z = key.split('|'), j = +z[0], salleId = z.slice(2).join('|'), P = parts[key].sort((a, b) => a.a0 - b.a0);
@@ -1980,16 +1996,35 @@ function groupesEDT() {
     if (cls.length === 2) g.parts.forEach(p => { p.cote = cls.indexOf(p.classe); });
     if (cls.length <= 2) placerB(g);
     if (cls.length > 2 || g.nonPlaces > 0) { g.parts.forEach(p => { delete p.cote; }); placer(g, { unSurDeux: true }); }
+    siegesEDT(g);
     g.pic = nbEtus(g); g.manque = g.surv.length ? 0 : 1;
     g.parts.forEach(p => { delete p.etus; delete p.surv; delete p.cren; });
   });
   return G.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
+}
+// retouches de l'onglet Plans de classe (enregistrées avec la simulation) : salle et place choisies à la main, par étudiant et demi-journée
+const edtPl = () => { const s = S(); s.edtPl = s.edtPl || {}; s.edtPl.salle = s.edtPl.salle || {}; s.edtPl.siege = s.edtPl.siege || {}; return s.edtPl; };
+function siegesEDT(g) {
+  const EP = edtPl(), pre = g.jour + '|' + demiG(g) + '|' + g.salleId + '|', nS = sieges(g.salleId).L.length;
+  Object.keys(EP.siege).filter(x => x.startsWith(pre)).forEach(x => { const kA = x.slice(pre.length), st = EP.siege[x], A = (g.places || []).filter(p => cleE(p, p) === kA);
+    if (!A.length || st == null || st >= nS || A[0].s === st) return; const old = A[0].s;
+    (g.places || []).filter(p => p.s === st && cleE(p, p) !== kA).forEach(p => { p.s = old; }); A.forEach(p => { p.s = st; }); });
+}
+function edtReinit() { if (!confirm('Revenir à la répartition et aux places calculées depuis l’emploi du temps ? Les déplacements faits à la main dans cet onglet seront effacés (les surveillants et les absents sont conservés).')) return;
+  S().edtPl = { salle: {}, siege: {} }; X.edtG = null; modifie(); msg('Places recalculées depuis l’emploi du temps.'); garderScroll(); }
+// surveillants de l'onglet Plans de classe = ceux de l'emploi du temps : on modifie directement les salles des épreuves concernées
+const edtSas = g => g.parts.map(p => { const e = S().epreuves.find(x => x.id === p.epId), sa = e && e.salles.find(x => x.id === g.salleId); return sa && { e, sa }; }).filter(Boolean);
+function edtSurvMaj(g, f, txt) {
+  const L = edtSas(g); if (!L.length) { msg('Cette salle n’est pas prévue dans l’emploi du temps de ces épreuves : ajoutez-la d’abord dans l’emploi du temps.', false); garderScroll(); return; }
+  L.forEach(({ sa }) => { sa.surv = sa.surv || []; sa.cren = sa.cren || {}; f(sa); });
+  X.edtG = null; modifie(); if (txt) msg(txt + ' — emploi du temps mis à jour'); garderScroll();
 }
 function vPlansEDT() {
   X.edtG = groupesEDT();
   const nO = S().epreuves.filter(estOral).length, sans = S().epreuves.filter(e => !estOral(e) && !e.salles.length).length;
   return `<div class="ex-card"><h3>🪑 Plans de classe — fidèles à l'emploi du temps</h3>
     <p class="text-sm" style="line-height:1.6">Chaque écrit est placé <b>dans les salles choisies dans l'emploi du temps</b>, avec la répartition des effectifs (demi-groupes compris) et les surveillants affectés. Deux épreuves dans la même salle : une à gauche, l'autre à droite de chaque bureau quand c'est possible. Aucune optimisation ici : pour regrouper et libérer des salles, voir l'onglet Optimisation.</p>
+    ${X.ecriture ? `<p class="text-xs" style="color:#1A4E8A">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée (place occupée = échange) · cliquez sur un nom pour le noter absent · 👁 les surveillants choisis ici sont reportés dans l’emploi du temps.${Object.keys(edtPl().salle).length + Object.keys(edtPl().siege).length ? ` <button class="ex-b sm" onclick="EXSIM.edtReinit()">↺ Annuler les déplacements manuels</button>` : ''}</p>` : ''}
     ${nO ? `<p class="text-xs text-gray-500">🗣 ${nO} oral(aux) non représenté(s).</p>` : ''}${sans ? `<p class="text-xs" style="color:#b45309">⚠ ${sans} écrit(s) sans salle dans l'emploi du temps.</p>` : ''}</div>`
     + plansTous({ groupes: X.edtG, params: {} });
 }
@@ -2004,7 +2039,7 @@ function vComparaison() {
   return `<div class="ex-card" id="exCmp" style="border-color:#6d28d9;background:#faf5ff"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#6d28d9">⧉ Comparaison côte à côte (${C.length}/3)</h3><span style="flex:1"></span>
       ${C.length < 3 && autres.length ? `<select style="height:30px;font-size:12px;max-width:300px" onchange="if(this.value)EXSIM.cmpBascule(this.value)"><option value="">+ Ajouter une salle de la même demi-journée…</option>${autres.map(g => `<option value="${esc(g.id)}">Salle ${esc(salle(g.salleId).num)} · ${[...new Set(g.parts.map(p => p.classe))].map(esc).join(' + ')}</option>`).join('')}</select>` : ''}
       <button class="ex-b sm" onclick="EXSIM.cmpVider()">Fermer la comparaison</button></div>
-    ${X.ecriture && !vueEDT() ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant d’une salle à l’autre : place vide = déplacement, place occupée = échange.</p>' : ''}
+    ${X.ecriture ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant d’une salle à l’autre : place vide = déplacement, place occupée = échange.</p>' : ''}
     <div style="display:flex;gap:12px;align-items:flex-start;overflow-x:auto">${C.map(g => { const k = kDe(g), G = sieges(g.salleId), a = alertesPlan(g);
       return `<div style="flex:0 0 auto;max-width:${larg + 20}px"><div class="flex items-center gap-1"><b style="color:#1A4E8A;font-size:13px">Salle ${esc(salle(g.salleId).num)}</b><span class="text-xs text-gray-500">${g.merged ? libDemi(g.demi) : m2h(g.a0) + '–' + m2h(g.a1)} · ${g.pic}/${capSalle(g.salleId)}</span><span style="flex:1"></span><button class="ex-b sm" style="padding:0 6px" title="Retirer de la comparaison" onclick="EXSIM.cmpBascule('${esc(g.id)}')">✕</button></div>
         <div class="text-xs mt-1">${legendeGroupe(g)}</div>${a.txt.length ? `<div class="text-xs" style="color:#b91c1c;margin-top:3px">⚠ ${a.txt.length} alerte(s)</div>` : ''}
@@ -2022,7 +2057,7 @@ function trousG(g) { const z = zoneG(g), W = (g.surv || []).map(x => fenG(g, x))
 function occupeAilleurs(sid, g, w) {
   const R = S().optim || X.prop, o = grpSrc().find(h => h !== g && h.jour === g.jour && (h.surv || []).includes(sid) && ov(...fenG(h, sid), w[0], w[1]));
   if (o) return 'surveille la salle ' + salle(o.salleId).num + ' (' + m2h(o.a0) + '–' + m2h(o.a1) + ')';
-  const e = S().epreuves.find(e => (!R || !R.epIds.includes(e.id)) && e.jour === g.jour && e.salles.some(sa => sa.surv.includes(sid) && ov(...fenR(Object.assign({ a0: h2m(e.debut), a1: h2m(e.fin) }, sa), sid), w[0], w[1])));
+  const e = S().epreuves.find(e => (vueEDT() ? (estOral(e) || !e.salles.length) : (!R || !R.epIds.includes(e.id))) && e.jour === g.jour && e.salles.some(sa => sa.surv.includes(sid) && ov(...fenR(Object.assign({ a0: h2m(e.debut), a1: h2m(e.fin) }, sa), sid), w[0], w[1])));
   return e ? 'surveille ' + e.classe + ' · ' + (e.matiere || 'épreuve') + (estOral(e) ? ' (oral)' : '') : '';
 }
 function vSurvG(g, k) {
@@ -2031,6 +2066,7 @@ function vSurvG(g, k) {
   const T = trousG(g);
   const chips = (g.surv || []).map(sid => { const w = fenG(g, sid), v = surv(sid), occ = occupeAilleurs(sid, g, w), dis = v && !dispoOk(v, g.jour, w[0], w[1]);
     return `<span class="ex-chip" style="gap:4px;${occ || dis ? 'border-color:#dc2626;background:#fef2f2' : ''}">👁 <b>${esc((v || { nom: '?' }).nom)}</b> ${sel(sid, 0, m2h(w[0]))}–${sel(sid, 1, m2h(w[1]))}${occ ? ` <span style="color:#b91c1c" title="${esc(occ)}">⛔ ${esc(occ)}</span>` : ''}${dis ? ' <span style="color:#b91c1c">⛔ indisponible</span>' : ''}
+      ${X.ecriture ? (LR => LR.length ? `<select style="height:24px;font-size:11px;width:auto;max-width:150px;padding:0 4px" title="Remplacer par un surveillant libre sur ce créneau" onchange="if(this.value)EXSIM.gSurvRemp(${k},'${esc(sid)}',this.value)"><option value="">🔁 Remplacer…</option>${LR.map(x => `<option value="${esc(x.id)}">${edtSurv().has(x.id) ? '★ ' : ''}${esc(x.nom)}</option>`).join('')}</select>` : '')(S().surveillants.filter(x => x.id !== sid && !(g.surv || []).includes(x.id) && dispoOk(x, g.jour, w[0], w[1]) && !occupeAilleurs(x.id, g, w)).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))) : ''}
       <button onclick="EXSIM.gSurvDel(${k},'${esc(sid)}')" title="Retirer">×</button></span>`; }).join(' ');
   const L = S().surveillants.filter(v => !(g.surv || []).includes(v.id)).map(v => { const w = T[0] || z, occ = occupeAilleurs(v.id, g, w), ok = dispoOk(v, g.jour, w[0], w[1]);
     return { v, rang: !occ && ok ? 0 : occ ? 1 : 2, lib: !occ && ok ? 'libre' : occ ? occ : 'indisponible' }; }).sort((a, b) => a.rang - b.rang || a.v.nom.localeCompare(b.v.nom, 'fr'));
@@ -2052,7 +2088,8 @@ function majSurvG(g) {
   propTouchee();
   garderScroll();
 }
-function gSurvAdd(k, sid) { const g = grpSrc()[k]; if (!g || vueEDT()) return; g.surv = g.surv || []; const T = trousG(g); g.surv.push(sid); g.cren = g.cren || {};
+function gSurvAdd(k, sid) { const g = grpSrc()[k]; if (!g) return;
+  if (vueEDT()) { const T = trousG(g), rel = (g.surv || []).length && T.length; edtSurvMaj(g, sa => { if (!sa.surv.includes(sid)) sa.surv.push(sid); if (rel) sa.cren[sid] = [m2h(T[0][0]), m2h(T[0][1])]; }, `${(surv(sid) || { nom: '?' }).nom} affecté(e) à la salle ${salle(g.salleId).num}`); return; } g.surv = g.surv || []; const T = trousG(g); g.surv.push(sid); g.cren = g.cren || {};
   if (g.surv.length > 1 && T.length) g.cren[sid] = [m2h(T[0][0]), m2h(T[0][1])];
   msg(`${(surv(sid) || { nom: '?' }).nom} affecté(e) à la salle ${salle(g.salleId).num}`); majSurvG(g); }
 function gSurvTous(mi, sid) {   // même surveillant sur tous les jours d'une salle (vue fusionnée), là où il n'y est pas déjà
@@ -2061,9 +2098,16 @@ function gSurvTous(mi, sid) {   // même surveillant sur tous les jours d'une sa
   msg(`${(surv(sid) || { nom: '?' }).nom} affecté(e) à la salle ${salle(m.salleId).num} tous les jours (${m.demi === 'matin' ? 'matin' : 'après-midi'})`);
   majSurvG(R.groupes[m.src[0]]);
 }
-function gSurvDel(k, sid) { const g = grpSrc()[k]; if (!g || vueEDT()) return; g.surv = (g.surv || []).filter(x => x !== sid); majSurvG(g); }
-function gSurvCren(k, sid, i, v) { const g = grpSrc()[k]; if (!g || vueEDT()) return; const z = zoneG(g), c = (g.cren && g.cren[sid] ? g.cren[sid] : [m2h(z[0]), m2h(z[1])]).slice(); c[i] = v;
+function gSurvRemp(k, old, sid) {   // changer de surveillant en gardant ses horaires
+  const g = grpSrc()[k]; if (!g) return; const txt = `${(surv(old) || { nom: '?' }).nom} → ${(surv(sid) || { nom: '?' }).nom} (salle ${salle(g.salleId).num})`;
+  if (vueEDT()) { edtSurvMaj(g, sa => { sa.surv = sa.surv.map(x => x === old ? sid : x); if (sa.cren[old]) { sa.cren[sid] = sa.cren[old]; delete sa.cren[old]; } }, txt); return; }
+  g.surv = (g.surv || []).map(x => x === old ? sid : x); if (g.cren && g.cren[old]) { g.cren[sid] = g.cren[old]; delete g.cren[old]; } msg(txt); majSurvG(g);
+}
+function gSurvDel(k, sid) { const g = grpSrc()[k]; if (!g) return;
+  if (vueEDT()) { edtSurvMaj(g, sa => { sa.surv = sa.surv.filter(x => x !== sid); delete sa.cren[sid]; }, `${(surv(sid) || { nom: '?' }).nom} retiré(e) de la salle ${salle(g.salleId).num}`); return; } g.surv = (g.surv || []).filter(x => x !== sid); majSurvG(g); }
+function gSurvCren(k, sid, i, v) { const g = grpSrc()[k]; if (!g) return; const z = zoneG(g), c = (g.cren && g.cren[sid] ? g.cren[sid] : [m2h(z[0]), m2h(z[1])]).slice(); c[i] = v;
   if (h2m(c[0]) >= h2m(c[1])) { msg('Créneau invalide : l’heure de fin doit suivre l’heure de début.', false); garderScroll(); return; }
+  if (vueEDT()) { edtSurvMaj(g, sa => { if (h2m(c[0]) === z[0] && h2m(c[1]) === z[1]) delete sa.cren[sid]; else sa.cren[sid] = c.slice(); }, ''); return; }
   g.cren = g.cren || {}; if (h2m(c[0]) === z[0] && h2m(c[1]) === z[1]) delete g.cren[sid]; else g.cren[sid] = c; majSurvG(g); }
 function plansTous(R) {
   const appl = !!S().optim, edt = vueEDT();
@@ -2109,9 +2153,9 @@ function vPlan(g, k) {
     ${X.ecriture && rangsSalle(g.salleId) ? `<button class="ex-b sm" title="Retirer le dernier bureau de la salle" onclick="EXSIM.dDeskDel('${esc(g.salleId)}')">➖ Bureau</button><button class="ex-b sm" title="Ajouter un bureau de 2 places" onclick="EXSIM.dDeskAdd('${esc(g.salleId)}')">➕ Bureau</button>` : ''}${dispoBtn(g.salleId)}<button class="ex-b sm ${(X.cmp || []).includes(g.id) ? 'vio' : ''}" title="Afficher cette salle côte à côte avec d'autres (3 max)" onclick="EXSIM.cmpBascule('${esc(g.id)}')">⧉ Comparer</button><button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${k})">⬇ PDF de ce plan</button></div>
     ${X.dispoOuv === g.salleId ? vDispo(g.salleId) : ''}
     <div class="mt-2">${legendeGroupe(g)}</div><p class="text-xs text-gray-400 mt-1">📐 ${esc(resumeDispo(g.salleId))}</p>
-    ${g.merged ? survJ : X.ecriture && !vueEDT() ? vSurvG(g, k) : `<p class="text-xs mt-1"><b style="color:#1A4E8A">👁 Surveillance :</b> ${esc(nomsSurv(g.surv || [], g))}${vueEDT() ? ' <span class="text-gray-400">(modifiable dans l’emploi du temps)</span>' : ''}</p>`}
+    ${g.merged ? survJ : X.ecriture ? vSurvG(g, k) : `<p class="text-xs mt-1"><b style="color:#1A4E8A">👁 Surveillance :</b> ${esc(nomsSurv(g.surv || [], g))}</p>`}
     ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
-    ${X.ecriture && !vueEDT() ? '<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée : place vide = déplacement, place occupée = échange. Le changement vaut pour toute la semaine.</p>' : ''}
+    ${X.ecriture ? `<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée : place vide = déplacement, place occupée = échange.${vueEDT() ? ' Cliquez sur un nom pour le noter absent.' : ' Le changement vaut pour toute la semaine.'}</p>` : ''}
     <div style="overflow:auto">${planHtml(g, null, k)}</div>
     <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})${L.some(estTT) ? ` · <span style="background:#fde047;border-radius:4px;padding:0 5px">${L.filter(estTT).length} TT</span>` : ''}</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th><th>Horaires</th><th>TT</th><th></th></tr></thead><tbody>${L.map(p => { return `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td><td>${esc(creneauxEtu(g, p))}</td>
       <td><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estTT(p) ? 'checked' : ''} onchange="EXSIM.ttBascule('${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"></td>
@@ -2473,7 +2517,7 @@ async function pdfRepartition() {
 }
 // Feuilles d'émargement par épreuve (une page par épreuve et par salle) : matière, candidat, horaires (TT), surveillant, signature
 function blocsEmargEpreuves() {
-  const s = S(), R = vueEDT() ? null : (s.optim || X.prop), out = [];
+  const s = S(), R = vueEDT() ? { groupes: X.edtG || (X.edtG = groupesEDT()), epIds: s.epreuves.filter(e => !estOral(e) && e.salles.length).map(e => e.id) } : (s.optim || X.prop), out = [];
   s.epreuves.slice().sort((a, b) => a.jour - b.jour || h2m(a.debut) - h2m(b.debut) || a.classe.localeCompare(b.classe, 'fr')).forEach(e => {
     const a0 = h2m(e.debut), a1 = h2m(e.fin), salles = [];
     if (R && R.epIds.includes(e.id)) R.groupes.forEach(g => { const L = (g.places || []).filter(p => p.epId === e.id).concat((g.restants || []).filter(p => p.epId === e.id).map(p => Object.assign({ classe: e.classe, s: null }, p)));
@@ -2554,5 +2598,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
