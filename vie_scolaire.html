@@ -212,10 +212,11 @@
               <th onclick="sortNotesBy('nom')" style="cursor:pointer;user-select:none">Étudiant <span id="sortIcon_nom"></span></th><th>Diplôme</th>
               <th onclick="sortNotesBy('classe')" style="cursor:pointer;user-select:none">Classe <span id="sortIcon_classe"></span></th><th>Année</th>
               <th>UE saisies</th><th>Points</th><th onclick="sortNotesBy('moy')" style="cursor:pointer;user-select:none">Moyenne <span id="sortIcon_moy"></span></th><th style="color:#7c3aed">Moy. Pro</th><th onclick="sortNotesBy('diff')" style="cursor:pointer;user-select:none">Différentiel <span id="sortIcon_diff"></span></th>
-              <th onclick="sortNotesBy('diffAdj')" style="cursor:pointer;user-select:none" title="DCG / DSCG : chaque UE éliminatoire (<6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Différentiel ajusté <span id="sortIcon_diffAdj"></span></th>
+              <th onclick="sortNotesBy('diffAdj')" style="cursor:pointer;user-select:none" title="Différentiel ajusté (UE éliminatoires &lt;6 supposées repassées à 10/20 : exclues du calcul)">Diff. ajusté (10/20) <span id="sortIcon_diffAdj"></span></th>
+              <th onclick="sortNotesBy('diffAdj6')" style="cursor:pointer;user-select:none" title="Différentiel ajusté à 6/20 : chaque UE éliminatoire (&lt;6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Diff. ajusté (6/20) <span id="sortIcon_diffAdj6"></span></th>
               <th>Résultat</th><th></th>
             </tr></thead>
-            <tbody id="notesTbody"><tr><td colspan="13" class="text-center text-gray-400 py-8">Sélectionnez des filtres et cliquez Afficher.</td></tr></tbody>
+            <tbody id="notesTbody"><tr><td colspan="14" class="text-center text-gray-400 py-8">Sélectionnez des filtres et cliquez Afficher.</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -2501,7 +2502,7 @@ async function loadNotes(){
     const diplome = document.getElementById('filterDiplome').value;
     if (!diplome) {
       allNotes = [];
-      document.getElementById('notesTbody').innerHTML='<tr><td colspan="13" class="text-center text-gray-400 py-8">Sélectionnez un diplôme pour afficher la liste.</td></tr>';
+      document.getElementById('notesTbody').innerHTML='<tr><td colspan="14" class="text-center text-gray-400 py-8">Sélectionnez un diplôme pour afficher la liste.</td></tr>';
       document.getElementById('statsPanel')?.classList.add('hidden');
       document.getElementById('matiereStatsPanel')?.classList.add('hidden');
       return;
@@ -2607,7 +2608,8 @@ function calcGroupStats(g){
   // Différentiel (diff) et différentiel ajusté (diffAdj) : accumulateurs séparés de la moyenne
   // générale (totalPts/totalCoeff), qui elle reste inchangée par tout ce qui suit.
   let diffPts=0, diffCoeff=0; // diff : exclut l'UE 14 (facultative) quand sa note est < 10
-  let adjPts=0, adjCoeff=0;   // diffAdj : hypothèse — chaque UE éliminatoire (<6), à repasser, est comptée à 6/20 (et non 10/20)
+  let adjPts=0, adjCoeff=0;   // diffAdj : exclut toute UE éliminatoire (<6) — hypothèse : repassée à 10/20
+  let adj6Pts=0, adj6Coeff=0; // diffAdj6 : hypothèse — chaque UE éliminatoire (<6), à repasser, obtiendra 6/20
   const btsRef = isBTS ? (refMatieres['BTS CG']||[]) : null;
   notesWithVal.forEach(n=>{
     const isNE = String(n.note).toUpperCase()==='NE';
@@ -2634,25 +2636,26 @@ function calcGroupStats(g){
       const isUE14Faible = matKey(n.matiere)===(g.diplome==='DSCG'?'ue8':'ue14') && noteNum<10;
       if (!isUE14Faible) {
         diffPts += p; diffCoeff += c;
-        if (noteNum>=6) { adjPts += p; adjCoeff += c; }
-        else { adjPts += 6 * c; adjCoeff += c; }   // UE éliminatoire à repasser : on suppose 6/20 (soit −4 pts par coeff)
+        if (noteNum>=6) { adjPts += p; adjCoeff += c; adj6Pts += p; adj6Coeff += c; }
+        else { adj6Pts += 6 * c; adj6Coeff += c; }   // UE éliminatoire à repasser : on suppose 6/20 (−4 pts par coeff)
       }
     }
   });
   const moy = totalCoeff>0 ? Math.round(totalPts/totalCoeff*100)/100 : null;
   const moyPro = proCoeff>0 ? Math.round(proPts/proCoeff*100)/100 : null;
-  let diff = null, diffAdj = null;
+  let diff = null, diffAdj = null, diffAdj6 = null;
   if (isBTS && moy!==null) diff = Math.round((moy-10)*100)/100;
   else if (isDCG && diffCoeff>0) {
     diff = Math.round((diffPts - diffCoeff*10)*100)/100;
     if (adjCoeff>0) diffAdj = Math.round((adjPts - adjCoeff*10)*100)/100;
+    if (adj6Coeff>0) diffAdj6 = Math.round((adj6Pts - adj6Coeff*10)*100)/100;
   }
-  return { totalPts, totalCoeff, moy, moyPro, diff, diffAdj, ueOk, ueElim, ueRecu, ueTotal };
+  return { totalPts, totalCoeff, moy, moyPro, diff, diffAdj, diffAdj6, ueOk, ueElim, ueRecu, ueTotal };
 }
 
 function renderNotesGrouped(){
   if (!allNotes.length) {
-    document.getElementById('notesTbody').innerHTML='<tr><td colspan="13" class="text-center text-gray-400 py-8">Sélectionnez un diplôme et cliquez Afficher.</td></tr>';
+    document.getElementById('notesTbody').innerHTML='<tr><td colspan="14" class="text-center text-gray-400 py-8">Sélectionnez un diplôme et cliquez Afficher.</td></tr>';
     document.getElementById('statsPanel')?.classList.add('hidden');
     document.getElementById('matiereStatsPanel')?.classList.add('hidden');
     return;
@@ -2675,8 +2678,8 @@ function renderNotesGrouped(){
   if (qClasses.length) groups = groups.filter(g=>qClasses.includes(g.classe));
   updateSaisieCounter(groups, qDiplome, qClasses, qAnnee);
   const tbody = document.getElementById('notesTbody');
-  if (!groups.length){ tbody.innerHTML='<tr><td colspan="13" class="text-center text-gray-400 py-8">Aucune note trouvée. Vérifiez les filtres.</td></tr>'; return; }
-  ['nom','classe','moy','diff','diffAdj'].forEach(c=>{
+  if (!groups.length){ tbody.innerHTML='<tr><td colspan="14" class="text-center text-gray-400 py-8">Aucune note trouvée. Vérifiez les filtres.</td></tr>'; return; }
+  ['nom','classe','moy','diff','diffAdj','diffAdj6'].forEach(c=>{
     const el = document.getElementById('sortIcon_'+c);
     if (el) el.textContent = notesSortBy===c ? (notesSortDir>0?'▲':'▼') : '';
   });
@@ -2685,7 +2688,7 @@ function renderNotesGrouped(){
   const groupsWithStats = groups.map(g=>({ g, stats: calcGroupStats(g) }));
   const groupsByKey = {}; // pour openClasseEditModal (évite d'échapper les données dans l'attribut onclick)
   groupsWithStats.sort((a,b)=>{
-    if (notesSortBy==='diff' || notesSortBy==='diffAdj' || notesSortBy==='moy') {
+    if (notesSortBy==='diff' || notesSortBy==='diffAdj' || notesSortBy==='diffAdj6' || notesSortBy==='moy') {
       const da=a.stats[notesSortBy], db=b.stats[notesSortBy];
       if (da===null && db===null) return 0;
       if (da===null) return 1;   // valeurs manquantes toujours en fin de liste
@@ -2696,7 +2699,7 @@ function renderNotesGrouped(){
     return notesSortDir*((a.g.nomPrenom||'').localeCompare(b.g.nomPrenom||''));
   });
   groupsWithStats.forEach(({g, stats})=>{
-    const {totalPts, moy, moyPro, diff, diffAdj, ueOk, ueElim, ueRecu, ueTotal} = stats;
+    const {totalPts, moy, moyPro, diff, diffAdj, diffAdj6, ueOk, ueElim, ueRecu, ueTotal} = stats;
     const nbUE = ueTotal || g.notes.filter(n=>n.note!==null&&n.note!==undefined&&n.note!=='').length;
     const isDCGrow = g.diplome==='DCG'||g.diplome==='DSCG';
     const diffHtml = diff===null?'—': diff>=0
@@ -2705,6 +2708,9 @@ function renderNotesGrouped(){
     const diffAdjHtml = diffAdj===null?'—': diffAdj>=0
       ? `<span style="color:#15803d;font-weight:700">+${diffAdj}</span>`
       : `<span style="color:#dc2626;font-weight:700">${diffAdj}</span>`;
+    const diffAdj6Html = diffAdj6===null?'—': diffAdj6>=0
+      ? `<span style="color:#15803d;font-weight:700">+${diffAdj6}</span>`
+      : `<span style="color:#dc2626;font-weight:700">${diffAdj6}</span>`;
     const anneeLabel = g.annees.length>1 ? g.annees[0]+'→'+g.annees[g.annees.length-1] : (g.annees[0]||'—');
     const latestAnnee = g.annees[g.annees.length-1]||'';
     const gkey = g.idEtu+'_'+g.diplome;
@@ -2731,6 +2737,7 @@ function renderNotesGrouped(){
       <td>${isBTSrow?(moyPro!==null?`<span style="color:#7c3aed;font-weight:700">${moyPro.toFixed(2)}/20</span>`:'<span style="color:#9ca3af;font-size:0.75rem">—</span>'):''}  </td>
       <td>${diffHtml}</td>
       <td>${isDCGrow ? diffAdjHtml : '<span style="color:#9ca3af;font-size:0.75rem">—</span>'}</td>
+      <td>${isDCGrow ? diffAdj6Html : '<span style="color:#9ca3af;font-size:0.75rem">—</span>'}</td>
       <td>${isBTSrow
         ? `<div style="display:flex;flex-direction:column;gap:2px">
              <div style="display:flex;align-items:center;gap:3px"><span style="font-size:0.58rem;color:#9ca3af;font-weight:700;text-transform:uppercase;white-space:nowrap">Prov.</span>${badgeRes(btsProvDisplay)}</div>
@@ -2753,7 +2760,7 @@ function renderNotesGrouped(){
       </td>
     </tr>
     <tr id="detail_${gid}" style="display:none">
-      <td colspan="13" style="padding:0;background:#f8fafc">
+      <td colspan="14" style="padding:0;background:#f8fafc">
         <table style="width:100%;background:transparent">
           <thead><tr style="background:#f1f5f9"><th></th><th>Année</th><th>Matière</th><th>Note</th><th>Coeff</th><th>Points</th><th>Résultat</th><th></th></tr></thead>
           <tbody>${(()=>{
@@ -2902,7 +2909,7 @@ function computeAndShowStats(groups){
   const nbUEObl = qDiplome==='DCG'?13:6;
 
   const students = groups.map(g=>{
-    const {totalPts,moy,moyPro,diff,diffAdj,ueOk,ueElim,ueRecu,ueTotal}=calcGroupStats(g);
+    const {totalPts,moy,moyPro,diff,diffAdj,diffAdj6,ueOk,ueElim,ueRecu,ueTotal}=calcGroupStats(g);
     let resultatAuto = g.resultat||'En cours';
     let resultatManuel = '';
     let noteUE = null;
@@ -2947,7 +2954,7 @@ function computeAndShowStats(groups){
 
     return {nomPrenom:g.nomPrenom,classe:g.classe,idEtu:g.idEtu,diplome:g.diplome,
             lastAnnee:g.lastAnnee||'',
-            totalPts,moy,moyPro,diff,diffAdj,ueOk,ueElim,ueRecu,ueTotal,
+            totalPts,moy,moyPro,diff,diffAdj,diffAdj6,ueOk,ueElim,ueRecu,ueTotal,
             allMandatoryUE: hasAllMandatoryUE(g),
             resultat,resultatAuto,resultatManuel,noteUE,postRattResult};
   }).sort((a,b)=>{
@@ -3066,7 +3073,7 @@ function computeAndShowStats(groups){
       '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moy. Générale')+(hasProCol?'<th>Moy. Pro</th>':'')+'<th>Statut Auto</th><th>Statut Définitif</th>'+exclHead+'<th></th>';
   } else if (isDCGstats){
     document.querySelector('#statsPanel table thead tr').innerHTML=
-      '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moyenne')+'<th>Validées ✔</th><th>Reçues ≈</th><th>Éliminées ✘</th><th>Différentiel</th><th title="Chaque UE éliminatoire (<6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Différentiel ajusté</th><th>Résultat</th>'+exclHead+'<th></th>';
+      '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moyenne')+'<th>Validées ✔</th><th>Reçues ≈</th><th>Éliminées ✘</th><th>Différentiel</th><th title="Différentiel ajusté (UE éliminatoires &lt;6 supposées repassées à 10/20 : exclues du calcul)">Diff. ajusté (10/20)</th><th title="Différentiel ajusté à 6/20 : chaque UE éliminatoire (&lt;6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Diff. ajusté (6/20)</th><th>Résultat</th>'+exclHead+'<th></th>';
   } else {
     document.querySelector('#statsPanel table thead tr').innerHTML=
       '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moy. Générale')+'<th>Résultat</th>'+exclHead+'<th></th>';
@@ -3090,6 +3097,7 @@ function computeAndShowStats(groups){
       : `<td style="font-weight:900;color:#dc2626;font-size:0.7rem">—</td>`;
     const diffHtml=x.diff===null?'—':x.diff>=0?`<span style="color:#15803d;font-weight:700">+${x.diff}</span>`:`<span style="color:#dc2626;font-weight:700">${x.diff}</span>`;
     const diffAdjHtml=x.diffAdj===null?'—':x.diffAdj>=0?`<span style="color:#15803d;font-weight:700">+${x.diffAdj}</span>`:`<span style="color:#dc2626;font-weight:700">${x.diffAdj}</span>`;
+    const diffAdj6Html=x.diffAdj6===null||x.diffAdj6===undefined?'—':x.diffAdj6>=0?`<span style="color:#15803d;font-weight:700">+${x.diffAdj6}</span>`:`<span style="color:#dc2626;font-weight:700">${x.diffAdj6}</span>`;
     const safeNom=(x.nomPrenom||'').replace(/'/g,"\\'");
     // Bouton édition : BTS uniquement pour Rattrapage (Admis/Recalé sont déterminés automatiquement)
     const canEdit = canWrite('notes') && (!isBTSstats || x.resultatAuto==='Rattrapage');
@@ -3141,7 +3149,7 @@ function computeAndShowStats(groups){
       <td style="font-weight:700;color:#1A4E8A">${x.ueOk}/${nbUEObl}</td>
       <td style="color:#d97706;font-weight:700">${x.ueRecu||0}≈</td>
       <td style="color:#dc2626;font-weight:700">${x.ueElim||0}✘</td>
-      <td>${diffHtml}</td><td>${diffAdjHtml}</td><td>${badgeRes(x.resultat)}</td>${exclTds}<td>${editBtn}</td></tr>`); return; }
+      <td>${diffHtml}</td><td>${diffAdjHtml}</td><td>${diffAdj6Html}</td><td>${badgeRes(x.resultat)}</td>${exclTds}<td>${editBtn}</td></tr>`); return; }
     rowsHtml.push(`<tr${rowStyle}>
       ${rangCell}
       <td style="font-weight:600">${x.nomPrenom}</td><td>${x.classe}</td>
@@ -3325,7 +3333,7 @@ function closeRelevesModal(){ document.getElementById('relevesModal').classList.
 // Tri du tableau groupé Notes : 'nom'/'classe' (alpha), 'moy'/'diff'/'diffAdj' (numérique)
 function sortNotesBy(col){
   if (notesSortBy===col) notesSortDir = -notesSortDir;
-  else { notesSortBy = col; notesSortDir = (col==='diff'||col==='diffAdj'||col==='moy') ? -1 : 1; } // valeurs numériques : plus grand d'abord par défaut
+  else { notesSortBy = col; notesSortDir = (col==='diff'||col==='diffAdj'||col==='diffAdj6'||col==='moy') ? -1 : 1; } // valeurs numériques : plus grand d'abord par défaut
   renderNotesGrouped();
 }
 
@@ -3366,7 +3374,7 @@ function _prepareNotesExportData(){
 
   // Pré-calcul des statuts pour chaque étudiant
   const groupStats = groups.map(g=>{
-    const {totalPts, moy, moyPro, diff, diffAdj, ueElim} = calcGroupStats(g);
+    const {totalPts, moy, moyPro, diff, diffAdj, diffAdj6, ueElim} = calcGroupStats(g);
     let autoRes = '', defRes = '';
     if (isBTSexport){
       autoRes = calcBTSResultatAuto(moy, moyPro);
@@ -3378,7 +3386,7 @@ function _prepareNotesExportData(){
       else if (moy !== null) { defRes = (ueElim===0 && moy>=10) ? 'Admis' : 'Recalé'; autoRes = defRes; }
       else { defRes = 'En cours'; autoRes = 'En cours'; }
     }
-    return {g, totalPts, moy, moyPro, diff, diffAdj, autoRes, defRes, lastAnnee: g.lastAnnee||''};
+    return {g, totalPts, moy, moyPro, diff, diffAdj, diffAdj6, autoRes, defRes, lastAnnee: g.lastAnnee||''};
   }).sort((a,b)=>(a.g.nomPrenom||'').localeCompare(b.g.nomPrenom||''));
 
   // Pour DCG sans filtre UE + avec année : restreindre aux étudiants ayant TOUTES les UE
@@ -3422,15 +3430,16 @@ function exportNotesCSV(){
   if (!d){ toast('Aucune donnée à exporter.',false); return; }
   const { dataUEs, isBTSexport, groupStats, btsExtraCols, noteByUEForGroup, stats } = d;
 
-  const header = ['NOM','DIPLOME','ANNEE', ...dataUEs, 'TOTAL POINTS','MOYENNE GÉNÉRALE', ...btsExtraCols, 'DIFFÉRENTIEL', 'DIFFÉRENTIEL AJUSTÉ'];
+  const header = ['NOM','DIPLOME','ANNEE', ...dataUEs, 'TOTAL POINTS','MOYENNE GÉNÉRALE', ...btsExtraCols, 'DIFFÉRENTIEL', 'DIFFÉRENTIEL AJUSTÉ (10/20)', 'DIFFÉRENTIEL AJUSTÉ (6/20)'];
   const rows = [header];
 
   const matiereAgg = {}; // matKey(ue) -> {sum, n} — pour la ligne "Moyenne par matière"
-  groupStats.forEach(({g, totalPts, moy, moyPro, diff, diffAdj, autoRes, defRes})=>{
+  groupStats.forEach(({g, totalPts, moy, moyPro, diff, diffAdj, diffAdj6, autoRes, defRes})=>{
     const noteByUE = noteByUEForGroup(g);
     const anneeLabel = g.annees.length>1 ? g.annees.join('/') : (g.annees[0]||'—');
     const diffLabel  = diff===null?'—':(diff>=0?'+'+diff:String(diff));
     const diffAdjLabel = diffAdj===null?'—':(diffAdj>=0?'+'+diffAdj:String(diffAdj));
+    const diffAdj6Label = diffAdj6===null||diffAdj6===undefined?'—':(diffAdj6>=0?'+'+diffAdj6:String(diffAdj6));
     const extraVals = isBTSexport
       ? [moyPro!==null?moyPro.toFixed(2):'—', autoRes||'—', defRes||'—']
       : [defRes];
@@ -3453,6 +3462,7 @@ function exportNotesCSV(){
       ...extraVals,
       diffLabel,
       diffAdjLabel,
+      diffAdj6Label,
     ]);
   });
 
@@ -3546,7 +3556,7 @@ const _XL_STYLES = `<Styles>
 // portent sur tout son historique DCG, meilleure note retenue par UE).
 function _buildSheetRecap(d){
   const { qDiplome, qAnnee, qClasses, dataUEs, isBTSexport, groupStats, btsExtraCols, noteByUEForGroup, stats } = d;
-  const header = ['Nom', 'Classe', 'Année', ...dataUEs, 'Total pts', 'Moyenne', ...btsExtraCols, 'Différentiel', 'Différentiel ajusté'];
+  const header = ['Nom', 'Classe', 'Année', ...dataUEs, 'Total pts', 'Moyenne', ...btsExtraCols, 'Différentiel', 'Différentiel ajusté (10/20)', 'Différentiel ajusté (6/20)'];
   const colCount = header.length;
   const titreParts = [qDiplome, qAnnee, ...qClasses].filter(Boolean).join(' · ') || 'Toutes promotions';
   let rows = '';
@@ -3556,7 +3566,7 @@ function _buildSheetRecap(d){
   rows += _XL.row(header.map(h=>_XL.s('sHeader',h)).join(''));
 
   const matiereAgg = {};
-  groupStats.forEach(({g, totalPts, moy, moyPro, diff, diffAdj, autoRes, defRes}, idx)=>{
+  groupStats.forEach(({g, totalPts, moy, moyPro, diff, diffAdj, diffAdj6, autoRes, defRes}, idx)=>{
     const noteByUE = noteByUEForGroup(g);
     const anneeLabel = g.annees.length>1 ? g.annees.join('/') : (g.annees[0]||'—');
     const zA = idx%2===0 ? 'sNameA' : 'sNameB', zC = idx%2===0 ? 'sCenterA' : 'sCenterB';
@@ -3578,7 +3588,7 @@ function _buildSheetRecap(d){
     } else {
       cells += _XL.s(_XL.badgeStyle(defRes), defRes||'En cours');
     }
-    [diff, diffAdj].forEach(v=>{ cells += _XL.s(v===null?'sGray':(v>=0?'sGreen':'sRed'), v===null?'—':(v>=0?'+'+v:String(v))); });
+    [diff, diffAdj, diffAdj6].forEach(v=>{ cells += _XL.s(v===null?'sGray':(v>=0?'sGreen':'sRed'), v===null?'—':(v>=0?'+'+v:String(v))); });
     rows += _XL.row(cells);
   });
 
@@ -3614,7 +3624,7 @@ function _buildSheetRecap(d){
 // ce seul sous-ensemble (pas de report de l'historique cumulatif de la feuille 1).
 function _buildSheetAnneeCourante(d){
   const { qDiplome, qAnnee, qClasses, dataUEs, isBTSexport, groupStats, btsExtraCols } = d;
-  const header = ['Nom', 'Classe', 'Année', ...dataUEs, 'Total pts', 'Moyenne', ...btsExtraCols, 'Différentiel', 'Différentiel ajusté'];
+  const header = ['Nom', 'Classe', 'Année', ...dataUEs, 'Total pts', 'Moyenne', ...btsExtraCols, 'Différentiel', 'Différentiel ajusté (10/20)', 'Différentiel ajusté (6/20)'];
   const colCount = header.length;
   let rows = '';
   rows += _XL.row(_XL.s('sTitle','HECG — Notes saisies '+(qAnnee||'(sélectionnez une année)'), colCount-1));
@@ -3634,7 +3644,7 @@ function _buildSheetAnneeCourante(d){
     if (!notesAnnee.length) return; // rien de réel pour cette année (tout doublon, ou pas concerné)
     // Réutilise calcGroupStats sur ce seul sous-ensemble : mêmes règles (meilleure note par UE,
     // UE14 bonus, différentiel ajusté...) qu'ailleurs dans l'application, appliquées à l'année seule.
-    const { totalPts, moy, diff, diffAdj } = calcGroupStats({ diplome: g.diplome, notes: notesAnnee });
+    const { totalPts, moy, diff, diffAdj, diffAdj6 } = calcGroupStats({ diplome: g.diplome, notes: notesAnnee });
     const noteByUE = {};
     notesAnnee.forEach(n=>{ noteByUE[matKey(n.matiere)] = n; });
     const zA = idx%2===0 ? 'sNameA' : 'sNameB', zC = idx%2===0 ? 'sCenterA' : 'sCenterB';
@@ -3650,7 +3660,7 @@ function _buildSheetAnneeCourante(d){
     cells += _XL.s(zC, totalPts!==null?totalPts.toFixed(2):'—');
     cells += _XL.s(moy===null?'sGray':_XL.noteStyle(moy), moy===null?'—':moy.toFixed(2));
     btsExtraCols.forEach(()=>{ cells += _XL.s(zC,'—'); }); // statut non pertinent sur un sous-ensemble partiel
-    [diff, diffAdj].forEach(v=>{ cells += _XL.s(v===null?'sGray':(v>=0?'sGreen':'sRed'), v===null?'—':(v>=0?'+'+v:String(v))); });
+    [diff, diffAdj, diffAdj6].forEach(v=>{ cells += _XL.s(v===null?'sGray':(v>=0?'sGreen':'sRed'), v===null?'—':(v>=0?'+'+v:String(v))); });
     rows += _XL.row(cells);
     idx++;
   });
@@ -3660,7 +3670,7 @@ function _buildSheetAnneeCourante(d){
     // Ligne de synthèse : moyenne par UE, sur ce seul sous-ensemble (notes réelles de l'année)
     let moyCells = _XL.s('sMoyLabel','MOYENNE PAR UE', 2);
     dataUEs.forEach(ue=>{ const agg=matiereAgg[matKey(ue)]; moyCells += _XL.s('sMoyVal', agg&&agg.n?(agg.sum/agg.n).toFixed(2):'—'); });
-    const trailing = 2 + btsExtraCols.length + 2; // total pts, moyenne, [extras], diff, diffAdj
+    const trailing = 2 + btsExtraCols.length + 3; // total pts, moyenne, [extras], diff, diffAdj, diffAdj6
     moyCells += `<Cell ss:StyleID="sMoyVal" ss:MergeAcross="${trailing-1}"/>`;
     rows += _XL.row(moyCells);
   }
