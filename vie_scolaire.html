@@ -2630,7 +2630,8 @@ function calcGroupStats(g){
       else ueElim++;
       // UE 14 (facultative, ex-"Espagnol des affaires"/LV2) : ne compte dans AUCUN différentiel
       // quand la note est < 10 — bonus uniquement, jamais de pénalité pour cette UE optionnelle.
-      const isUE14Faible = matKey(n.matiere)==='ue14' && noteNum<10;
+      // DSCG : l'UE 8 (LV2) est la facultative ; DCG : l'UE 14
+      const isUE14Faible = matKey(n.matiere)===(g.diplome==='DSCG'?'ue8':'ue14') && noteNum<10;
       if (!isUE14Faible) {
         diffPts += p; diffCoeff += c;
         if (noteNum>=6) { adjPts += p; adjCoeff += c; } // + règle générale : <6 = éliminatoire, exclue de l'ajusté
@@ -3875,7 +3876,7 @@ function exportSaisieXLSX(){
 function hasAllMandatoryUE(g){
   const isDCG = g.diplome==='DCG', isDSCG = g.diplome==='DSCG';
   if (!isDCG && !isDSCG) return true;
-  const nbObl = isDCG ? 13 : 6;
+  const nbObl = isDCG ? 13 : 7;   // DSCG : UE 1 à 7 (UE 6 Anglais, UE 7 Mémoire) ; UE 8 LV2 facultative
   const keys = new Set(g.notes.filter(n=>n.note!==null&&n.note!==undefined&&n.note!=='').map(n=>matKey(n.matiere)));
   for (let i=1;i<=nbObl;i++){ if (!keys.has('ue'+i)) return false; }
   return true;

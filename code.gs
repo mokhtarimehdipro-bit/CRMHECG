@@ -9294,7 +9294,7 @@ function handleGetStatsNotes(p, ss) {
       var diff = null;
       if (isBTS && moyGen !== null) diff = Math.round((moyGen-10)*100)/100;
       else if ((isDCG||isDSCG) && tc > 0) diff = Math.round((tp - tc*10)*100)/100;
-      var nbUEObl = isDCG ? 13 : (isDSCG ? 6 : 0);
+      var nbUEObl = isDCG ? 13 : (isDSCG ? 7 : 0);   // DSCG : UE 1-7 obligatoires (6 Anglais, 7 Mémoire), UE 8 LV2 facultative
       // Résultat automatique
       var resultatAuto = "";
       if (isBTS && moyGen !== null) {
@@ -11177,14 +11177,15 @@ function seederReferentielMatieres() {
     ["DCG","UE 12 - Anglais des affaires",                      "principale",1],
     ["DCG","UE 13 - Relations professionnelles",                "principale",1],
     ["DCG","UE 14 - LV2",                                       "facultative",1],
-    // DSCG — 6 UE obligatoires + UE7 facultative
+    // DSCG — 7 UE obligatoires (UE 6 Anglais, UE 7 Mémoire) + UE 8 LV2 facultative
     ["DSCG","UE 1 - Gestion juridique, fiscale et sociale",     "principale",1],
     ["DSCG","UE 2 - Finance",                                   "principale",1],
     ["DSCG","UE 3 - Management et contrôle de gestion",         "principale",1],
     ["DSCG","UE 4 - Comptabilité et audit",                     "principale",1],
     ["DSCG","UE 5 - Management des systèmes d'information",     "principale",1],
-    ["DSCG","UE 6 - Relations professionnelles",                "principale",1],
-    ["DSCG","UE 7 - Langue vivante étrangère",                  "facultative",1],
+    ["DSCG","UE 6 - Anglais des affaires",                      "principale",1],
+    ["DSCG","UE 7 - Mémoire",                                   "principale",1],
+    ["DSCG","UE 8 - LV2",                                       "facultative",1],
   ];
   ws.getRange(2, 1, rows.length, 4).setValues(rows);
   console.log("✅ seederReferentielMatieres : " + rows.length + " matières initialisées.");
