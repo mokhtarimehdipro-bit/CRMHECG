@@ -212,7 +212,7 @@
               <th onclick="sortNotesBy('nom')" style="cursor:pointer;user-select:none">Étudiant <span id="sortIcon_nom"></span></th><th>Diplôme</th>
               <th onclick="sortNotesBy('classe')" style="cursor:pointer;user-select:none">Classe <span id="sortIcon_classe"></span></th><th>Année</th>
               <th>UE saisies</th><th>Points</th><th onclick="sortNotesBy('moy')" style="cursor:pointer;user-select:none">Moyenne <span id="sortIcon_moy"></span></th><th style="color:#7c3aed">Moy. Pro</th><th onclick="sortNotesBy('diff')" style="cursor:pointer;user-select:none">Différentiel <span id="sortIcon_diff"></span></th>
-              <th onclick="sortNotesBy('diffAdj')" style="cursor:pointer;user-select:none" title="DCG : exclut les UE éliminatoires (<6), qui seront de toute façon repassées">Différentiel ajusté <span id="sortIcon_diffAdj"></span></th>
+              <th onclick="sortNotesBy('diffAdj')" style="cursor:pointer;user-select:none" title="DCG / DSCG : chaque UE éliminatoire (<6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Différentiel ajusté <span id="sortIcon_diffAdj"></span></th>
               <th>Résultat</th><th></th>
             </tr></thead>
             <tbody id="notesTbody"><tr><td colspan="13" class="text-center text-gray-400 py-8">Sélectionnez des filtres et cliquez Afficher.</td></tr></tbody>
@@ -2607,7 +2607,7 @@ function calcGroupStats(g){
   // Différentiel (diff) et différentiel ajusté (diffAdj) : accumulateurs séparés de la moyenne
   // générale (totalPts/totalCoeff), qui elle reste inchangée par tout ce qui suit.
   let diffPts=0, diffCoeff=0; // diff : exclut l'UE 14 (facultative) quand sa note est < 10
-  let adjPts=0, adjCoeff=0;   // diffAdj : en plus, exclut toute UE éliminatoire (<6)
+  let adjPts=0, adjCoeff=0;   // diffAdj : hypothèse — chaque UE éliminatoire (<6), à repasser, est comptée à 6/20 (et non 10/20)
   const btsRef = isBTS ? (refMatieres['BTS CG']||[]) : null;
   notesWithVal.forEach(n=>{
     const isNE = String(n.note).toUpperCase()==='NE';
@@ -2634,7 +2634,8 @@ function calcGroupStats(g){
       const isUE14Faible = matKey(n.matiere)===(g.diplome==='DSCG'?'ue8':'ue14') && noteNum<10;
       if (!isUE14Faible) {
         diffPts += p; diffCoeff += c;
-        if (noteNum>=6) { adjPts += p; adjCoeff += c; } // + règle générale : <6 = éliminatoire, exclue de l'ajusté
+        if (noteNum>=6) { adjPts += p; adjCoeff += c; }
+        else { adjPts += 6 * c; adjCoeff += c; }   // UE éliminatoire à repasser : on suppose 6/20 (soit −4 pts par coeff)
       }
     }
   });
@@ -3065,7 +3066,7 @@ function computeAndShowStats(groups){
       '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moy. Générale')+(hasProCol?'<th>Moy. Pro</th>':'')+'<th>Statut Auto</th><th>Statut Définitif</th>'+exclHead+'<th></th>';
   } else if (isDCGstats){
     document.querySelector('#statsPanel table thead tr').innerHTML=
-      '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moyenne')+'<th>Validées ✔</th><th>Reçues ≈</th><th>Éliminées ✘</th><th>Différentiel</th><th title="Exclut les UE éliminatoires (<6), qui seront de toute façon repassées">Différentiel ajusté</th><th>Résultat</th>'+exclHead+'<th></th>';
+      '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moyenne')+'<th>Validées ✔</th><th>Reçues ≈</th><th>Éliminées ✘</th><th>Différentiel</th><th title="Chaque UE éliminatoire (<6), à repasser, est comptée comme si l’étudiant obtenait 6/20 (−4 points)">Différentiel ajusté</th><th>Résultat</th>'+exclHead+'<th></th>';
   } else {
     document.querySelector('#statsPanel table thead tr').innerHTML=
       '<th>Rang</th><th>Étudiant</th>'+thClasse+thMoy('Moy. Générale')+'<th>Résultat</th>'+exclHead+'<th></th>';
