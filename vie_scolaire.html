@@ -3944,6 +3944,8 @@ async function chargerUEs(){
   let classe   = document.getElementById('noteClasse').value||'';
   if (!idEtu) return;
   if (!diplome){ toast('Sélectionnez un diplôme.',false); return; }
+  // Référentiel toujours à jour avant la saisie (intitulés d'UE modifiés pendant que la page était ouverte)
+  if (Date.now() - (window._refMatTs||0) > 60000) { try { const rr = await _apiFresh('getReferentielMatieres', {}); if (rr && rr.success) { refMatieres = rr.data; if (refMatieres['BTS CG']) refMatieres['BTS CG'].sort((a, b) => btsMatiereOrder(a.matiere) - btsMatiereOrder(b.matiere)); window._refMatTs = Date.now(); } } catch(e) {} }
   const mats = refMatieres[diplome];
   if (!mats||!mats.length){ toast('Référentiel matières non chargé pour '+diplome,false); return; }
 

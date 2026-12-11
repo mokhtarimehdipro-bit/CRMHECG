@@ -9043,7 +9043,7 @@ function importerHistoriqueNotes() {
 function handleGetReferentielMatieres(p, ss) {
   // Mise en cache 300s : feuille éditée à la main dans le classeur (aucun écrivain
   // dans l'appli), même profil que getPersonnelDataCached_.
-  return getCachedJsonResponse_('referentiel_matieres_v1', 300, function() {
+  return getCachedJsonResponse_('referentiel_matieres_v2', 300, function() {
   try {
     const data = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
     const result = {};
