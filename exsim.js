@@ -726,7 +726,8 @@ function absBascule(id, classe, nom, sansRendu) {
 }
 // Étudiants non représentés : retirés (absents), sans place, ou absents de tout plan pour un de leurs écrits
 function nonRepresentes(R, GG) {
-  const s = S(), out = { absents: [], sansPlace: [], hors: [] };
+  const s = S(), out = { absents: [], sansPlace: [], hors: [], absJour: [] };
+  const EPa = vueEDT() ? edtPl().abs : {}, dmE = e => e.jour + '|' + (h2m(e.debut) < MIDI ? 'matin' : 'aprem') + '|';
   s.classes.forEach(c => etudiants(c.classe).forEach(e => { const x = Object.assign({ classe: c.classe }, e); if (estAbsent(x)) out.absents.push(x); }));
   const vu = {}, places = {};
   GG.forEach(g => { (g.places || []).forEach(p => { (places[p.epId] = places[p.epId] || new Set()).add(cleE(p, p)); });
@@ -734,16 +735,18 @@ function nonRepresentes(R, GG) {
   const eps = s.epreuves.filter(e => !estOral(e) && (!R || !R.epIds || R.epIds.includes(e.id)));
   const dejaH = new Set(out.sansPlace.map(p => cleE(p, p)));
   eps.forEach(e => presents(e.classe).forEach(x => { const p = Object.assign({ classe: e.classe }, x), k = cleE(p, p);
+    if (EPa[dmE(e) + k]) { if (!out.absJour.some(a => a.cle === dmE(e) + k)) out.absJour.push(Object.assign({ cle: dmE(e) + k, ou: libJour(e.jour) + ' ' + (h2m(e.debut) < MIDI ? 'matin' : 'après-midi') }, p)); return; }
     if (!(places[e.id] && places[e.id].has(k)) && !dejaH.has(k)) { dejaH.add(k); out.hors.push(Object.assign({ ou: (e.matiere || 'épreuve') + ' · ' + libJour(e.jour) + ' ' + e.debut }, p)); } }));
   return out;
 }
 function vNonRep(R, GG) {
-  const N = nonRepresentes(R, GG), tot = N.absents.length + N.sansPlace.length + N.hors.length;
+  const N = nonRepresentes(R, GG), tot = N.absents.length + N.sansPlace.length + N.hors.length + N.absJour.length;
   const arg = e => `'${esc(e.id || '')}','${esc(e.classe)}','${esc(e.nom).replace(/&#39;/g, '')}'`;
   const ligne = (e, motif, coul, act) => `<tr><td><b>${esc(nomTri(e.nom))}</b></td><td><span class="ex-dot" style="display:inline-block;background:${couleur(e.classe)}"></span> ${esc(e.classe)}</td><td><span style="color:${coul};font-weight:700">${motif}</span></td><td class="text-xs text-gray-500">${esc(e.ou || '')}</td><td>${act}</td></tr>`;
-  return `<details class="ex-card" ${tot && !X.nrFerme ? 'open' : ''} ontoggle="EXSIM._nr(!this.open)" style="border-color:${tot ? '#dc2626' : '#10b981'}"><summary class="cursor-pointer" style="font-weight:900;color:${tot ? '#b91c1c' : '#047857'}">${tot ? `⚠ Étudiants non représentés sur les plans : ${tot}` : '✓ Tous les étudiants sont représentés sur les plans'} <span class="text-xs text-gray-500" style="font-weight:600">— ${N.absents.length} retiré(s) · ${N.sansPlace.length} sans place · ${N.hors.length} hors plan</span></summary>
+  return `<details class="ex-card" ${tot && !X.nrFerme ? 'open' : ''} ontoggle="EXSIM._nr(!this.open)" style="border-color:${tot ? '#dc2626' : '#10b981'}"><summary class="cursor-pointer" style="font-weight:900;color:${tot ? '#b91c1c' : '#047857'}">${tot ? `⚠ Étudiants non représentés sur les plans : ${tot}` : '✓ Tous les étudiants sont représentés sur les plans'} <span class="text-xs text-gray-500" style="font-weight:600">— ${N.absents.length} retiré(s)${N.absJour.length ? ` · ${N.absJour.length} absent(s) sur une demi-journée` : ''} · ${N.sansPlace.length} sans place · ${N.hors.length} hors plan</span></summary>
     ${tot ? `<table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Motif</th><th>Détail</th><th></th></tr></thead><tbody>
       ${N.absents.map(e => ligne(e, '🚫 Retiré (ne vient pas)', '#7f1d1d', X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.absBascule(${arg(e)})">↺ Rétablir</button>` : '')).join('')}
+      ${N.absJour.map(e => ligne(e, '🚫 Absent cette demi-journée', '#7f1d1d', X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.edtAbsRet('${esc(e.cle).replace(/&#39;/g, "\\'")}')">↺ Rétablir</button>` : '')).join('')}
       ${N.sansPlace.map(e => ligne(e, '🪑 Sans place', '#b45309', X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.absBascule(${arg(e)})">🚫 Ne vient pas</button>` : '')).join('')}
       ${N.hors.map(e => ligne(e, '❔ Hors plan', '#b91c1c', X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.absBascule(${arg(e)})">🚫 Ne vient pas</button>` : '')).join('')}</tbody></table>
       <p class="text-xs text-gray-500 mt-1">« Sans place » : la salle manque de places. « Hors plan » : écrit dont la classe est figée ou absente de la proposition, ou étudiant ajouté depuis le calcul (relancez-le).</p>` : ''}
@@ -1321,15 +1324,41 @@ async function exportGrille(mode, format, audit) {
       const wb = XS.utils.book_new(); XS.utils.book_append_sheet(wb, ws, mode === 'cj' ? 'Classes x jours' : 'Jours x classes');
       XS.writeFile(wb, nomFichier(titre, 'xlsx')); msg('Fichier Excel téléchargé ✓');
     } else {
-      const { doc, lg } = await pdfNouveau(), fs = n > 8 ? 6.6 : n > 5 ? 7.6 : 8.6;
-      const body = lignes.map(x => (x.prem ? [{ content: pdfT(x.g), rowSpan: x.nb, styles: { fillColor: [26, 78, 138], textColor: 255, fontStyle: 'bold', valign: 'middle', halign: 'center' } }] : [])
-        .concat([pdfT(x.l.lab)], x.l.cells.map(L => pdfT(val(L)))));
-      doc.autoTable({ startY: TOP + 2, head: [tete.map(pdfT)], body, theme: 'grid', margin: { left: MX, right: MX, top: TOP, bottom: 17 },
-        styles: { font: 'helvetica', fontSize: fs, cellPadding: 1.8, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
-        headStyles: { fillColor: [26, 78, 138], textColor: 255, fontStyle: 'bold' },
-        columnStyles: { 0: { cellWidth: 20 }, 1: { cellWidth: mode === 'cj' ? 26 : 20, fontStyle: 'bold' } },
-        didDrawCell: d => { if (d.section === 'body' && d.column.index === 1) { const x = lignes[d.row.index]; if (x && x.l.coul) { doc.setFillColor(...RGB(x.l.coul)); doc.rect(d.cell.x, d.cell.y, 1.4, d.cell.height, 'F'); } } } });
-      pdfHabiller(doc, lg, titre); doc.save(nomFichier(titre, 'pdf')); msg('PDF téléchargé ✓');
+      // Toujours 2 pages : une pour le matin, une pour l'après-midi ; chaque tableau est réduit au cas par cas pour tenir sur sa page
+      const { doc, lg } = await pdfNouveau(), Jp = window.jspdf.jsPDF, BAS = PH - 17;
+      const pages = DEMI.map((d, k) => {
+        if (mode === 'cj') { const grp = G.groupes.find(g => g.titre === d);
+          return { titre: d, head: ['Classe'].concat(G.cols), lignes: grp ? grp.lignes.map(l => ({ lab: l.lab, coul: l.coul, cells: l.cells })) : [], colCoul: null }; }
+        const L = G.groupes.map(g => ({ lab: g.titre, cells: g.lignes[k].cells }));
+        const keep = G.cols.map((c, i) => L.some(l => l.cells[i].length)), cols = G.cols.filter((c, i) => keep[i]);   // classes sans épreuve sur la demi-journée masquées
+        return { titre: d, head: ['Jour'].concat(cols), lignes: cols.length ? L.map(l => ({ lab: l.lab, cells: l.cells.filter((c, i) => keep[i]) })) : [], colCoul: G.colCoul.filter((c, i) => keep[i]) };
+      });
+      // texte compact pour le PDF : « Matière · 08:30 - 11:30 » puis le lieu, sans ligne vide entre deux épreuves
+      const valC = L => L.map(x => { const t = x.txt.split('\n'); return t[0] + ' · ' + t[1] + (t.length > 2 ? '\n' + t.slice(2).join('\n') : ''); }).join('\n');
+      const dessiner = (D, P, fs) => {
+        const nb = P.lignes.reduce((t, l) => t + l.cells.reduce((u, L) => u + L.length, 0), 0);
+        let y = pdfTitreSection(D, TOP + 4, { titre: P.titre + ' - ' + (mode === 'cj' ? 'classes par jour' : 'jours par classe'), sous: (P.titre === 'Matin' ? 'Épreuves qui commencent avant 12 h' : 'Épreuves qui commencent à partir de 12 h') + ' · ' + nb + ' épreuve(s)', coul: P.titre === 'Matin' ? '#F26522' : '#1A4E8A' });
+        if (!P.lignes.length) { D.setFont('helvetica', 'italic'); D.setFontSize(10); D.setTextColor(148, 163, 184); D.text(pdfT('Aucune épreuve sur cette demi-journée.'), MX + 5, y + 4); return true; }
+        const nc = P.head.length - 1, c0 = Math.max(22, Math.min(32, fs * 4)), cw = (PW - 2 * MX - c0) / nc;
+        D.autoTable({ startY: y, head: [P.head.map(pdfT)], body: P.lignes.map(l => [pdfT(l.lab)].concat(l.cells.map(L => pdfT(valC(L))))), theme: 'grid',
+          margin: { left: MX, right: MX, top: TOP, bottom: 17 }, rowPageBreak: 'avoid',
+          styles: { font: 'helvetica', fontSize: fs, cellPadding: Math.max(0.5, fs * 0.2), lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
+          headStyles: { fillColor: [26, 78, 138], textColor: 255, fontStyle: 'bold', fontSize: Math.max(fs, 5.5) },
+          columnStyles: Object.assign({ 0: { cellWidth: c0, fontStyle: 'bold' } }, ...Array.from({ length: nc }, (_, i) => ({ [i + 1]: { cellWidth: cw } }))),
+          didDrawCell: d => { if (d.section === 'body' && d.column.index === 0) { const l = P.lignes[d.row.index]; if (l && l.coul) { D.setFillColor(...RGB(l.coul)); D.rect(d.cell.x, d.cell.y, 1.4, d.cell.height, 'F'); } }
+            if (d.section === 'head' && d.column.index > 0 && P.colCoul && P.colCoul[d.column.index - 1]) { D.setFillColor(...RGB(P.colCoul[d.column.index - 1])); D.rect(d.cell.x, d.cell.y + d.cell.height - 1.2, d.cell.width, 1.2, 'F'); } } });
+        return D.getNumberOfPages() === 1 && D.lastAutoTable.finalY <= BAS;
+      };
+      let serre = false;
+      pages.forEach((P, i) => {
+        // taille de police la plus grande qui fait tenir le tableau sur une seule page (essais sur un document brouillon)
+        let fs = 3.2; for (let f = 11; f >= 3.2; f -= 0.2) { const T = new Jp({ orientation: 'landscape', unit: 'mm', format: 'a4' }); if (dessiner(T, P, f)) { fs = f; break; } if (f - 0.2 < 3.2) serre = true; }
+        if (i) doc.addPage();
+        const p0 = doc.getNumberOfPages(); dessiner(doc, P, fs);
+        while (doc.getNumberOfPages() > p0) doc.deletePage(doc.getNumberOfPages());   // garde-fou : jamais plus d'une page par demi-journée
+      });
+      if (serre) msg('Tableau très chargé : police réduite au minimum, certaines cellules peuvent être coupées.', false);
+      pdfHabiller(doc, lg, titre); doc.save(nomFichier(titre, 'pdf')); if (!serre) msg('PDF téléchargé ✓ — 2 pages : matin / après-midi');
     }
   } catch (e) { msg('Export impossible : ' + e.message, false); }
 }
@@ -1748,7 +1777,7 @@ async function retirerOptim() {
 function planHtml(g, echelle, kg) {
   const G = sieges(g.salleId), occ = {}; (g.places || []).forEach((p, idx) => { const o = (occ[p.s] = occ[p.s] || []); if (!o.some(q => cleE(q, q) === cleE(p, p))) o.push(Object.assign({ idx }, p)); });
   const ttTxt = p => g.merged ? '+1/3 temps' : (g.places || []).filter(q => cleE(q, q) === cleE(p, p)).map(q => { const P = g.parts.find(x => x.epId === q.epId) || g, h = heuresTT(P.a0, P.a1); return m2h(h[0]) + '–' + m2h(h[1]); }).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
-  const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats);
+  const dnd = kg != null && X.ecriture, bad = new Set(alertesPlan(g).seats), men = dnd && vueEDT() && !g.merged;
   const k = echelle || Math.min(1, 1000 / G.W);
   const court = n => esc(nomCourt(n));
   const pt = p => g.parts.find(q => q.epId === p.epId) || { a0: g.a0, a1: g.a1 };
@@ -1765,8 +1794,8 @@ function planHtml(g, echelle, kg) {
       <b style="color:#1A4E8A">🧑‍🏫 Bureau du surveillant</b><br>${sv.length ? `<b>${sv.map(esc).join(' · ')}</b>` : `<span style="color:#94a3b8">${g.parts && g.parts.length ? 'aucun surveillant affecté' : 'surveillant affecté ici'}</span>`}</div>` : '';
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}${suppr}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
-      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}"
-        ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i> ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Cliquer : absent / tiers temps — glisser : changer de place"` : X.ecriture ? 'style="cursor:pointer" title="Cliquer : absent / tiers temps"' : ''} ${X.ecriture ? `onclick="EXSIM.etuMenu(event,'${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
+      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}${men ? ';cursor:pointer' : ''}"
+        ${men ? `onclick="EXSIM.siegeMenu(event,${kg},${i})" title="${o.length ? 'Cliquer : échanger, déplacer, absent, tiers temps' : 'Place libre — cliquer pour y ajouter un étudiant'}"` : ''} ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i>${men && !o.length ? ' <span style="color:#94a3b8;font-weight:800">＋</span>' : ''} ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Cliquer : absent / tiers temps — glisser : changer de place"` : X.ecriture ? 'style="cursor:pointer" title="Cliquer : absent / tiers temps"' : ''} ${men ? `onclick="EXSIM.siegeMenu(event,${kg},${i})"` : X.ecriture ? `onclick="EXSIM.etuMenu(event,'${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
 function legendeGroupe(g) {   // une classe n'apparaît qu'une fois, avec tous ses créneaux de la demi-journée
@@ -1828,15 +1857,7 @@ function pDrop(ev, k2, seat) {
   const d0 = String(ev.dataTransfer.getData('text/plain')).split('|'), GG = grpSrc(), R0 = S().optim || X.prop;
   if (vueEDT()) {   // onglet Plans de classe : la retouche est mémorisée (salle + place) et le plan recalculé depuis l'emploi du temps
     const a = GG[+d0[0]], b = GG[k2], P1 = a && a.places[+d0[1]]; if (!P1 || !b) return;
-    if (a === b && P1.s === seat) { garderScroll(); return; }
-    if (b.jour !== a.jour || demiG(b) !== demiG(a)) { msg('Impossible : la salle cible doit être sur la même demi-journée.', false); garderScroll(); return; }
-    const EP = edtPl(), pj = a.jour + '|' + demiG(a) + '|', kA = cleE(P1, P1), Bq = b.places.find(q => q.s === seat && cleE(q, q) !== kA), kB = Bq && cleE(Bq, Bq);
-    const oter = k => Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + k)).forEach(x => delete EP.siege[x]);
-    oter(kA); if (kB) oter(kB);
-    if (a !== b) { EP.salle[pj + kA] = b.salleId; if (kB) EP.salle[pj + kB] = a.salleId; }
-    EP.siege[pj + b.salleId + '|' + kA] = seat; if (kB) EP.siege[pj + a.salleId + '|' + kB] = P1.s;
-    X.edtG = null; modifie();
-    msg(Bq ? `Échange : ${nomCourt(P1.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P1.nom)} → salle ${salle(b.salleId).num}, place ${seat + 1}`); garderScroll(); return;
+    edtDeplacer(a, P1, b, seat); return;
   }
   let g1, g2, P;
   if (d0[0][0] === 'm') {   // vue fusionnée (semaine) : on agit sur un jour où l'étudiant est présent, puis report sur les autres jours
@@ -1977,9 +1998,10 @@ function groupesEDT() {
   const s = S(), parts = {};
   s.epreuves.filter(e => !estOral(e) && e.salles.length).forEach(e => {
     const a0 = h2m(e.debut), a1 = h2m(e.fin), pt = partage(e);
-    const E = presents(e.classe).map(x => ({ id: x.id, nom: x.nom })).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+    let E = presents(e.classe).map(x => ({ id: x.id, nom: x.nom })).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
     const n = effPresent(e.classe); while (E.length < n) E.push({ id: '', nom: 'Étudiant ' + (E.length + 1) });
     let off = 0; const dm = a0 < 12 * 60 ? 'matin' : 'aprem', parSalle = {}, EP = edtPl();
+    E = E.filter(x => !EP.abs[e.jour + '|' + dm + '|' + cleE(x, { classe: e.classe })]);   // absents sur cette demi-journée seulement
     e.salles.forEach((sa, i) => { const k = i === e.salles.length - 1 ? Math.max(0, E.length - off) : (pt[sa.id] || 0);
       E.slice(off, off + k).forEach(x => { const o = EP.salle[e.jour + '|' + dm + '|' + cleE(x, { classe: e.classe })], sid = o && salle(o) && salle(o).num ? o : sa.id; (parSalle[sid] = parSalle[sid] || []).push(x); }); off += k; });
     e.salles.forEach(sa => { parSalle[sa.id] = parSalle[sa.id] || []; });
@@ -2003,15 +2025,130 @@ function groupesEDT() {
   return G.sort((a, b) => a.jour - b.jour || a.a0 - b.a0 || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }));
 }
 // retouches de l'onglet Plans de classe (enregistrées avec la simulation) : salle et place choisies à la main, par étudiant et demi-journée
-const edtPl = () => { const s = S(); s.edtPl = s.edtPl || {}; s.edtPl.salle = s.edtPl.salle || {}; s.edtPl.siege = s.edtPl.siege || {}; return s.edtPl; };
+const edtPl = () => { const s = S(); s.edtPl = s.edtPl || {}; s.edtPl.salle = s.edtPl.salle || {}; s.edtPl.siege = s.edtPl.siege || {}; s.edtPl.abs = s.edtPl.abs || {}; return s.edtPl; };
 function siegesEDT(g) {
   const EP = edtPl(), pre = g.jour + '|' + demiG(g) + '|' + g.salleId + '|', nS = sieges(g.salleId).L.length;
+  g.restants = g.restants || [];
   Object.keys(EP.siege).filter(x => x.startsWith(pre)).forEach(x => { const kA = x.slice(pre.length), st = EP.siege[x], A = (g.places || []).filter(p => cleE(p, p) === kA);
-    if (!A.length || st == null || st >= nS || A[0].s === st) return; const old = A[0].s;
+    if (st == null || st >= nS) return;
+    if (!A.length) {   // sans place (salle pleine) : il prend la place choisie, l'occupant éventuel passe sans place
+      const Rr = g.restants.filter(p => cleE(p, p) === kA); if (!Rr.length) return;
+      const O = (g.places || []).filter(p => p.s === st && cleE(p, p) !== kA);
+      O.forEach(p => { g.places.splice(g.places.indexOf(p), 1); delete p.s; g.restants.push(p); });
+      Rr.forEach(p => { g.restants.splice(g.restants.indexOf(p), 1); p.s = st; g.places.push(p); }); return; }
+    if (A[0].s === st) return; const old = A[0].s;
     (g.places || []).filter(p => p.s === st && cleE(p, p) !== kA).forEach(p => { p.s = old; }); A.forEach(p => { p.s = st; }); });
+  g.nonPlaces = new Set(g.restants.map(p => cleE(p, p))).size;
 }
 function edtReinit() { if (!confirm('Revenir à la répartition et aux places calculées depuis l’emploi du temps ? Les déplacements faits à la main dans cet onglet seront effacés (les surveillants et les absents sont conservés).')) return;
-  S().edtPl = { salle: {}, siege: {} }; X.edtG = null; modifie(); msg('Places recalculées depuis l’emploi du temps.'); garderScroll(); }
+  S().edtPl = { salle: {}, siege: {}, abs: edtPl().abs }; X.edtG = null; modifie(); msg('Places recalculées depuis l’emploi du temps.'); garderScroll(); }
+// fige salle + place de chaque étudiant des salles touchées : une retouche ne fait bouger personne d'autre
+function edtFiger(...L) { const EP = edtPl();
+  L.forEach(g => { if (!g) return; const pj = pjDe(g); uniqEtus(g.places || []).forEach(p => { const c = cleE(p, p);
+    if (!Object.keys(EP.siege).some(x => x.startsWith(pj) && x.endsWith('|' + c))) EP.siege[pj + g.salleId + '|' + c] = p.s;
+    if (!EP.salle[pj + c]) EP.salle[pj + c] = g.salleId; }); }); }
+// déplace P1 (placé dans a, ou sans place dans a.restants) vers la place « seat » de b (même demi-journée) ; occupant = échange
+function edtDeplacer(a, P1, b, seat) {
+  if (a === b && P1.s === seat) { garderScroll(); return; }
+  if (b.jour !== a.jour || demiG(b) !== demiG(a)) { msg('Impossible : la salle cible doit être sur la même demi-journée.', false); garderScroll(); return; }
+  edtFiger(a, b);
+  const EP = edtPl(), pj = a.jour + '|' + demiG(a) + '|', kA = cleE(P1, P1), Bq = (b.places || []).find(q => q.s === seat && cleE(q, q) !== kA), kB = Bq && cleE(Bq, Bq);
+  const oter = k => Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + k)).forEach(x => delete EP.siege[x]);
+  oter(kA); if (kB) oter(kB);
+  if (a !== b) { EP.salle[pj + kA] = b.salleId; if (kB) EP.salle[pj + kB] = a.salleId; }
+  EP.siege[pj + b.salleId + '|' + kA] = seat; if (kB && P1.s != null) EP.siege[pj + a.salleId + '|' + kB] = P1.s;
+  X.edtG = null; modifie();
+  msg(Bq ? `Échange : ${nomCourt(P1.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P1.nom)} → salle ${salle(b.salleId).num}, place ${seat + 1}`); garderScroll();
+}
+// ----- Menu d'une place (onglet Plans de classe) : ajouter, échanger, déplacer, absent -----
+const pjDe = g => g.jour + '|' + demiG(g) + '|';
+function siegeMenu(ev, k, seat) {
+  ev.stopPropagation(); ev.preventDefault(); if (!X.ecriture || !vueEDT()) return;
+  const old = $('exEtuMenu'); if (old) old.remove();
+  const GG = grpSrc(), g = GG[k]; if (!g) return;
+  const P = uniqEtus((g.places || []).filter(p => p.s === seat))[0], d = demiG(g), N = sieges(g.salleId).L.length;
+  const lib = p => `${nomTri(p.nom)} (${p.classe})`, opt = (v, t) => `<option value="${v}">${esc(t)}</option>`;
+  X._sm = [];   // choix du menu (référencés par indice : pas d'échappement d'identifiants)
+  const ref = o => X._sm.push(o) - 1;
+  let corps = '';
+  if (P) {
+    const autres = uniqEtus(g.places || []).filter(q => cleE(q, q) !== cleE(P, P)).sort((x, y) => x.s - y.s);
+    const occS = new Set((g.places || []).map(q => q.s)), libres = Array.from({ length: N }, (_, i) => i).filter(i => !occS.has(i));
+    const a = `'${esc(P.id || '')}','${esc(P.classe)}','${esc(P.nom).replace(/&#39;/g, '')}'`;
+    corps = `<div style="font-weight:900;color:#1A4E8A">${esc(nomTri(P.nom))}</div><div style="color:#64748b;font-size:11.5px;margin-bottom:8px">${esc(P.classe)} · salle ${esc(salle(g.salleId).num)} · place ${seat + 1}${estTT(P) ? ' · TT' : ''}</div>
+      ${autres.length ? `<label class="text-xs font-bold" style="color:#1A4E8A">🔁 Échanger avec un étudiant de la salle</label><select style="width:100%;height:30px;font-size:12px;margin:2px 0 7px" onchange="if(this.value!=='')EXSIM.edtChoix(${k},${seat},+this.value)"><option value="">Choisir…</option>${autres.map(q => opt(ref({ t: 'swap', g: k, s: q.s }), `Place ${q.s + 1} — ${lib(q)}`)).join('')}</select>` : ''}
+      ${libres.length ? `<label class="text-xs font-bold" style="color:#1A4E8A">➡ Déplacer vers une place libre</label><select style="width:100%;height:30px;font-size:12px;margin:2px 0 7px" onchange="if(this.value!=='')EXSIM.edtChoix(${k},${seat},+this.value)"><option value="">Choisir…</option>${libres.map(i => opt(ref({ t: 'vers', g: k, s: i }), 'Place ' + (i + 1))).join('')}</select>` : ''}
+      <button class="ex-b sm" style="width:100%;margin-bottom:5px;background:#fee2e2;border-color:#dc2626;color:#7f1d1d" onclick="document.getElementById('exEtuMenu').remove();EXSIM.edtAbsJour(${k},${seat})">🚫 Absent ${esc(libJour(g.jour))} ${d === 'matin' ? 'matin' : 'après-midi'} — libérer la place</button>
+      <button class="ex-b sm" style="width:100%;margin-bottom:5px" onclick="document.getElementById('exEtuMenu').remove();EXSIM.absBascule(${a})">🚫 Absent toute la semaine</button>
+      <button class="ex-b sm" style="width:100%;margin-bottom:5px;background:#fef9c3;border-color:#eab308;color:#713f12" onclick="document.getElementById('exEtuMenu').remove();EXSIM.ttBascule(${a})">${estTT(P) ? '⏱ Retirer le tiers temps' : '⏱ Donner un tiers temps'}</button>`;
+  } else {
+    // candidats : d'abord ceux qui n'ont pas de place sur cette demi-journée, puis ceux déjà placés (déplacés ici)
+    const memes = GG.filter(h => h.jour === g.jour && demiG(h) === d), EP = edtPl(), pj = pjDe(g), vu = new Set();
+    const sansPlace = [], absJ = [], absS = [], places = [];
+    memes.forEach(h => uniqEtus(h.restants || []).forEach(p => { const c = cleE(p, p); if (!vu.has(c)) { vu.add(c); sansPlace.push({ p, o: { t: 'rest', g: GG.indexOf(h), c } }); } }));
+    const clsDemi = [...new Set(S().epreuves.filter(e => !estOral(e) && e.salles.length && e.jour === g.jour && (h2m(e.debut) < MIDI ? 'matin' : 'aprem') === d).map(e => e.classe))];
+    Object.keys(EP.abs || {}).filter(x => x.startsWith(pj)).forEach(x => { const c = x.slice(pj.length), cl = c.split('|')[0], e = etudiants(cl).find(y => cleE(y, { classe: cl }) === c) || {};
+      const id = c.includes('|') ? '' : c, p = { id, classe: e.classe || cl, nom: e.nom || c.split('|').slice(1).join('|') };
+      if (!id) { /* clé « classe|nom » */ } else { clsDemi.forEach(cc => { const y = etudiants(cc).find(z => z.id === id); if (y) { p.classe = cc; p.nom = y.nom; } }); }
+      if (!vu.has(c)) { vu.add(c); absJ.push({ p, o: { t: 'absj', g: k, c } }); } });
+    clsDemi.forEach(cl => etudiants(cl).forEach(e => { const p = Object.assign({ classe: cl }, e), c = cleE(p, p); if (estAbsent(p) && !vu.has(c)) { vu.add(c); absS.push({ p, o: { t: 'abss', g: k, c, id: e.id || '', cl, nom: e.nom } }); } }));
+    memes.forEach(h => uniqEtus(h.places || []).forEach(p => { const c = cleE(p, p); if (!vu.has(c)) { vu.add(c); places.push({ p, h, o: { t: 'place', g: GG.indexOf(h), c } }); } }));
+    const tri = L => L.sort((x, y) => nomTri(x.p.nom).localeCompare(nomTri(y.p.nom), 'fr'));
+    const og = (t, L, f) => L.length ? `<optgroup label="${esc(t)} (${L.length})">${tri(L).map(x => opt(ref(x.o), f(x))).join('')}</optgroup>` : '';
+    const nPrio = sansPlace.length + absJ.length + absS.length;
+    corps = `<div style="font-weight:900;color:#1A4E8A">Salle ${esc(salle(g.salleId).num)} · place ${seat + 1} <span style="color:#94a3b8;font-weight:600">(libre)</span></div><div style="color:#64748b;font-size:11.5px;margin-bottom:8px">${esc(libJour(g.jour))} ${d === 'matin' ? 'matin' : 'après-midi'}</div>
+      <label class="text-xs font-bold" style="color:#1A4E8A">➕ Ajouter un étudiant à cette place</label>
+      <select style="width:100%;height:30px;font-size:12px;margin:2px 0 4px" onchange="if(this.value!=='')EXSIM.edtChoix(${k},${seat},+this.value)"><option value="">${nPrio ? nPrio + ' étudiant(s) sans place à placer en priorité…' : 'Choisir un étudiant…'}</option>
+        ${og('⭐ Sans place (salle pleine)', sansPlace, x => lib(x.p))}${og('⭐ Notés absents ce ' + (d === 'matin' ? 'matin' : 'après-midi'), absJ, x => lib(x.p))}${og('⭐ Notés absents toute la semaine', absS, x => lib(x.p))}
+        ${og('Déjà placés — déplacer ici', places, x => `${lib(x.p)} · salle ${salle(x.h.salleId).num} place ${x.p.s + 1}`)}</select>
+      <p class="text-xs text-gray-400" style="margin:0 0 6px">${nPrio ? '⭐ = pas encore placés : proposés en premier.' : 'Tous les étudiants de cette demi-journée sont placés : choisir un étudiant le déplace ici.'}</p>`;
+  }
+  const m = document.createElement('div'); m.id = 'exEtuMenu';
+  m.style.cssText = `position:fixed;z-index:100000;left:${Math.min(ev.clientX, innerWidth - 340)}px;top:${Math.max(8, Math.min(ev.clientY + 6, innerHeight - 330))}px;width:330px;background:#fff;border:1.5px solid #1A4E8A;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;font-size:13px`;
+  m.innerHTML = corps + `<button class="ex-b sm" style="width:100%" onclick="document.getElementById('exEtuMenu').remove()">Fermer</button>`;
+  document.body.appendChild(m);
+  setTimeout(() => document.addEventListener('click', function f(e) { const x = $('exEtuMenu'); if (x && !x.contains(e.target)) x.remove(); document.removeEventListener('click', f); }), 0);
+}
+function edtChoix(k, seat, i) {
+  const o = (X._sm || [])[i], GG = grpSrc(), g = GG[k], mm = $('exEtuMenu'); if (mm) mm.remove();
+  if (!o || !g || !X.ecriture) return;
+  const P = uniqEtus((g.places || []).filter(p => p.s === seat))[0];
+  if (o.t === 'swap' || o.t === 'vers') { if (P) edtDeplacer(g, P, g, o.s); return; }
+  if (o.t === 'rest' || o.t === 'place') { const h = GG[o.g], Q = h && ((h.places || []).concat(h.restants || [])).find(p => cleE(p, p) === o.c); if (Q) edtDeplacer(h, Q, g, seat); return; }
+  const EP = edtPl(), pj = pjDe(g);
+  if (o.t === 'abss') delete S().absents[o.c];   // rétabli pour la semaine (relancer l'optimisation si besoin)
+  if (o.t === 'absj' || o.t === 'abss') {
+    edtFiger(g);
+    delete (EP.abs || {})[pj + o.c];
+    Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + o.c)).forEach(x => delete EP.siege[x]);
+    EP.salle[pj + o.c] = g.salleId; EP.siege[pj + g.salleId + '|' + o.c] = seat;
+    X.edtG = null; modifie(); msg(`Étudiant rétabli et placé : salle ${salle(g.salleId).num}, place ${seat + 1}`); garderScroll();
+  }
+}
+// absent sur une seule demi-journée (onglet Plans de classe) : sa place est libérée ce jour-là uniquement
+function edtAbsJour(k, seat) {
+  const g = grpSrc()[k]; if (!g || !X.ecriture) return;
+  const P = uniqEtus((g.places || []).filter(p => p.s === seat))[0]; if (!P) return;
+  edtFiger(g);
+  const EP = edtPl(), pj = pjDe(g), c = cleE(P, P);
+  EP.abs[pj + c] = true; delete EP.salle[pj + c];
+  Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + c)).forEach(x => delete EP.siege[x]);
+  X.edtG = null; modifie(); msg(`${nomCourt(P.nom)} noté absent ${libJour(g.jour)} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} : place ${seat + 1} libérée.`); garderScroll();
+}
+function edtAbsRet(key) { const EP = edtPl(); delete EP.abs[key]; X.edtG = null; modifie(); msg('Étudiant rétabli sur la demi-journée.'); garderScroll(); }
+// remet une salle (jour + demi-journée) dans l'état calculé depuis l'emploi du temps : ses déplacements manuels sont annulés
+function edtReinitSalle(k) {
+  const g = grpSrc()[k]; if (!g || !X.ecriture) return;
+  const lab = `la salle ${salle(g.salleId).num} (${libJour(g.jour)} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'})`;
+  if (!confirm(`Remettre à zéro ${lab} ?\n\nLes étudiants déplacés à la main retrouvent leur salle et leur place d'origine. Les absents, tiers temps et surveillants sont conservés.`)) return;
+  const s = S(), EP = edtPl(), pj = pjDe(g), sauve = s.edtPl;
+  s.edtPl = { salle: {}, siege: {}, abs: EP.abs }; const G0 = groupesEDT(); s.edtPl = sauve;
+  const o = G0.find(h => h.jour === g.jour && demiG(h) === demiG(g) && h.salleId === g.salleId);
+  const cles = new Set([].concat(g.places || [], g.restants || [], o ? (o.places || []).concat(o.restants || []) : []).map(p => cleE(p, p)));
+  Object.keys(EP.siege).filter(x => x.startsWith(pj + g.salleId + '|') || (x.startsWith(pj) && cles.has(x.slice(x.indexOf('|', pj.length) + 1)))).forEach(x => delete EP.siege[x]);
+  Object.keys(EP.salle).filter(x => x.startsWith(pj) && (cles.has(x.slice(pj.length)) || EP.salle[x] === g.salleId)).forEach(x => delete EP.salle[x]);
+  X.edtG = null; modifie(); msg(`${lab.charAt(0).toUpperCase() + lab.slice(1)} remise à zéro.`); garderScroll();
+}
 // surveillants de l'onglet Plans de classe = ceux de l'emploi du temps : on modifie directement les salles des épreuves concernées
 const edtSas = g => g.parts.map(p => { const e = S().epreuves.find(x => x.id === p.epId), sa = e && e.salles.find(x => x.id === g.salleId); return sa && { e, sa }; }).filter(Boolean);
 function edtSurvMaj(g, f, txt) {
@@ -2150,12 +2287,12 @@ function vPlan(g, k) {
   const survJ = g.merged && X.ecriture ? `<details class="mt-1" ${manqueS ? 'open' : ''}><summary class="text-xs font-bold cursor-pointer" style="color:${manqueS ? '#b45309' : '#1A4E8A'}">👁 Surveillants (${g.surv.map(x => esc((surv(x) || { nom: '?' }).nom)).join(', ') || 'aucun'})${manqueS ? ` — ⚠ ${manqueS} jour(s) à pourvoir` : ' — ✓ complet'}</summary>
     ${tousL.length ? `<div style="margin:6px 0 4px 10px" class="text-xs"><b>Libres tous les jours de cette salle :</b> ${tousL.map(v => `<button class="ex-b sm" style="padding:0 8px" onclick="EXSIM.gSurvTous(${X.mergeG.indexOf(g)},'${esc(v.id)}')">${edtSurv().has(v.id) ? '★ ' : ''}${esc(v.nom)} → tous les jours</button>`).join(' ')}</div>` : ''}${g.src.map(i => R.groupes[i]).filter(Boolean).map(h => `<div style="margin-left:10px"><span class="text-xs text-gray-500">${esc(libJour(h.jour))} · ${h.parts.map(p => esc(p.classe + ' ' + (p.matiere || ''))).join(', ')}</span>${vSurvG(h, R.groupes.indexOf(h))}</div>`).join('')}</details>` : '';
   return `<div class="ex-card" id="exPlan_${g.merged ? kId(g) : k}"><div class="flex items-center gap-2 flex-wrap"><h3 style="margin:0;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">${titre}</h3><span style="flex:1"></span>
-    ${X.ecriture && rangsSalle(g.salleId) ? `<button class="ex-b sm" title="Retirer le dernier bureau de la salle" onclick="EXSIM.dDeskDel('${esc(g.salleId)}')">➖ Bureau</button><button class="ex-b sm" title="Ajouter un bureau de 2 places" onclick="EXSIM.dDeskAdd('${esc(g.salleId)}')">➕ Bureau</button>` : ''}${dispoBtn(g.salleId)}<button class="ex-b sm ${(X.cmp || []).includes(g.id) ? 'vio' : ''}" title="Afficher cette salle côte à côte avec d'autres (3 max)" onclick="EXSIM.cmpBascule('${esc(g.id)}')">⧉ Comparer</button><button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${k})">⬇ PDF de ce plan</button></div>
+    ${X.ecriture && rangsSalle(g.salleId) ? `<button class="ex-b sm" title="Retirer le dernier bureau de la salle" onclick="EXSIM.dDeskDel('${esc(g.salleId)}')">➖ Bureau</button><button class="ex-b sm" title="Ajouter un bureau de 2 places" onclick="EXSIM.dDeskAdd('${esc(g.salleId)}')">➕ Bureau</button>` : ''}${dispoBtn(g.salleId)}${X.ecriture && vueEDT() ? `<button class="ex-b sm" title="Annuler les ajouts, échanges et déplacements faits à la main dans cette salle" onclick="EXSIM.edtReinitSalle(${k})">↺ Remettre à zéro la salle</button>` : ''}<button class="ex-b sm ${(X.cmp || []).includes(g.id) ? 'vio' : ''}" title="Afficher cette salle côte à côte avec d'autres (3 max)" onclick="EXSIM.cmpBascule('${esc(g.id)}')">⧉ Comparer</button><button class="ex-b sm ora" onclick="EXSIM.pdfPlans(${k})">⬇ PDF de ce plan</button></div>
     ${X.dispoOuv === g.salleId ? vDispo(g.salleId) : ''}
     <div class="mt-2">${legendeGroupe(g)}</div><p class="text-xs text-gray-400 mt-1">📐 ${esc(resumeDispo(g.salleId))}</p>
     ${g.merged ? survJ : X.ecriture ? vSurvG(g, k) : `<p class="text-xs mt-1"><b style="color:#1A4E8A">👁 Surveillance :</b> ${esc(nomsSurv(g.surv || [], g))}</p>`}
     ${(a => a.txt.length ? `<div class="ex-warn">⚠ ${a.txt.map(esc).join('<br>⚠ ')}</div>` : '')(alertesPlan(g))}
-    ${X.ecriture ? `<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée : place vide = déplacement, place occupée = échange.${vueEDT() ? ' Cliquez sur un nom pour le noter absent.' : ' Le changement vaut pour toute la semaine.'}</p>` : ''}
+    ${X.ecriture ? `<p class="text-xs text-gray-500 mt-1">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée : place vide = déplacement, place occupée = échange.${vueEDT() ? ' Cliquez sur une place : <b>place libre</b> = ajouter un étudiant (les non placés d’abord) · <b>place occupée</b> = échanger, déplacer, noter absent.' : ' Le changement vaut pour toute la semaine.'}</p>` : ''}
     <div style="overflow:auto">${planHtml(g, null, k)}</div>
     <details><summary class="text-sm font-bold cursor-pointer">Liste alphabétique (${L.length})${L.some(estTT) ? ` · <span style="background:#fde047;border-radius:4px;padding:0 5px">${L.filter(estTT).length} TT</span>` : ''}</summary><table class="ex-tbl mt-2"><thead><tr><th>Étudiant</th><th>Classe</th><th>Place</th><th>Horaires</th><th>TT</th><th></th></tr></thead><tbody>${L.map(p => { return `<tr ${estTT(p) ? 'style="background:#fef9c3"' : ''}><td>${esc(nomTri(p.nom))}</td><td>${esc(p.classe)}</td><td><b>${p.s + 1}</b></td><td>${esc(creneauxEtu(g, p))}</td>
       <td><input type="checkbox" style="width:auto" ${X.ecriture ? '' : 'disabled'} ${estTT(p) ? 'checked' : ''} onchange="EXSIM.ttBascule('${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"></td>
@@ -2598,5 +2735,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();

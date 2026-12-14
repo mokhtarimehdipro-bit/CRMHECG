@@ -5318,7 +5318,8 @@ function handlePartagerOffre(p, ss) {
           const corps = `<div style="font-family:Arial; padding:20px; border:1px solid #eee; border-radius:15px;"><h2 style="color:#1A4E8A;">Bonjour ${etu.prenom},</h2><p><b>${libEmetteur}</b> a sélectionné une nouvelle offre pour votre profil :</p><div style="background:#f9f9f9; padding:15px; border-left:5px solid #F26522; margin:20px 0;"><b style="font-size:16px;">${infoMail.poste}</b><br><span>Entreprise : ${infoMail.ent}</span></div><p>${msgCorps}</p><a href="${infoMail.url}" style="display:inline-block; padding:12px 25px; background:#F26522; color:white; text-decoration:none; border-radius:8px; font-weight:bold;">Voir l'annonce</a><p style="margin-top:18px;font-size:13px;color:#64748b">Offre partagée par ${libEmetteur}${emetteurMail ? ` — <a href="mailto:${emetteurMail}" style="color:#1A4E8A">${emetteurMail}</a>` : ""}. Vous pouvez répondre directement à ce mail pour toute question.</p></div>`;
           corpsOffre = corps;
           const optMail = { htmlBody: corps + getSignatureHTML() };
-          if (emetteurMail.indexOf("@") > 0 && emetteurMail !== etu.mail) { optMail.cc = emetteurMail; optMail.replyTo = emetteurMail; }
+          // Plus de copie par étudiant : l'émetteur reçoit un récapitulatif unique (demande direction 2026-12-14)
+          if (emetteurMail.indexOf("@") > 0 && emetteurMail !== etu.mail) { optMail.replyTo = emetteurMail; }
           GmailApp.sendEmail(etu.mail, sujetOffre, "", optMail);
           mailsEnvoyes.push(etu.mail);
           recap.push({ etu: etu, ok: true, deja: dejaFait });
@@ -5326,8 +5327,8 @@ function handlePartagerOffre(p, ss) {
         nbAjoutes++;
       }
     });
-    logAction(p.idAuteur, p.roleAuteur, "Action", "Offres", p.id_offre, "A partagé l'offre avec " + nbAjoutes + " étudiant(s) — offre passée en Vérifiée / Partagée" + (emetteurMail ? " — émetteur en copie (" + emetteurMail + ")" : ""));
-    // Récapitulatif unique envoyé à l'émetteur (en plus des copies)
+    logAction(p.idAuteur, p.roleAuteur, "Action", "Offres", p.id_offre, "A partagé l'offre avec " + nbAjoutes + " étudiant(s) — offre passée en Vérifiée / Partagée" + (emetteurMail ? " — récapitulatif unique à l'émetteur (" + emetteurMail + ")" : ""));
+    // Récapitulatif unique envoyé à l'émetteur (remplace les copies par étudiant)
     if (recap.length > 0 && emetteurMail.indexOf("@") > 0) {
       try {
         const esc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -9043,7 +9044,7 @@ function importerHistoriqueNotes() {
 function handleGetReferentielMatieres(p, ss) {
   // Mise en cache 300s : feuille éditée à la main dans le classeur (aucun écrivain
   // dans l'appli), même profil que getPersonnelDataCached_.
-  return getCachedJsonResponse_('referentiel_matieres_v2', 300, function() {
+  return getCachedJsonResponse_('referentiel_matieres_v3', 300, function() {
   try {
     const data = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
     const result = {};
@@ -11178,10 +11179,10 @@ function seederReferentielMatieres() {
     ["DCG","UE 13 - Relations professionnelles",                "principale",1],
     ["DCG","UE 14 - LV2",                                       "facultative",1],
     // DSCG — 7 UE obligatoires (UE 6 Anglais, UE 7 Mémoire) + UE 8 LV2 facultative
-    ["DSCG","UE 1 - Gestion juridique, fiscale et sociale",     "principale",1],
+    ["DSCG","UE 1 - Gestion juridique, fiscale et sociale",     "principale",1.5],
     ["DSCG","UE 2 - Finance",                                   "principale",1],
     ["DSCG","UE 3 - Management et contrôle de gestion",         "principale",1],
-    ["DSCG","UE 4 - Comptabilité et audit",                     "principale",1],
+    ["DSCG","UE 4 - Comptabilité et audit",                     "principale",1.5],
     ["DSCG","UE 5 - Management des systèmes d'information",     "principale",1],
     ["DSCG","UE 6 - Anglais des affaires",                      "principale",1],
     ["DSCG","UE 7 - Mémoire",                                   "principale",1],
