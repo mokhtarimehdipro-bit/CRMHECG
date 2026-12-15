@@ -195,7 +195,7 @@ function etatSurv(sid, D, salleId, win) {
   const [a0, a1] = win || (sa0 ? fen(sa0, sid, D) : [h2m(D.debut), h2m(D.fin)]);
   if (!(a1 > a0)) return { ok: false, r: 'horaires de relais en dehors de l\'épreuve' };
   const lib = win || (sa0 && sa0.cren && sa0.cren[sid]) ? ' sur ' + m2h(a0) + '–' + m2h(a1) : '';
-  if (!dispoOk(s, D.jour, a0, a1)) return { ok: false, r: 'non disponible' + lib + ' (' + dispoTexte(s, D.jour) + ')' };
+  if (!dispoOk(s, D.jour, a0, a1)) return { ok: false, indispo: true, r: `⛔ surveillant indisponible ${libJour(D.jour)} ${m2h(a0)}–${m2h(a1)} (sa disponibilité : ${dispoTexte(s, D.jour)}) — à remplacer` };
   const autre = D.salles.find(sa => sa.id !== salleId && sa.surv.includes(sid) && ov(a0, a1, ...fen(sa, sid, D)));
   if (autre) return { ok: false, r: 'déjà en salle ' + salle(autre.id).num + ' sur ce créneau' };
   for (const e of S().epreuves) {
@@ -345,7 +345,7 @@ function css() {
 function msg(t, ok = true) {
   const old = $('exMsg'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'exMsg'; d.className = 'ex-msg'; d.style.background = ok ? '#059669' : '#dc2626'; d.textContent = t;
-  document.body.appendChild(d); setTimeout(() => d.remove(), 4200);
+  document.body.appendChild(d); setTimeout(() => d.remove(), ok ? 4200 : Math.min(15000, Math.max(6000, String(t).length * 45)));   // erreurs : le temps de les lire
 }
 
 /* ---------- liste des simulations (onglet Simulations) ---------- */
@@ -645,8 +645,13 @@ function dispoSauver(semaine) {
     if (pres === null) delete v.dispo[k]; else v.dispo[k] = JSON.parse(JSON.stringify(pres));
     if (abs) v.abs[k] = JSON.parse(JSON.stringify(abs)); else delete v.abs[k];
   });
-  msg(v.nom + ' : disponibilité enregistrée ' + (semaine ? 'pour toute la semaine' : 'pour ' + libJour(E.jour)) + ' ✓ — pensez à 💾 Enregistrer la simulation');
+  // créneaux où ce surveillant est déjà positionné mais n'est plus disponible → erreur immédiate
+  const KO = [];
+  S().epreuves.forEach(e => e.salles.forEach(sa => { if (sa.surv.includes(v.id) && etatSurv(v.id, e, sa.id).indispo) KO.push(`${libJour(e.jour)} ${e.debut}–${e.fin} · ${e.classe} ${e.matiere || ''} (salle ${salle(sa.id).num})`); }));
+  ((S().optim || {}).groupes || []).forEach(g => { if ((g.surv || []).includes(v.id) && !dispoOk(v, g.jour, ...fenG(g, v.id))) KO.push(`${libJour(g.jour)} ${m2h(g.a0)}–${m2h(g.a1)} · salle ${salle(g.salleId).num} (optimisation)`); });
   X.dispoEdit = null; modifie(); rendreCorps();
+  if (KO.length) msg(`⛔ ${v.nom} n’est plus disponible sur ${KO.length} créneau(x) où il est positionné : ${KO.join(' ; ')}. Remplacez-le (créneaux marqués d’un ! rouge dans la vue globale).`, false);
+  else msg(v.nom + ' : disponibilité enregistrée ' + (semaine ? 'pour toute la semaine' : 'pour ' + libJour(E.jour)) + ' ✓ — pensez à 💾 Enregistrer la simulation');
 }
 // Complément de plages sur la journée entière (00:00–24:00) : présence ↔ absence
 function absDe(pl) {
@@ -1869,6 +1874,7 @@ function alertesPlan(g) {
   const parPlace = {}; (g.places || []).forEach(p => { const k = cleE(p, p); (parPlace[p.s] = parPlace[p.s] || new Set()).add(k); });
   Object.keys(parPlace).filter(st => parPlace[st].size > 1).forEach(st => { txt.push(`⛔ Place ${+st + 1} : ${parPlace[st].size} étudiants sur la même place dans la demi-journée`); seats.push(+st); });
   if (g.nonPlaces > 0) txt.push(`${g.nonPlaces} étudiant(s) sans place avec cette disposition : ${(g.restants || []).map(e => nomCourt(e.nom)).join(', ')}`);
+  if (!g.merged) (g.surv || []).forEach(sid => { const v = surv(sid); if (v && !dispoOk(v, g.jour, ...fenG(g, sid))) txt.push(`⛔ ${v.nom} est positionné ici mais indisponible ${libJour(g.jour)} ${(w => m2h(w[0]) + '–' + m2h(w[1]))(fenG(g, sid))} (${dispoTexte(v, g.jour)}) — à remplacer`); });
   const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`Capacité dépassée — salle ${salle(g.salleId).num} : ${g.pic} étudiants pour ${cap} places (${[...new Set(g.parts.map(p => p.classe))].map(c => c + ' ' + uniqEtus((g.places || []).concat(g.restants || []).filter(p => p.classe === c)).length).join(' + ')}), soit ${g.pic - cap} de trop`);
   return { txt, seats };
 }
