@@ -183,8 +183,11 @@ function etatSalle(id, D) {
   const ici = D.salles.some(sa => sa.id === id) ? (partage(D)[id] || 0) : effectif(D.classe);
   const total = autres.reduce((t, e) => t + (partage(e)[id] || 0), ici), cap = capSalle(id);
   const avec = autres.map(e => `${e.classe}${e.matiere ? ' (' + e.matiere + ')' : ''} ${e.debut}–${e.fin}`).join(', ');
-  return { ok: true, partagee: true, depasse: total > cap, total, cap, avec,
-    r: `salle partagée avec ${avec} — ${total} étudiant(s) pour ${cap} place(s)${total > cap ? ' : capacité dépassée !' : ''}` };
+  // détail précis : qui occupe la salle, combien chacun, combien de trop
+  const det = [`${D.classe} ${ici} (${D.debut}–${D.fin})`].concat(autres.map(e => `${e.classe} ${partage(e)[id] || 0} (${e.debut}–${e.fin})`)).join(' + ');
+  const trop = total - cap;
+  return { ok: true, partagee: true, depasse: total > cap, total, cap, avec, det, trop, ids: [D.id].concat(autres.map(e => e.id)),
+    r: `salle partagée avec ${avec} — ${total} étudiant(s) pour ${cap} place(s)${total > cap ? ` : capacité dépassée de ${trop} place(s) (${det} = ${total})` : ''}` };
 }
 function etatSurv(sid, D, salleId, win) {
   const s = surv(sid); if (!s) return { ok: false, r: 'surveillant retiré de la simulation' };
@@ -227,10 +230,11 @@ function analyse() {
     if (!ep.salles.length) add(A, lab + ' — aucune salle', [ep.id], 'sansSalle');
     ep.salles.forEach(sa => { const T = trous(sa, ep); if (!sa.surv.length) add(A, `${lab} — salle ${salle(sa.id).num} sans surveillant`, [ep.id], 'sansSurv');
       else if (T.length) add(A, `${lab} — salle ${salle(sa.id).num} non surveillée de ${libZ(T)}`, [ep.id], 'sansSurv'); });
-    ep.salles.forEach(sa => { const st = etatSalle(sa.id, ep); if (st.partagee && st.depasse && !vusSurcharge.has(sa.id + '|' + ep.jour + '|' + st.avec)) {
-      vusSurcharge.add(sa.id + '|' + ep.jour + '|' + st.avec); add(A, `${lab} — ⚠ salle ${salle(sa.id).num} partagée avec ${st.avec} : ${st.total} étudiants pour ${st.cap} places`, [ep.id], 'salleSurcharge'); } });
+    ep.salles.forEach(sa => { const st = etatSalle(sa.id, ep); const cle = st.partagee && sa.id + '|' + ep.jour + '|' + st.ids.slice().sort().join(',');
+      if (st.partagee && st.depasse && !vusSurcharge.has(cle)) {
+      vusSurcharge.add(cle); add(A, `⚠ Capacité dépassée — salle ${salle(sa.id).num} (${st.cap} places), ${libJour(ep.jour)} : ${st.det} = ${st.total} étudiants, soit ${st.trop} de trop. Passez une classe en « ½ groupe », ajoutez une salle ou déplacez une épreuve.`, st.ids, 'salleSurcharge'); } });
     const cap = ep.salles.reduce((t, sa) => t + capSalle(sa.id), 0), n = effectif(ep.classe);
-    if (ep.salles.length && cap < n) add(A, `${lab} — ${n} étudiants pour ${cap} places`, [ep.id], 'capacite');
+    if (ep.salles.length && cap < n) add(A, `${lab} — ⚠ Capacité insuffisante : ${n} étudiants pour ${cap} places (${ep.salles.map(sa => 'salle ' + salle(sa.id).num + ' : ' + capSalle(sa.id)).join(', ')}), soit ${n - cap} étudiant(s) sans place. Ajoutez une salle ou des bureaux (📐 Disposition).`, [ep.id], 'capacite');
     simultanees(ep).filter(e => e.id > ep.id).forEach(e => add(A, `${ep.classe} — deux épreuves en même temps le ${libJour(ep.jour)} : « ${ep.matiere || 'épreuve'} » ${ep.debut}–${ep.fin} et « ${e.matiere || 'épreuve'} » ${e.debut}–${e.fin}`, [ep.id, e.id], 'classeSimult'));
   });
   // dédoublonnage des conflits vus des deux côtés
@@ -1274,22 +1278,55 @@ function celluleEp(classe, jour, demi, R, court) {   // court : horaires + mati�
 // mode 'jc' : lignes = jours (matin / après-midi), colonnes = classes
 function grille(mode, optX) {
   const s = S(), R = optX ? affectations('optim', optX) : affectations(s.optim ? X.etatVersion : 'init'), J = Array.from({ length: s.nbJours }, (_, j) => j);
-  if (mode === 'cj') return { cols: J.map(libJour), groupes: DEMI.map((d, k) => ({ titre: d,
+  if (mode === 'cj') return { cols: J.map(libJour), groupes: DEMI.map((d, k) => ({ titre: d, demi: k,
     lignes: s.classes.map(c => ({ lab: c.classe, coul: couleur(c.classe), cells: J.map(j => celluleEp(c.classe, j, k, R, !!optX)) }))
       .filter(l => l.cells.some(L => L.length)) })).filter(g => g.lignes.length) }; // classes sans épreuve sur la demi-journée masquées
   return { cols: s.classes.map(c => c.classe), colCoul: s.classes.map(c => couleur(c.classe)), groupes: J.map(j => ({ titre: libJour(j),
     lignes: DEMI.map((d, k) => ({ lab: d, cells: s.classes.map(c => celluleEp(c.classe, j, k, R, !!optX)) })) })) };
 }
 function vGrille(mode, optX) {
-  const G = grille(mode, optX), n = G.cols.length;
+  const G = grille(mode, optX), n = G.cols.length, dnd = !optX && !lecture();
   if (!n || !G.groupes.length) return '<div class="ex-card">Rien à afficher : ajoutez des classes et des épreuves.</div>';
   const th = G.cols.map((c, i) => `<th style="min-width:130px">${G.colCoul ? `<span class="ex-dot" style="display:inline-block;background:${G.colCoul[i]}"></span> ` : ''}${esc(c)}</th>`).join('');
   const corps = G.groupes.map(g => `<tr><td colspan="${n + 1}" style="background:#1A4E8A;color:#fff;font-weight:800;font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:7px 12px">${esc(g.titre)}</td></tr>` +
-    g.lignes.map(l => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid ${l.coul || '#F26522'}">${esc(l.lab)}</td>${l.cells.map(L => `<td style="vertical-align:top">${L.map(x => {
+    g.lignes.map((l, li) => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid ${l.coul || '#F26522'}">${esc(l.lab)}</td>${l.cells.map((L, ci) => `<td style="vertical-align:top;${dnd ? 'min-height:40px;height:44px' : ''}" ${dnd ? (z => `ondragover="event.preventDefault();this.style.background='#eef2ff'" ondragleave="this.style.background=''" ondrop="EXSIM.grDrop(event,'${esc(z.c)}',${z.j},${z.d})"`)(mode === 'cj' ? { c: l.lab, j: ci, d: g.demi } : { c: G.cols[ci], j: G.groupes.indexOf(g), d: li }) : ''}>${L.map(x => {
       const c = couleur(x.e.classe), t = x.txt.split('\n');
-      return `<div onclick="EXSIM.editer('${x.e.id}')" style="cursor:pointer;margin-bottom:4px;padding:5px 7px;border-radius:8px;background:${c}1a;border-left:3px solid ${c};font-size:12px;line-height:1.35"><b>${esc(t[0])}</b><br>${t.slice(1).map(esc).join('<br>')}</div>`; }).join('')}</td>`).join('')}</tr>`).join('')).join('');
+      return `<div onclick="EXSIM.editer('${x.e.id}')" ${dnd ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain','ep|${x.e.id}');event.dataTransfer.effectAllowed='move'" title="Glisser vers un autre jour ou une autre demi-journée — cliquer pour ouvrir"` : ''} style="cursor:${dnd ? 'grab' : 'pointer'};margin-bottom:4px;padding:5px 7px;border-radius:8px;background:${c}1a;border-left:3px solid ${c};font-size:12px;line-height:1.35"><b>${esc(t[0])}</b><br>${t.slice(1).map(esc).join('<br>')}</div>`; }).join('')}</td>`).join('')}</tr>`).join('')).join('');
   return `<div class="ex-card" style="overflow-x:auto"><table class="ex-tbl" style="min-width:${180 + n * 140}px"><thead><tr><th>${mode === 'cj' ? 'Classe' : 'Jour'}</th>${th}</tr></thead><tbody>${corps}</tbody></table>
-    <p class="text-xs text-gray-400 mt-2">Matin = épreuve qui commence avant 12 h. Cliquez sur une épreuve pour l'ouvrir.</p></div>`;
+    <p class="text-xs text-gray-400 mt-2">Matin = épreuve qui commence avant 12 h. Cliquez sur une épreuve pour l'ouvrir.${dnd ? ' ✋ Glissez une épreuve dans une autre case de sa classe (autre jour, matin ↔ après-midi) : l’emploi du temps est mis à jour aussitôt.' : ''}</p></div>`;
+}
+// Vue globale : glisser une épreuve vers un autre jour / une autre demi-journée (même classe) → emploi du temps mis à jour
+function grDrop(ev, classe, jour, demi) {
+  ev.preventDefault(); ev.currentTarget.style.background = '';
+  if (lecture()) return;
+  const d = String(ev.dataTransfer.getData('text/plain')); if (!d.startsWith('ep|')) return;
+  const e = S().epreuves.find(x => x.id === d.slice(3)); if (!e) return;
+  if (e.classe !== classe) { msg(`Impossible : « ${e.matiere || 'Épreuve'} » est une épreuve de ${e.classe}. Déposez-la sur une case de sa classe.`, false); return; }
+  const a0 = h2m(e.debut), dur = h2m(e.fin) - a0, d0 = a0 < MIDI ? 0 : 1, pas = +S().pas || 15;
+  if (jour === e.jour && demi === d0) return;
+  let n0 = a0;
+  if (demi !== d0) {   // matin ↔ après-midi : horaire proposé (décalage de 5 h), modifiable
+    let prop = demi ? Math.max(a0 + 300, MIDI) : Math.max(h0(), Math.min(a0 - 300, MIDI - pas));
+    prop = Math.round(Math.min(prop, h1() - dur) / pas) * pas;
+    const v = prompt(`${e.classe} · ${e.matiere || 'Épreuve'} (${dur} min)\nHeure de début ${libJour(jour)} ${demi ? 'après-midi' : 'matin'} :`, m2h(prop));
+    if (v == null) return;
+    n0 = h2m(String(v).trim().replace(/h/i, ':').replace(/:$/, ':00'));
+    if (isNaN(n0)) { msg('Heure invalide (format HH:MM).', false); return; }
+    if ((n0 < MIDI ? 0 : 1) !== demi) { msg(demi ? 'L’après-midi commence à 12:00 : choisissez une heure à partir de 12:00.' : 'Le matin : choisissez une heure avant 12:00.', false); return; }
+  }
+  const D = JSON.parse(JSON.stringify(e)); D.jour = jour; D.debut = m2h(n0); D.fin = m2h(n0 + dur);
+  const lib = `${e.classe} · ${e.matiere || 'Épreuve'} → ${libJour(jour)} ${D.debut}–${D.fin}`;
+  if (!erreursEpreuve(D).length && !manquants(D).length) {
+    S().epreuves[S().epreuves.findIndex(x => x.id === e.id)] = D;
+    S().epreuves.sort((a, b) => a.jour - b.jour || h2m(a.debut) - h2m(b.debut));
+    X.edtG = null; modifie(); rendreTabs(); garderScroll();
+    const sur = D.salles.map(sa => ({ sa, st: etatSalle(sa.id, D) })).filter(x => x.st.depasse), cT = D.salles.reduce((t, sa) => t + capSalle(sa.id), 0), nT = effectif(D.classe);
+    if (sur.length || (D.salles.length && cT < nT)) msg('Épreuve déplacée : ' + lib + ' — ⚠ ' + sur.map(x => `capacité dépassée en salle ${salle(x.sa.id).num} (${x.st.cap} places) : ${x.st.det} = ${x.st.total} étudiants, ${x.st.trop} de trop`).concat(D.salles.length && cT < nT ? [`${nT} étudiants pour ${cT} places`] : []).join(' ; '), false);
+    else msg('Épreuve déplacée (emploi du temps mis à jour) : ' + lib);
+  } else {   // salle ou surveillant indisponible : on ouvre l'épreuve dans l'emploi du temps pour ajuster puis valider
+    X.draft = D; X.classeSel = D.classe; X.onglet = 'edt'; rendreTabs(); rendreCorps();
+    msg('Déplacement à confirmer : la salle ou un surveillant n’est pas disponible sur ce créneau. Ajustez à droite puis validez.', false);
+  }
 }
 const LIBG = { cj: 'Classes par jour (matin - après-midi)', jc: 'Jours par classe (matin - après-midi)' };
 async function exportGrille(mode, format, audit) {
@@ -1826,7 +1863,7 @@ function alertesPlan(g) {
   const parPlace = {}; (g.places || []).forEach(p => { const k = cleE(p, p); (parPlace[p.s] = parPlace[p.s] || new Set()).add(k); });
   Object.keys(parPlace).filter(st => parPlace[st].size > 1).forEach(st => { txt.push(`⛔ Place ${+st + 1} : ${parPlace[st].size} étudiants sur la même place dans la demi-journée`); seats.push(+st); });
   if (g.nonPlaces > 0) txt.push(`${g.nonPlaces} étudiant(s) sans place avec cette disposition : ${(g.restants || []).map(e => nomCourt(e.nom)).join(', ')}`);
-  const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`${g.pic} étudiants pour ${cap} places`);
+  const cap = capSalle(g.salleId); if (g.pic > cap) txt.push(`Capacité dépassée — salle ${salle(g.salleId).num} : ${g.pic} étudiants pour ${cap} places (${[...new Set(g.parts.map(p => p.classe))].map(c => c + ' ' + uniqEtus((g.places || []).concat(g.restants || []).filter(p => p.classe === c)).length).join(' + ')}), soit ${g.pic - cap} de trop`);
   return { txt, seats };
 }
 // Glisser-déposer d'étudiants entre places / salles (proposition ou optimisation appliquée)
@@ -2735,5 +2772,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
