@@ -99,7 +99,9 @@
                     <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Gemini <span id="aCleGemAct" class="text-gray-400 font-normal"></span></label><input id="aCleGem" class="in font-mono" type="password" placeholder="Collez ici la clé copiée dans AI Studio" autocomplete="off"></div>
                     <button class="btn pri" onclick="saveAssist({cleGemini: $('aCleGem').value})">Enregistrer la clé</button>
                     <button class="btn gh" onclick="if(confirm('Supprimer la clé Gemini ?'))saveAssist({supprimerCleGemini:true})">Supprimer</button>
+                    <button class="btn ora" onclick="testerGemini()">Tester Gemini</button>
                 </div>
+                <div id="aTestGem" class="mb-4"></div>
                 <div class="flex flex-wrap gap-2 items-end mb-5">
                     <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Anthropic <span id="aCleAct" class="text-gray-400 font-normal"></span></label><input id="aCle" class="in font-mono" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
                     <button class="btn pri" onclick="saveAssist({cle: $('aCle').value})">Enregistrer la clé</button>
@@ -306,6 +308,14 @@ function renderAssist() {
       return `<tr class="border-t border-gray-100"><td class="p-2 font-bold">${esc(m.prenom + ' ' + m.nom)}</td><td class="p-2 ${c.jetons >= lim ? 'text-red-600 font-black' : ''}">${k(c.jetons)}</td><td class="p-2">${c.questions || 0}</td>
       <td class="p-2"><input class="in aQ" style="max-width:150px" data-ref="${esc(m.ref)}" value="${q === undefined ? '' : q}" placeholder="${A.quotaDefaut}" inputmode="numeric"></td></tr>`; }).join('')}</tbody></table>
     <div class="flex justify-between items-center mt-3"><p class="text-xs text-gray-400">Modèle : ${esc(A.modele)} · un quota de 0 bloque l'assistant pour ce membre ; le droit « Assistant IA » de la console permet aussi de le masquer.</p><button class="btn ora" onclick="saveQuotas()">Enregistrer les quotas</button></div>`;
+}
+async function testerGemini() {
+  $('aTestGem').innerHTML = '<p class="text-xs text-gray-400 font-bold">Test en cours auprès de Google…</p>';
+  const r = await api('assistant', { op: 'config', testerGemini: true });
+  if (!r.success) { $('aTestGem').innerHTML = `<p class="text-xs text-red-600 font-bold">${esc(r.message)}</p>`; return; }
+  $('aTestGem').innerHTML = `<div class="text-xs border border-gray-100 rounded-lg p-2">${r.test.map(l => `<div class="py-1 ${l.ok ? 'text-green-700' : 'text-red-600'} font-bold">${l.ok ? '✓' : '✗'} ${esc(l.modele)} (HTTP ${l.http}) — ${esc(l.message)}
+    ${l.ok ? `<button class="btn gh ml-2" style="padding:2px 8px;font-size:11px" onclick="saveAssist({modeleGemini:'${esc(l.modele)}'})">Utiliser ce modèle</button>` : ''}</div>`).join('')}
+    <p class="text-gray-400 mt-1">Modèle utilisé actuellement : ${esc(A.fournisseur === 'gemini' ? A.modele : '—')}</p></div>`;
 }
 function renderCompteur() {
   const c = A.compteur || { jour: {}, mois: {}, minute: {} }, f = A.fournisseur || 'anthropic', z = { appels: 0, jetons: 0, refus: 0 };

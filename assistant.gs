@@ -247,6 +247,25 @@ function handleAssistant(p, ss) {
       props.setProperty("GEMINI_API_KEY", ng);
       logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini enregistrée (…" + ng.slice(-4) + ")");
     }
+    if (p.testerGemini) {   // diagnostic : petite génération sans outils, réponse brute de Google
+      var kT = props.getProperty("GEMINI_API_KEY") || "", modT = props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT;
+      if (!kT) return createJsonResponse({ success: false, message: "Aucune clé Gemini enregistrée." });
+      var essais = [modT, "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(function (x, i, a) { return a.indexOf(x) === i; }), lignes = [];
+      essais.forEach(function (mo) {
+        var r = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mo) + ":generateContent", { method: "post", contentType: "application/json", muteHttpExceptions: true,
+          headers: { "x-goog-api-key": kT }, payload: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Réponds seulement : OK" }] }], generationConfig: { maxOutputTokens: 50 } }) });
+        var cT = r.getResponseCode(), bT = {}; try { bT = JSON.parse(r.getContentText()); } catch (eT) {}
+        lignes.push({ modele: mo, http: cT, ok: cT === 200, message: cT === 200 ? "OK" : ((bT.error && ((bT.error.status || "") + " — " + bT.error.message)) || r.getContentText().slice(0, 300)) });
+      });
+      logAction(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Gemini : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
+      return createJsonResponse({ success: true, test: lignes });
+    }
+    if (p.modeleGemini !== undefined) {
+      var mg = String(p.modeleGemini).trim();
+      if (mg && !/^[a-z0-9.\-]+$/i.test(mg)) return createJsonResponse({ success: false, message: "Nom de modèle invalide." });
+      if (mg) props.setProperty("GEMINI_MODELE", mg); else props.deleteProperty("GEMINI_MODELE");
+      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Gemini : " + (mg || ASSIST_GEMINI_DEFAUT + " (défaut)"));
+    }
     if (p.supprimerCleGemini) { props.deleteProperty("GEMINI_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Gemini supprimée"); }
     if (p.fournisseur === "gemini" || p.fournisseur === "anthropic") {
       if (p.fournisseur !== _assistFournisseur_(props)) {
@@ -696,11 +715,10 @@ function _assistAppelGemini_(cle, modele, contents) {
   var code = rep.getResponseCode(), corps = {};
   try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
   if (code !== 200) {
-    var m = (corps.error && corps.error.message) || ("HTTP " + code);
-    if (/API key not valid|API_KEY_INVALID/i.test(m) || code === 401 || code === 403) m = "clé API Gemini invalide ou non autorisée (à corriger dans Paramètres)";
-    else if (code === 429) m = "quota gratuit Gemini atteint (limite par minute ou par jour) : réessayez un peu plus tard";
-    else if (code === 404) m = "modèle Gemini « " + modele + " » introuvable";
-    else if (code >= 500) m = "service Gemini momentanément indisponible, réessayez dans une minute";
+    var brut = (corps.error && corps.error.message) || rep.getContentText().slice(0, 300) || "";
+    var m = "Google a répondu HTTP " + code + (corps.error && corps.error.status ? " " + corps.error.status : "") + " : " + brut;
+    if (code === 429) m = "quota gratuit Gemini atteint (limite par minute ou par jour), réessayez plus tard. Détail Google : " + brut;
+    else if (code >= 500) m = "service Gemini momentanément indisponible, réessayez dans une minute. Détail Google : " + brut;
     _assistCompter_("gemini", 0, true);
     throw new Error(m);
   }
