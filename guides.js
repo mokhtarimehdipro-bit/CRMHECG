@@ -273,7 +273,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'historique', titre: 'Historique (journal d\'audit)', public: 'Administrateurs', page: 'historique.html',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '18/12/2026',
   resume: 'Qui a fait quoi, quand : traçabilité et rapports d\'activité.',
   sections: [
     { t: 'À quoi ça sert', p: ['Toutes les actions du CRM sont enregistrées : créations, modifications, suppressions, exports, envois, consultations sensibles, actions de l\'assistant IA.'] },
@@ -284,7 +284,8 @@ window.HECG_GUIDES = [
       'Exporter en CSV.'] },
     { t: 'Usages du quotidien', l: ['Retrouver qui a modifié une fiche, restaurer une suppression faite par erreur, préparer le bilan d\'activité hebdomadaire.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Rapport filtrable par utilisateur, vues multi / somme / moyenne et moyenne mensuelle.'] }]
+  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Page beaucoup plus fluide : affichage par lots de 150 lignes (la suite s\'ajoute en descendant), recherche après une courte pause de frappe, filtres instantanés, rafraîchissement automatique sans réaffichage si rien n\'a changé. L\'audit automatique de l\'espace recruteurs n\'écrit plus une ligne toutes les 5 minutes.'] },
+    { version: '1.0', date: '18/12/2026', changements: ['Première version. Rapport filtrable par utilisateur, vues multi / somme / moyenne et moyenne mensuelle.'] }]
 },
 {
   id: 'pilotage', titre: 'Pilotage Workspace', public: 'Direction et administration système', page: 'pilotage.html',

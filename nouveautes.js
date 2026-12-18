@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-20', date: '18/12/2026', titre: 'Historique beaucoup plus fluide',
+    points: [
+      'Affichage par lots de 150 lignes : la suite s\'ajoute automatiquement en descendant.',
+      'Recherche et filtres instantanés, même sur des dizaines de milliers d\'actions.',
+      'Moins de bruit : l\'audit automatique de l\'espace recruteurs n\'écrit plus une ligne toutes les 5 minutes.'],
+    guides: ['historique'] },
   { id: '2026-12-18-19', date: '18/12/2026', titre: 'Assistant : notes d\'examens',
     points: [
       'Demandez à l\'assistant : « qui a eu plus de 10/20 au DSCG cette année ? », « moins de 8 à l\'UE 4 du DSCG », « admis en DCG 2025-2026 ». Réponse gratuite, selon vos droits sur les notes.',

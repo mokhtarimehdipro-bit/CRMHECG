@@ -154,7 +154,7 @@
             <div class="grid grid-cols-1 md:grid-cols-6 gap-4">
                 <div class="md:col-span-2">
                     <label class="block text-[10px] font-black text-gray-400 uppercase mb-1 ml-1">Recherche (Détails ou Cible)</label>
-                    <input type="text" id="fSearch" placeholder="Ex: Entretien, Changement mail..." class="w-full px-4 py-2 border-2 border-gray-100 rounded-xl text-sm font-bold bg-gray-50 outline-none focus:border-[#1A4E8A]" oninput="applyFilters()">
+                    <input type="text" id="fSearch" placeholder="Ex: Entretien, Changement mail..." class="w-full px-4 py-2 border-2 border-gray-100 rounded-xl text-sm font-bold bg-gray-50 outline-none focus:border-[#1A4E8A]" oninput="applyFiltersDiffere()">
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-gray-400 uppercase mb-1 ml-1">Auteur</label>
@@ -390,6 +390,18 @@
 
         // FONCTION ANTI-ID ET ANTI-ERREUR
         function getSafeValue(obj, motsCles) {
+            // Lignes de l'historique : toutes ont les mêmes colonnes → la colonne trouvée est mémorisée (cache partagé)
+            const cache = obj && obj.__gsv;
+            if (cache) {
+                const ck = motsCles.join('|');
+                let k = cache[ck];
+                if (k === undefined) {
+                    k = '';
+                    for (let mot of motsCles) { const t = Object.keys(obj).find(x => x.toLowerCase().includes(mot.toLowerCase()) && !x.toLowerCase().includes('id')); if (t) { k = t; break; } }
+                    cache[ck] = k;
+                }
+                return k ? obj[k] : "";
+            }
             for (let mot of motsCles) {
                 const trueKey = Object.keys(obj).find(k => 
                     k.toLowerCase().includes(mot.toLowerCase()) && 
@@ -429,10 +441,18 @@
             loadHistory(true);
         }
 
+        let _histSignature = '';
         function _applyHistoryPayload(result) {
             if (result.success) {
-                // Format compact (en-têtes + lignes) → objets reconstruits côté navigateur
-                allLogs = result.headers ? result.rows.map(r => { const o = {}; result.headers.forEach((h, i) => o[h] = r[i]); return o; }) : (result.logs || []);
+                // Rafraîchissement silencieux : rien de nouveau → on ne recalcule ni ne réaffiche rien
+                const sig = (result.depuis || '') + '|' + (result.total || 0) + '|' + (result.charge || 0) + '|' + (result.rows && result.rows[0] ? result.rows[0][0] : '');
+                if (sig === _histSignature && allLogs.length) return;
+                _histSignature = sig;
+                // Format compact (en-têtes + lignes) → objets reconstruits côté navigateur, avec un prototype
+                // commun qui porte le cache des colonnes (getSafeValue) et le texte normalisé pour la recherche
+                const proto = {}; Object.defineProperty(proto, '__gsv', { value: {}, enumerable: false });
+                allLogs = result.headers ? result.rows.map(r => { const o = Object.create(proto); result.headers.forEach((h, i) => o[h] = r[i]); return o; }) : (result.logs || []);
+                _histPrep();
                 renderHistWindowInfo(result);
                 studentsMap = result.studentsMap || {};
                 personnelSet = new Set((result.personnelNames || []).map(n => n.toLowerCase()));
@@ -462,6 +482,7 @@
         }
 
         async function loadHistory(forceRefresh) {
+            _histSignature = '';   // le tableau est vidé : le prochain résultat doit être affiché même s'il est identique
             document.getElementById('historyTableBody').innerHTML = '<tr><td colspan="5" class="p-10 text-center font-bold text-[#1A4E8A] animate-pulse">Lecture du Sheet...</td></tr>';
             try {
                 if (!forceRefresh) {
@@ -524,6 +545,22 @@
             applyFilters();
         }
 
+        // Champs normalisés calculés une seule fois par ligne (et non à chaque frappe)
+        let NORM = new WeakMap();
+        function _histPrep() {
+            NORM = new WeakMap();
+            allLogs.forEach(log => {
+                const auteur = String(getSafeValue(log, ['auteur']) || "").toLowerCase();
+                const cible = String(getSafeValue(log, ['cible']) || "").toLowerCase();
+                const details = String(getSafeValue(log, ['détail', 'detail']) || "").toLowerCase();
+                const dv = getSafeValue(log, ['date']);
+                NORM.set(log, { auteur, cible, details, type: String(getSafeValue(log, ['type', 'action']) || "").toLowerCase(),
+                    categorie: String(getSafeValue(log, ['catégorie', 'categorie']) || "").toLowerCase(), ts: dv ? new Date(dv).getTime() : NaN, texte: details + '\u0001' + cible + '\u0001' + auteur });
+            });
+        }
+        let _filtreTimer = null;
+        function applyFiltersDiffere() { clearTimeout(_filtreTimer); _filtreTimer = setTimeout(applyFilters, 220); }
+
         function applyFilters() {
             const fSearch = document.getElementById('fSearch').value.toLowerCase();
             const fAuteur = document.getElementById('fAuteur').value.toLowerCase();
@@ -535,28 +572,18 @@
             // Période demandée plus ancienne que la fenêtre chargée → on charge depuis cette date
             if (HIST_DEPUIS && fDateDebut && fDateDebut < HIST_DEPUIS && !_histLoading) { chargerHistoriqueDepuis(fDateDebut); return; }
 
+            const tDeb = fDateDebut ? new Date(fDateDebut + 'T00:00:00').getTime() : null;
+            const tFin = fDateFin ? new Date(fDateFin + 'T23:59:59').getTime() : null;
             filteredLogs = allLogs.filter(log => {
-                const auteur = String(getSafeValue(log, ['auteur']) || "").toLowerCase();
-                const type = String(getSafeValue(log, ['type', 'action']) || "").toLowerCase();
-                const categorie = String(getSafeValue(log, ['catégorie', 'categorie']) || "").toLowerCase();
-                const cible = String(getSafeValue(log, ['cible']) || "").toLowerCase();
-                const details = String(getSafeValue(log, ['détail', 'detail']) || "").toLowerCase();
-                const dateVal = getSafeValue(log, ['date']);
-
-                const matchSearch = fSearch === "" || details.includes(fSearch) || cible.includes(fSearch) || auteur.includes(fSearch);
-                const matchAuteur = fAuteur === "" || auteur === fAuteur;
-                const matchCategorie = fCategorie === "" || categorie === fCategorie;
-                const matchCible = fCible === "" || cible === fCible;
-                const matchAction = fAction === "" || type.includes(fAction);
-
-                let matchDate = true;
-                if ((fDateDebut || fDateFin) && dateVal) {
-                    const logDate = new Date(dateVal);
-                    if (fDateDebut && logDate < new Date(fDateDebut + 'T00:00:00')) matchDate = false;
-                    if (matchDate && fDateFin && logDate > new Date(fDateFin + 'T23:59:59')) matchDate = false;
-                }
-
-                return matchSearch && matchAuteur && matchCategorie && matchCible && matchAction && matchDate;
+                const n = NORM.get(log);
+                if (!n) return true;
+                if (fAuteur && n.auteur !== fAuteur) return false;
+                if (fCategorie && n.categorie !== fCategorie) return false;
+                if (fCible && n.cible !== fCible) return false;
+                if (fAction && !n.type.includes(fAction)) return false;
+                if (!isNaN(n.ts)) { if (tDeb !== null && n.ts < tDeb) return false; if (tFin !== null && n.ts > tFin) return false; }
+                if (fSearch && !n.texte.includes(fSearch)) return false;
+                return true;
             });
 
             updateKPIs(filteredLogs);
@@ -757,14 +784,37 @@
             panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
+        // Affichage progressif : on ne construit que 150 lignes à la fois ; la suite s'ajoute quand on approche du bas
+        const HIST_PAS = 150;
+        let _renderListe = [], _renderNb = 0, _renderObs = null;
         function renderLogs(logs) {
             const tbody = document.getElementById('historyTableBody');
+            if (_renderObs) { _renderObs.disconnect(); _renderObs = null; }
             if (!logs || logs.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="5" class="p-10 text-center text-gray-400 italic">Aucun log trouvé pour ces filtres.</td></tr>';
                 return;
             }
-            
-            tbody.innerHTML = logs.map(log => {
+            _renderListe = logs; _renderNb = 0;
+            tbody.innerHTML = '';
+            renderLogsSuite();
+        }
+        function renderLogsSuite() {
+            const tbody = document.getElementById('historyTableBody');
+            const ancien = document.getElementById('histSuite'); if (ancien) ancien.remove();
+            const lot = _renderListe.slice(_renderNb, _renderNb + HIST_PAS);
+            _renderNb += lot.length;
+            tbody.insertAdjacentHTML('beforeend', _lignesLogs(lot));
+            const reste = _renderListe.length - _renderNb;
+            if (reste > 0) {
+                tbody.insertAdjacentHTML('beforeend', `<tr id="histSuite"><td colspan="6" class="p-4 text-center"><button onclick="renderLogsSuite()" class="px-4 py-2 rounded-xl bg-blue-50 text-[#1A4E8A] text-xs font-black hover:bg-blue-100">Afficher la suite (${reste.toLocaleString('fr-FR')} ligne${reste > 1 ? 's' : ''} restante${reste > 1 ? 's' : ''})</button></td></tr>`);
+                if ('IntersectionObserver' in window) {
+                    _renderObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { _renderObs.disconnect(); _renderObs = null; renderLogsSuite(); } }, { rootMargin: '600px' });
+                    _renderObs.observe(document.getElementById('histSuite'));
+                }
+            }
+        }
+        function _lignesLogs(logs) {
+            return logs.map(log => {
                 const dateVal = getSafeValue(log, ['date']);
                 const dateStr = dateVal ? new Date(dateVal).toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '-';
                 const typeAction = getSafeValue(log, ['type', 'action']) || "Info";

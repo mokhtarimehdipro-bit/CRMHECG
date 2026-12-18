@@ -281,10 +281,18 @@ function _rcAudit_(ss, auteur, budgetMs) {
   wsR.setFrozenRows(4);
   var meta = JSON.parse(JSON.stringify(R)); meta.ecarts = ecarts.length;
   PropertiesService.getScriptProperties().setProperty("RC_DERNIER", JSON.stringify(meta));
-  if (enAttente) PropertiesService.getScriptProperties().setProperty("RC_SUITE", "1"); else PropertiesService.getScriptProperties().deleteProperty("RC_SUITE");
+  // Passage de « suite » automatique : on ne relance que si des CV ont été lus. Des CV illisibles
+  // (« en attente » sans progrès) relançaient l'audit toutes les 5 min, avec une ligne d'Historique à chaque fois.
+  var auto = /automatique/i.test(String(auteur || ""));
+  if (enAttente && (!auto || lus > 0)) PropertiesService.getScriptProperties().setProperty("RC_SUITE", "1"); else PropertiesService.getScriptProperties().deleteProperty("RC_SUITE");
   R.ecartsDetail = ecarts;
-  logAction(auteur, "", "Action", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS",
-    R.profilsSite + " profils sur le site (" + nbIndispo + " « PLUS DISPONIBLE » conformes), " + R.enRecherche + " inscrits/préinscrits en recherche dans le CRM, " + horsPerimetre + " profils hors périmètre ignorés, " + R.presents + " rapprochés (" + nbIndispo + " indisponibles), " + ecarts.length + " écart(s), " + notes + " note(s) ajoutée(s) aux dossiers, " + lus + " CV lus" + (enAttente ? " (" + enAttente + " en attente)" : ""));
+  var texteLog = R.profilsSite + " profils sur le site (" + nbIndispo + " « PLUS DISPONIBLE » conformes), " + R.enRecherche + " inscrits/préinscrits en recherche dans le CRM, " + horsPerimetre + " profils hors périmètre ignorés, " + R.presents + " rapprochés (" + nbIndispo + " indisponibles), " + ecarts.length + " écart(s), " + notes + " note(s) ajoutée(s) aux dossiers, " + lus + " CV lus" + (enAttente ? " (" + enAttente + " en attente)" : "");
+  // Passage automatique au résultat identique au précédent : pas de nouvelle ligne dans l'Historique
+  var sigProp = "RC_LOG_SIG", sig = Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd") + "|" + texteLog;
+  if (!auto || PropertiesService.getScriptProperties().getProperty(sigProp) !== sig) {
+    logAction(auteur, "", "Action", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS", texteLog);
+    if (auto) PropertiesService.getScriptProperties().setProperty(sigProp, sig);
+  }
   return R;
 }
 
