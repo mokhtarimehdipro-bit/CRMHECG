@@ -715,7 +715,7 @@
             const isMA = c.is_ma === "Oui";
             document.getElementById('editContIsMA').checked = isMA;
             document.getElementById('editMAStudentBlock').classList.toggle('hidden', !isMA);
-            if (isMA) _loadStudentsForEditMA(ent.id);
+            if (isMA) _loadStudentsForEditMA(ent.id, contId);
             document.getElementById('contactEditModal').classList.add('modal-active');
         }
 
@@ -724,23 +724,25 @@
             document.getElementById('editMAStudentBlock').classList.toggle('hidden', !checked);
             if (checked) {
                 const ent = allPartners.find(p => String(p.id) === String(currentId));
-                if (ent) _loadStudentsForEditMA(ent.id);
+                if (ent) _loadStudentsForEditMA(ent.id, currentContactId);
             }
         }
 
-        async function _loadStudentsForEditMA(entId) {
+        // Étudiants déjà rattachés à ce MA (ETUDIANTS col M = id_contact) : cochés et placés en tête
+        async function _loadStudentsForEditMA(entId, contId) {
             const list = document.getElementById('editMAStudentList');
             list.innerHTML = '<p class="text-xs text-slate-300 italic text-center py-2">Chargement...</p>';
-            if (allStudentsCache.length === 0) {
+            if (allStudentsCache.length === 0 || allStudentsCache[0].id_cont === undefined) {
                 const d = await apiPost({ action: 'getStudentsMinList' });
                 if (d.success) allStudentsCache = d.data;
             }
-            const ent = allPartners.find(p => String(p.id) === String(entId));
-            const alts = (ent ? ent.alternants : []).map(a => (a.prenom + " " + a.nom).trim().toLowerCase());
-            list.innerHTML = allStudentsCache.map(s => {
+            const idC = String(contId || '').trim();
+            const estLie = s => !!idC && String(s.id_cont || '').trim() === idC;
+            const liste = allStudentsCache.filter(estLie).concat(allStudentsCache.filter(s => !estLie(s)));
+            list.innerHTML = liste.map(s => {
                 const nomFull = ((s.prenom || "") + " " + (s.nom || "")).trim();
-                const linked = alts.includes(nomFull.toLowerCase());
-                return `<label class="flex items-center gap-2 p-1 hover:bg-amber-50 rounded-lg cursor-pointer text-xs font-bold text-slate-700">
+                const linked = estLie(s);
+                return `<label class="flex items-center gap-2 p-1 hover:bg-amber-50 rounded-lg cursor-pointer text-xs font-bold text-slate-700${linked ? ' bg-amber-50' : ''}">
                     <input type="checkbox" value="${s.id}" class="edit-ma-stu accent-amber-500" ${linked ? "checked" : ""}> ${nomFull}
                 </label>`;
             }).join('');
@@ -765,6 +767,7 @@
                 const ent = allPartners.find(p => String(p.id) === String(currentId));
                 if (ids.length > 0 && ent) {
                     await apiPost({ action: 'linkMAToStudents', ids_etudiants: ids, id_entreprise: ent.id, id_contact: currentContactId, nom_entreprise: ent.nom });
+                    allStudentsCache.forEach(s => { if (ids.includes(s.id)) { s.id_cont = String(currentContactId); s.id_ent = ent.id; } });
                 }
             }
             closeContactEdit();

@@ -3943,7 +3943,7 @@ function handleGetParticipants(p, ss) {
 function handleGetStudentsMinList(ss) {
   // Mise en cache 20s : ETUDIANTS a de nombreux écrivains dispersés (comme stats_v1),
   // un TTL court suffit plutôt qu'une invalidation ciblée.
-  return getCachedJsonResponse_('students_min_v1', 20, function() {
+  return getCachedJsonResponse_('students_min_v2', 20, function() {
   const sheet = ss.getSheetByName("ETUDIANTS");
   const data = sheet.getDataRange().getValues();
   const list = [];
@@ -3958,7 +3958,9 @@ function handleGetStudentsMinList(ss) {
         classe: String(data[i][14] || "").trim(), // col O
         statut: String(data[i][13] || "").toLowerCase(), // col N
         typo:   String(data[i][20] || "").toLowerCase(),  // col U
-        sortie: String(data[i][18] || "").trim()  // col S — date de sortie (vide = toujours inscrit)
+        sortie: String(data[i][18] || "").trim(),  // col S — date de sortie (vide = toujours inscrit)
+        id_ent:  String(data[i][11] || "").trim(), // col L — entreprise d'alternance
+        id_cont: String(data[i][12] || "").trim()  // col M — maître d'apprentissage (id_contact)
       });
     }
   }

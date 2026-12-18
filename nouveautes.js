@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-12', date: '18/12/2026', titre: 'Contacts MA : étudiants déjà rattachés cochés',
+    points: ['En modifiant un contact maître d\'apprentissage, les étudiants qui lui sont déjà rattachés sont cochés et affichés en tête de la liste.'],
+    guides: ['entreprises'] },
   { id: '2026-12-18-11', date: '18/12/2026', titre: 'Assistant : il vous emmène où vous voulez',
     points: ['Demandez « amène-moi sur le dossier du partenaire Cabinet Clere », « ouvre le dossier de Dupont » ou « va sur les offres » : l\'assistant ouvre directement la fiche ou la page (gratuit, sans IA). S\'il trouve plusieurs dossiers, il les liste pour que vous choisissiez.'],
     guides: ['assistant'] },

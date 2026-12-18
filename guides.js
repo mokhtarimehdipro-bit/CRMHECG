@@ -69,7 +69,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'entreprises', titre: 'Entreprises partenaires', public: 'Toute l\'équipe', page: 'partenaires.html',
-  version: '1.3', date: '18/12/2026',
+  version: '1.4', date: '18/12/2026',
   resume: 'Gérer les entreprises, leurs interlocuteurs, les alternants placés et l\'historique des échanges.',
   sections: [
     { t: 'À quoi ça sert', p: ['La rubrique Entreprises regroupe toutes les entreprises en relation avec HECG : partenaires qui accueillent des alternants, prospects, entreprises qui publient des offres. Chaque entreprise a une note (score) qui reflète la relation.'] },
@@ -93,7 +93,8 @@ window.HECG_GUIDES = [
       'Un étudiant signe chez une nouvelle entreprise : créez-la par son SIRET, ajoutez le maître d\'apprentissage, puis liez l\'étudiant.',
       'Avant un salon : triez par note décroissante pour inviter vos meilleurs partenaires.'] }
   ],
-  historique: [{ version: '1.3', date: '18/12/2026', changements: ['« Fermer la fiche » ramène désormais à l\'accueil des partenaires.'] },
+  historique: [{ version: '1.4', date: '18/12/2026', changements: ['Modifier un contact MA : les étudiants déjà rattachés à ce maître d\'apprentissage sont cochés et affichés en tête de liste.'] },
+    { version: '1.3', date: '18/12/2026', changements: ['« Fermer la fiche » ramène désormais à l\'accueil des partenaires.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Repérage des cabinets inscrits à l\'Ordre des experts-comptables lors de l\'import.'] },
     { version: '1.1', date: '18/12/2026', changements: ['Import des cabinets comptables (SIRENE, 20 km) avec vérification des doublons ; filtre par activité.'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version. Tri par note dans les deux sens ; boutons SIRENE / SIRET / adresses déplacés dans « Configuration avancée ».'] }]
