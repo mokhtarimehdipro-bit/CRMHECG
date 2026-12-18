@@ -22,7 +22,7 @@
       .btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
       tr.revoque td{background:#fafafa;color:#9ca3af}
     </style>
-<script src="hecg-nav.js?v=11"></script>
+<script src="hecg-nav.js?v=12"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
     <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -92,7 +92,7 @@
                 <h2 class="text-xl font-black text-[#1A4E8A]">Assistant IA</h2>
                 <p class="text-xs text-gray-400 font-bold mt-1 mb-4">Bulle « Assistant IA » en bas à gauche de toutes les pages de l'équipe. Deux moteurs au choix : Anthropic Claude Haiku (clé payante à l'usage, console.anthropic.com) ou Google Gemini (clé gratuite, aistudio.google.com › Get API key). Réservé aux membres du personnel, jamais aux étudiants. Chaque question, outil et écriture est tracé dans l'Historique.</p>
                 <div class="flex flex-wrap gap-2 items-end mb-3">
-                    <div><label class="fl">Moteur utilisé</label><select id="aFour" class="in" style="max-width:320px" onchange="saveAssist({fournisseur: this.value})"><option value="anthropic">Anthropic — Claude Haiku (payant)</option><option value="gemini">Google — Gemini (offre gratuite)</option></select></div>
+                    <div><label class="fl">Moteur utilisé</label><select id="aFour" class="in" style="max-width:320px" onchange="saveAssist({fournisseur: this.value})"><option value="anthropic">Anthropic — Claude Haiku (payant)</option><option value="gemini">Google — Gemini</option><option value="mistral">Mistral AI — offre gratuite (Europe)</option></select></div>
                 </div>
                 <p id="aAvertGemini" class="hidden text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-4">⚠ Offre gratuite Gemini : Google peut utiliser les questions et les réponses (données d'étudiants et de contacts comprises) pour améliorer ses produits, avec relecture humaine possible. Activer la facturation sur le projet Google supprime cet usage.</p>
                 <div class="flex flex-wrap gap-2 items-end mb-3">
@@ -102,6 +102,13 @@
                     <button class="btn ora" onclick="testerGemini()">Tester Gemini</button>
                 </div>
                 <div id="aTestGem" class="mb-4"></div>
+                <div class="flex flex-wrap gap-2 items-end mb-3">
+                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Mistral <span id="aCleMisAct" class="text-gray-400 font-normal"></span></label><input id="aCleMis" class="in font-mono" type="password" placeholder="Collez ici la clé copiée dans console.mistral.ai" autocomplete="off"></div>
+                    <button class="btn pri" onclick="saveAssist({cleMistral: $('aCleMis').value})">Enregistrer la clé</button>
+                    <button class="btn gh" onclick="if(confirm('Supprimer la clé Mistral ?'))saveAssist({supprimerCleMistral:true})">Supprimer</button>
+                    <button class="btn ora" onclick="testerMoteur('mistral')">Tester Mistral</button>
+                </div>
+                <div id="aTestMis" class="mb-4"></div>
                 <div class="flex flex-wrap gap-2 items-end mb-5">
                     <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Anthropic <span id="aCleAct" class="text-gray-400 font-normal"></span></label><input id="aCle" class="in font-mono" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
                     <button class="btn pri" onclick="saveAssist({cle: $('aCle').value})">Enregistrer la clé</button>
@@ -292,12 +299,13 @@ async function loadAssist() { const r = await api('assistant', { op: 'config' })
 async function saveAssist(extra) {
   const r = await api('assistant', Object.assign({ op: 'config' }, extra));
   if (!r.success) { toast(r.message, false); return; }
-  A = r; $('aCle').value = ''; $('aCleGem').value = ''; renderAssist(); toast(extra.cleGemini ? 'Clé Gemini vérifiée auprès de Google et enregistrée' : 'Assistant mis à jour');
+  A = r; $('aCle').value = ''; $('aCleGem').value = ''; $('aCleMis').value = ''; renderAssist(); toast(extra.cleGemini ? 'Clé Gemini vérifiée auprès de Google et enregistrée' : extra.cleMistral ? 'Clé Mistral vérifiée et enregistrée' : 'Assistant mis à jour');
 }
 function renderAssist() {
   $('aCleAct').textContent = A.cle ? '(enregistrée : ' + A.cle + ')' : '(aucune)';
   $('aCleGemAct').textContent = A.cleGemini ? '(enregistrée : ' + A.cleGemini + ')' : '(aucune)';
   $('aFour').value = A.fournisseur || 'anthropic';
+  $('aCleMisAct').textContent = A.cleMistral ? '(enregistrée : ' + A.cleMistral + ')' : '(aucune)';
   $('aAvertGemini').classList.toggle('hidden', A.fournisseur !== 'gemini');
   renderCompteur();
   const conso = {}; (A.conso || []).forEach(c => conso[c.ref] = c);
@@ -309,13 +317,16 @@ function renderAssist() {
       <td class="p-2"><input class="in aQ" style="max-width:150px" data-ref="${esc(m.ref)}" value="${q === undefined ? '' : q}" placeholder="${A.quotaDefaut}" inputmode="numeric"></td></tr>`; }).join('')}</tbody></table>
     <div class="flex justify-between items-center mt-3"><p class="text-xs text-gray-400">Modèle : ${esc(A.modele)} · un quota de 0 bloque l'assistant pour ce membre ; le droit « Assistant IA » de la console permet aussi de le masquer.</p><button class="btn ora" onclick="saveQuotas()">Enregistrer les quotas</button></div>`;
 }
-async function testerGemini() {
-  $('aTestGem').innerHTML = '<p class="text-xs text-gray-400 font-bold">Test en cours auprès de Google…</p>';
-  const r = await api('assistant', { op: 'config', testerGemini: true });
-  if (!r.success) { $('aTestGem').innerHTML = `<p class="text-xs text-red-600 font-bold">${esc(r.message)}</p>`; return; }
-  $('aTestGem').innerHTML = `<div class="text-xs border border-gray-100 rounded-lg p-2">${r.test.map(l => `<div class="py-1 ${l.ok ? 'text-green-700' : 'text-red-600'} font-bold">${l.ok ? '✓' : '✗'} ${esc(l.modele)} (HTTP ${l.http}) — ${esc(l.message)}
-    ${l.ok ? `<button class="btn gh ml-2" style="padding:2px 8px;font-size:11px" onclick="saveAssist({modeleGemini:'${esc(l.modele)}'})">Utiliser ce modèle</button>` : ''}</div>`).join('')}
-    <p class="text-gray-400 mt-1">Modèle utilisé actuellement : ${esc(A.fournisseur === 'gemini' ? A.modele : '—')}</p></div>`;
+function testerGemini() { return testerMoteur('gemini'); }
+async function testerMoteur(four) {
+  const gem = four === 'gemini', zone = $(gem ? 'aTestGem' : 'aTestMis');
+  zone.innerHTML = '<p class="text-xs text-gray-400 font-bold">Test en cours…</p>';
+  const r = await api('assistant', gem ? { op: 'config', testerGemini: true } : { op: 'config', testerMistral: true });
+  if (!r.success) { zone.innerHTML = `<p class="text-xs text-red-600 font-bold">${esc(r.message)}</p>`; return; }
+  const champ = gem ? 'modeleGemini' : 'modeleMistral';
+  zone.innerHTML = `<div class="text-xs border border-gray-100 rounded-lg p-2">${r.test.map(l => `<div class="py-1 ${l.ok ? 'text-green-700' : 'text-red-600'} font-bold">${l.ok ? '✓' : '✗'} ${esc(l.modele)} (HTTP ${l.http}) — ${esc(l.message)}
+    ${l.ok ? `<button class="btn gh ml-2" style="padding:2px 8px;font-size:11px" onclick="saveAssist({${champ}:'${esc(l.modele)}', fournisseur:'${four}'})">Utiliser ce modèle</button>` : ''}</div>`).join('')}
+    <p class="text-gray-400 mt-1">Moteur actif : ${esc(A.fournisseur || 'anthropic')} · modèle : ${esc(A.modele || '—')}</p></div>`;
 }
 function renderCompteur() {
   const c = A.compteur || { jour: {}, mois: {}, minute: {} }, f = A.fournisseur || 'anthropic', z = { appels: 0, jetons: 0, refus: 0 };
@@ -328,10 +339,10 @@ function renderCompteur() {
       <table class="w-full text-sm"><thead><tr class="text-[10px] uppercase tracking-widest text-gray-400 text-left"><th class="p-2">Période</th><th class="p-2">Requêtes</th><th class="p-2">Jetons</th><th class="p-2">Refus du moteur</th></tr></thead>
       <tbody><tr>${ligne('Minute en cours', mn)}</tr><tr class="border-t border-gray-100">${ligne("Aujourd'hui", j)}</tr><tr class="border-t border-gray-100">${ligne('Ce mois', m)}</tr></tbody></table>
       ${lim ? `<div class="mt-2"><div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-2 ${pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-green-500'}" style="width:${pct}%"></div></div><p class="text-xs text-gray-500 mt-1 font-bold">${nb(j.appels)} / ${nb(lim)} requêtes aujourd'hui (${pct} %)</p></div>` : ''}</div>`; };
-  const dr = c.dernierRefus ? `<p class="text-xs text-red-600 font-bold mt-1">Dernier refus : ${esc(c.dernierRefus.quand)} (${c.dernierRefus.four === 'gemini' ? 'Gemini' : 'Claude'}) — quota atteint ou clé refusée.</p>` : '';
+  const dr = c.dernierRefus ? `<p class="text-xs text-red-600 font-bold mt-1">Dernier refus : ${esc(c.dernierRefus.quand)} (${({ gemini: 'Gemini', mistral: 'Mistral' })[c.dernierRefus.four] || 'Claude'}) — quota atteint ou clé refusée.</p>` : '';
   $('aCompteur').innerHTML = `<div class="flex flex-wrap justify-between items-end gap-2 mb-2"><h3 class="font-black text-sm text-gray-700">Compteur de l'équipe</h3>
     <div class="flex gap-2 items-end"><div><label class="fl">Limite quotidienne de requêtes (facultatif)</label><input id="aLimJour" class="in" style="max-width:160px" inputmode="numeric" value="${A.limiteJour || ''}" placeholder="ex. 250"></div><button class="btn gh" onclick="saveAssist({limiteJour: $('aLimJour').value})">OK</button><button class="btn gh" onclick="loadAssist()">Actualiser</button></div></div>
-    ${bloc('gemini', 'Google Gemini')}${bloc('anthropic', 'Claude Haiku')}${dr}
+    ${bloc('mistral', 'Mistral AI')}${bloc('gemini', 'Google Gemini')}${bloc('anthropic', 'Claude Haiku')}${dr}
     <p class="text-xs text-gray-400 mt-1">Une question peut faire plusieurs requêtes (une par étape de recherche). La limite gratuite exacte de Google est affichée dans AI Studio › Usage / Rate limits : reportez-la ici pour voir la jauge. Les réponses du mode sans IA ne comptent pas.</p>`;
 }
 function saveQuotas() { const q = {}; document.querySelectorAll('.aQ').forEach(i => q[i.dataset.ref] = i.value.trim()); saveAssist({ quotas: q }); }

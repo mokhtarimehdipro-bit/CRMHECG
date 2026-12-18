@@ -190,7 +190,7 @@
     if (r.equipe) EQUIPE = r.equipe;
     var t = 'Vous ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons';
     if (EQUIPE) { var e = EQUIPE, k = function (n) { return n >= 1e6 ? (Math.round(n / 1e5) / 10) + ' M' : Math.round(n / 1000) + ' k'; };
-      t += ' · Équipe (' + (e.four === 'gemini' ? 'Gemini' : 'Claude') + ') aujourd\'hui : ' + e.jour.appels + (e.limiteJour ? ' / ' + e.limiteJour : '') + ' requêtes, ' + k(e.jour.jetons) + ' jetons · ce mois : ' + k(e.mois.jetons) + ' jetons'; }
+      t += ' · Équipe (' + (({ gemini: 'Gemini', mistral: 'Mistral' })[e.four] || 'Claude') + ') aujourd\'hui : ' + e.jour.appels + (e.limiteJour ? ' / ' + e.limiteJour : '') + ' requêtes, ' + k(e.jour.jetons) + ' jetons · ce mois : ' + k(e.mois.jetons) + ' jetons'; }
     el.textContent = t + ' · tout est tracé dans l\'Historique';
   }
   function rendre(enCours) {

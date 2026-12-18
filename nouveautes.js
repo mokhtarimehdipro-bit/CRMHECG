@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-16', date: '18/12/2026', titre: 'Assistant IA : moteur Mistral gratuit',
+    points: [
+      'L\'assistant peut fonctionner avec Mistral AI, gratuitement : entreprise française, serveurs en Europe.',
+      'Offre gratuite : débit limité (environ une requête par seconde) ; une question qui fait plusieurs recherches peut prendre quelques secondes de plus.',
+      'L\'assistant reste réservé aux membres du personnel.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-15', date: '18/12/2026', titre: 'Assistant IA : compteur de jetons de l\'équipe',
     points: [
       'Paramètres › Assistant IA : requêtes et jetons consommés par l\'équipe (minute en cours, jour, mois), refus du moteur et jauge sur la limite quotidienne.',

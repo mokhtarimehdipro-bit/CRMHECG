@@ -11,9 +11,12 @@ var ASSIST_MODELE = "claude-haiku-5-5";   // Haiku : coût ~50x inférieur à Op
 // Moteur au choix (Paramètres, compte maître) : "anthropic" (Claude Haiku, payant à l'usage) ou "gemini" (Google, offre gratuite).
 // Gemini : clé GEMINI_API_KEY (aistudio.google.com), modèle GEMINI_MODELE (défaut : alias « gemini-flash-latest »).
 var ASSIST_GEMINI_DEFAUT = "gemini-flash-latest";
-function _assistFournisseur_(props) { return props.getProperty("ASSIST_FOURNISSEUR") === "gemini" ? "gemini" : "anthropic"; }
-function _assistCleActive_(props) { return _assistFournisseur_(props) === "gemini" ? (props.getProperty("GEMINI_API_KEY") || "") : (props.getProperty("ANTHROPIC_API_KEY") || ""); }
-function _assistModele_(props) { return _assistFournisseur_(props) === "gemini" ? (props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT) : ASSIST_MODELE; }
+// Mistral : clé MISTRAL_API_KEY (console.mistral.ai, offre gratuite « Experiment »), modèle MISTRAL_MODELE (défaut mistral-small-latest).
+var ASSIST_MISTRAL_DEFAUT = "mistral-small-latest";
+function _assistFournisseur_(props) { var f = props.getProperty("ASSIST_FOURNISSEUR"); return f === "gemini" || f === "mistral" ? f : "anthropic"; }
+function _assistCleActive_(props) { var f = _assistFournisseur_(props); return props.getProperty(f === "gemini" ? "GEMINI_API_KEY" : f === "mistral" ? "MISTRAL_API_KEY" : "ANTHROPIC_API_KEY") || ""; }
+function _assistModele_(props) { var f = _assistFournisseur_(props); return f === "gemini" ? (props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT) : f === "mistral" ? (props.getProperty("MISTRAL_MODELE") || ASSIST_MISTRAL_DEFAUT) : ASSIST_MODELE; }
+var ASSIST_NOMS_MOTEURS = { anthropic: "Anthropic Claude Haiku", gemini: "Google Gemini", mistral: "Mistral AI" };
 var ASSIST_QUOTA_DEFAUT = 300000;          // jetons / mois / membre
 var ASSIST_MAX_TOURS = 8;                  // appels d'outils max par question
 var ASSIST_FEUILLE = "ASSISTANT_CONSO", ASSIST_H = ["Mois", "Réf", "Nom", "Jetons entrée", "Jetons sortie", "Questions", "Dernière utilisation"];
@@ -266,11 +269,13 @@ function handleAssistant(p, ss) {
       if (mg) props.setProperty("GEMINI_MODELE", mg); else props.deleteProperty("GEMINI_MODELE");
       logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Gemini : " + (mg || ASSIST_GEMINI_DEFAUT + " (défaut)"));
     }
+    var rMis = _assistConfigMistral_(p, props, sess);
+    if (rMis) return rMis;
     if (p.supprimerCleGemini) { props.deleteProperty("GEMINI_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Gemini supprimée"); }
-    if (p.fournisseur === "gemini" || p.fournisseur === "anthropic") {
+    if (p.fournisseur === "gemini" || p.fournisseur === "anthropic" || p.fournisseur === "mistral") {
       if (p.fournisseur !== _assistFournisseur_(props)) {
         props.setProperty("ASSIST_FOURNISSEUR", p.fournisseur);
-        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + (p.fournisseur === "gemini" ? "Google Gemini (offre gratuite)" : "Anthropic Claude Haiku"));
+        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + ASSIST_NOMS_MOTEURS[p.fournisseur]);
       }
     }
     if (p.limiteJour !== undefined) {
@@ -294,6 +299,7 @@ function handleAssistant(p, ss) {
     if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
     return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
       compteur: _assistCompteurLire_(props), limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0,
+      cleMistral: props.getProperty("MISTRAL_API_KEY") ? "…" + props.getProperty("MISTRAL_API_KEY").slice(-4) : "",
       fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
   }
 
@@ -318,12 +324,13 @@ function handleAssistant(p, ss) {
     if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
     if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
-    if (four === "gemini") {
-      try { return _assistQuestionGemini_(ss, sess, p, props, cle, texte, q); }
+    if (four === "gemini" || four === "mistral") {
+      var nomM = four === "gemini" ? "Gemini" : "Mistral";
+      try { return four === "gemini" ? _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) : _assistQuestionMistral_(ss, sess, p, props, cle, texte, q); }
       catch (eG) {
         var detail = String((eG && eG.message) || eG) + (eG && eG.stack ? " | " + String(eG.stack).split("\n").slice(0, 3).join(" / ") : "");
-        try { logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Gemini] plantage : " + detail.slice(0, 400)); } catch (eL2) {}
-        return createJsonResponse({ success: false, message: "Assistant indisponible (Gemini) : " + String((eG && eG.message) || eG) });
+        try { logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[" + nomM + "] plantage : " + detail.slice(0, 400)); } catch (eL2) {}
+        return createJsonResponse({ success: false, message: "Assistant indisponible (" + nomM + ") : " + String((eG && eG.message) || eG) });
       }
     }
     // Historique renvoyé tel quel par le client (blocs de réflexion et d'outils inclus, sans modification)
@@ -671,11 +678,12 @@ function _assistFiche_(ss, sess, qn) {
 // Historique : chaque moteur a son format. En cas de changement de moteur, on ne garde que les échanges en texte.
 function _assistHistoConvertir_(msgs, cible) {
   if (!msgs.length) return msgs;
-  var estGemini = msgs.some(function (m) { return m && Array.isArray(m.parts); });
-  if ((cible === "gemini") === estGemini) return msgs;
+  var fmt = msgs.some(function (m) { return m && Array.isArray(m.parts); }) ? "gemini"
+          : msgs.some(function (m) { return m && Array.isArray(m.content); }) ? "anthropic" : "mistral";
+  if (fmt === cible) return msgs;
   var out = [];
   msgs.forEach(function (m) {
-    if (!m) return;
+    if (!m || m.role === "tool" || m.role === "system") return;
     var blocs = Array.isArray(m.parts) ? m.parts : (Array.isArray(m.content) ? m.content : [{ type: "text", text: String(m.content || "") }]);
     var txt = blocs.filter(function (b) { return b && typeof b.text === "string" && !b.thought && (b.type === undefined || b.type === "text"); }).map(function (b) { return b.text; }).join("\n").trim();
     if (!txt) return;
@@ -685,8 +693,9 @@ function _assistHistoConvertir_(msgs, cible) {
   });
   while (out.length && out[0].r !== "u") out.shift();
   return out.map(function (x) {
-    return cible === "gemini" ? { role: x.r === "a" ? "model" : "user", parts: [{ text: x.t }] }
-                              : { role: x.r === "a" ? "assistant" : "user", content: [{ type: "text", text: x.t }] };
+    if (cible === "gemini") return { role: x.r === "a" ? "model" : "user", parts: [{ text: x.t }] };
+    if (cible === "mistral") return { role: x.r === "a" ? "assistant" : "user", content: x.t };
+    return { role: x.r === "a" ? "assistant" : "user", content: [{ type: "text", text: x.t }] };
   });
 }
 
@@ -817,4 +826,128 @@ function _assistCompteurLire_(props) {
 function _assistEquipe_(props) {
   var four = _assistFournisseur_(props), c = _assistCompteurLire_(props), z = { appels: 0, jetons: 0, refus: 0 };
   return { four: four, jour: c.jour[four] || z, mois: c.mois[four] || z, limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0 };
+}
+
+
+/* ═══════════ MOTEUR MISTRAL AI (offre gratuite « Experiment ») — 18/12/2026 ═══════════
+   Entreprise française, serveurs en Europe. API compatible « chat completions » avec appels d'outils.
+   Même boucle que Claude et Gemini : mêmes outils, mêmes droits (doPostInner_), mêmes traces dans l'Historique,
+   même compteur. Choix de la direction : moteur 100 % gratuit. Réservé à l'équipe (jamais aux étudiants). */
+var ASSIST_MISTRAL_URL = "https://api.mistral.ai/v1";
+
+function _assistConfigMistral_(p, props, sess) {
+  if (p.cleMistral !== undefined && String(p.cleMistral).trim()) {
+    var k = String(p.cleMistral).replace(/\s+/g, "");
+    if (k.length < 20 || k.length > 300) return createJsonResponse({ success: false, message: "Clé Mistral incomplète : recopiez-la entière depuis console.mistral.ai › API Keys." });
+    var t = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/models", { method: "get", muteHttpExceptions: true, headers: { Authorization: "Bearer " + k } });
+    if (t.getResponseCode() !== 200) {
+      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral refusée (HTTP " + t.getResponseCode() + ")");
+      return createJsonResponse({ success: false, message: "Mistral refuse cette clé (HTTP " + t.getResponseCode() + ") : " + t.getContentText().slice(0, 200) + ". Une clé toute neuve peut mettre quelques minutes à être active." });
+    }
+    props.setProperty("MISTRAL_API_KEY", k);
+    logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral enregistrée (…" + k.slice(-4) + ")");
+  }
+  if (p.supprimerCleMistral) { props.deleteProperty("MISTRAL_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Mistral supprimée"); }
+  if (p.modeleMistral !== undefined) {
+    var mm = String(p.modeleMistral).trim();
+    if (mm && !/^[a-z0-9.\-]+$/i.test(mm)) return createJsonResponse({ success: false, message: "Nom de modèle invalide." });
+    if (mm) props.setProperty("MISTRAL_MODELE", mm); else props.deleteProperty("MISTRAL_MODELE");
+    logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Mistral : " + (mm || ASSIST_MISTRAL_DEFAUT + " (défaut)"));
+  }
+  if (p.testerMistral) {
+    var kT = props.getProperty("MISTRAL_API_KEY") || "", modT = props.getProperty("MISTRAL_MODELE") || ASSIST_MISTRAL_DEFAUT;
+    if (!kT) return createJsonResponse({ success: false, message: "Aucune clé Mistral enregistrée." });
+    var lignes = [];
+    [modT, "mistral-small-latest", "mistral-medium-latest"].filter(function (x, i, a) { return a.indexOf(x) === i; }).forEach(function (mo, i) {
+      if (i) Utilities.sleep(1200);   // offre gratuite : environ 1 requête par seconde
+      var r = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/chat/completions", { method: "post", contentType: "application/json", muteHttpExceptions: true,
+        headers: { Authorization: "Bearer " + kT }, payload: JSON.stringify({ model: mo, max_tokens: 20, messages: [{ role: "user", content: "Réponds seulement : OK" }] }) });
+      var c = r.getResponseCode(), b = {}; try { b = JSON.parse(r.getContentText()); } catch (e) {}
+      lignes.push({ modele: mo, http: c, ok: c === 200, message: c === 200 ? "OK" : String(b.message || (b.error && b.error.message) || r.getContentText()).slice(0, 300) });
+    });
+    logAction(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Mistral : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
+    return createJsonResponse({ success: true, test: lignes });
+  }
+  return null;
+}
+
+function _assistOutilsMistral_() {
+  return ASSIST_OUTILS.map(function (t) { return { type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema || { type: "object", properties: {} } } }; });
+}
+
+function _assistAppelMistral_(cle, modele, messages) {
+  var corpsReq = JSON.stringify({ model: modele, max_tokens: 4000, tool_choice: "auto", tools: _assistOutilsMistral_(),
+    messages: [{ role: "system", content: ASSIST_SYSTEME }].concat(messages) });
+  var rep = null, code = 0;
+  for (var essai = 0; essai < 3; essai++) {   // offre gratuite : débit limité, on patiente un peu avant d'abandonner
+    rep = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/chat/completions", { method: "post", contentType: "application/json", muteHttpExceptions: true,
+      headers: { Authorization: "Bearer " + cle }, payload: corpsReq });
+    code = rep.getResponseCode();
+    if (code !== 429) break;
+    Utilities.sleep(1500 * (essai + 1));
+  }
+  var corps = {};
+  try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
+  if (code !== 200) {
+    var brut = String(corps.message || (corps.error && corps.error.message) || rep.getContentText().slice(0, 300));
+    var m = "Mistral a répondu HTTP " + code + " : " + brut;
+    if (code === 401) m = "clé API Mistral invalide (à corriger dans Paramètres). Détail : " + brut;
+    else if (code === 429) m = "limite de l'offre gratuite Mistral atteinte, réessayez dans un instant. Détail : " + brut;
+    else if (code >= 500) m = "service Mistral momentanément indisponible, réessayez dans une minute.";
+    _assistCompter_("mistral", 0, true);
+    throw new Error(m);
+  }
+  var u = corps.usage || {};
+  _assistCompter_("mistral", (Number(u.prompt_tokens) || 0) + (Number(u.completion_tokens) || 0), false);
+  return corps;
+}
+
+function _assistQuestionMistral_(ss, sess, p, props, cle, texte, q) {
+  var modele = _assistModele_(props);
+  var messages = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "mistral");
+  if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+  messages.push({ role: "user", content: texte });
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Mistral] " + texte.slice(0, 300));
+  var entree = 0, sortie = 0, outilsUtilises = [], fin = "", msg = null, t0 = Date.now();
+  __ASSIST_FICHIERS__ = [];
+  try {
+    for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
+      if (Date.now() - t0 > 240000) { fin = "TEMPS"; break; }
+      if (tour) Utilities.sleep(1100);   // offre gratuite : environ 1 requête par seconde
+      var rep = _assistAppelMistral_(cle, modele, messages);
+      var u = rep.usage || {};
+      entree += Number(u.prompt_tokens) || 0; sortie += Number(u.completion_tokens) || 0;
+      var ch = (rep.choices || [])[0] || {};
+      msg = ch.message || { role: "assistant", content: "" };
+      fin = ch.finish_reason || "";
+      var aGarder = { role: "assistant", content: typeof msg.content === "string" ? msg.content : (msg.content ? JSON.stringify(msg.content) : "") };
+      if (msg.tool_calls && msg.tool_calls.length) aGarder.tool_calls = msg.tool_calls;
+      messages.push(aGarder);
+      if (!aGarder.tool_calls || tour === ASSIST_MAX_TOURS) break;
+      aGarder.tool_calls.forEach(function (tc) {
+        var nom = tc.function && tc.function.name, inp = {}, res, err = false;
+        try { inp = JSON.parse((tc.function && tc.function.arguments) || "{}") || {}; } catch (eJ) { inp = {}; }
+        try { res = _assistOutil_(ss, sess, p.sessionToken, nom, inp); }
+        catch (eO) { res = { erreur: String(eO.message || eO) }; err = true; }
+        if (res && (res.erreur || res.success === false)) err = true;
+        outilsUtilises.push(nom);
+        var ecriture = /^(ajouter|programmer)/.test(nom);
+        logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
+          "[Mistral] " + nom + " " + JSON.stringify(inp).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
+        messages.push({ role: "tool", tool_call_id: tc.id, name: nom, content: (err ? "ERREUR : " : "") + _assistTronquer_(res) });
+      });
+    }
+  } catch (e) {
+    _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+    logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Mistral] " + String(e.message || e).slice(0, 300));
+    return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+  }
+  _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+  var txt = msg && typeof msg.content === "string" ? msg.content.trim() : "";
+  if (fin === "TEMPS") txt = (txt ? txt + "\n\n" : "") + "(La recherche a pris trop de temps : précisez la demande.)";
+  else if (msg && msg.tool_calls && msg.tool_calls.length) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
+  else if (!txt) txt = "(pas de réponse)";
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Mistral] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  var c2 = _assistConso_(ss, sess.ref), maitreM = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
+  return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreM ? _assistEquipe_(props) : null });
 }
