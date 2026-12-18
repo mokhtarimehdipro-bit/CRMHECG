@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-4', date: '18/12/2026', titre: 'Cabinets comptables sur la carte et itinéraire de démarchage',
+    points: [
+      'Dossier étudiant : la carte affiche en vert tous les cabinets comptables à 20 km de Marseille.',
+      'Nouveau : itinéraire de démarchage — l\'étudiant tape un code postal, le CRM choisit les cabinets les plus proches et l\'ordre de visite le plus court (liens Google Maps, feuille de route à imprimer).',
+      'Entreprises : les cabinets comptables rejoignent la base (sans doublon avec les fiches existantes) ; nouveau filtre « Activité ».'],
+    guides: ['etudiants', 'entreprises'] },
   { id: '2026-12-18-3', date: '18/12/2026', titre: 'Assistant IA : export de listes',
     points: ['Demandez une liste à l\'assistant (ex. « exporte la liste des DSCG d\'Aix et de Marseille ») : un bouton « Télécharger » donne le fichier, qui s\'ouvre dans Excel. Chaque export est tracé dans l\'Historique.'],
     guides: ['assistant'] },

@@ -87,6 +87,11 @@
                 </select>
                 <button onclick="toggleFilter('alt')" id="btnFilterAlt" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">Alternants</button>
                 <button onclick="exportFilteredView()" class="px-5 py-3 bg-slate-800 text-white rounded-2xl text-xs font-black hover:bg-slate-700 transition shadow-sm">Export CSV</button>
+                <select id="filterActivite" onchange="filterPartners()" title="Activité" class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 outline-none">
+                    <option value="">Toutes activités</option>
+                    <option value="cab">Cabinets comptables</option>
+                    <option value="hors">Hors cabinets comptables</option>
+                </select>
                 <select id="triPartners" onchange="filterPartners()" title="Ordre d'affichage" class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm cursor-pointer">
                     <option value="">Tri : par défaut</option>
                     <option value="note_desc">Note : la mieux notée d'abord</option>
@@ -105,6 +110,7 @@
             <div class="flex flex-wrap gap-3">
                 <button onclick="recalerSireneNavigateur()" id="btnSireneAdr" class="hidden px-5 py-3 bg-white border border-emerald-600/30 rounded-2xl text-xs font-black text-emerald-700 hover:bg-emerald-50 transition shadow-sm" title="Administrateurs : retrouve dans le répertoire SIRENE (INSEE) l'adresse officielle des entreprises encore à vérifier">Recaler via SIRENE</button>
                 <button onclick="completerSiretsNavigateur()" id="btnSiretLot" class="hidden px-5 py-3 bg-white border border-indigo-600/30 rounded-2xl text-xs font-black text-indigo-700 hover:bg-indigo-50 transition shadow-sm" title="Administrateurs : retrouve le SIRET de toutes les entreprises qui n'en ont pas, à partir de leur nom et de leur adresse (répertoire SIRENE)">Compléter les SIRET</button>
+                <button onclick="importerCabinets()" id="btnImportCab" class="hidden px-5 py-3 bg-white border border-green-600/30 rounded-2xl text-xs font-black text-green-700 hover:bg-green-50 transition shadow-sm" title="Administrateurs : importe tous les cabinets comptables actifs (SIRENE, code 69.20Z) à 20 km de Marseille, après vérification des doublons">Importer les cabinets comptables (20 km)</button>
                 <button onclick="normaliserAdresses()" id="btnNormAdr" class="hidden px-5 py-3 bg-white border border-[#1A4E8A]/30 rounded-2xl text-xs font-black text-[#1A4E8A] hover:bg-blue-50 transition shadow-sm" title="Administrateurs : une seule adresse par entreprise + mise en conformité avec la Base Adresse Nationale">Normaliser les adresses</button>
             </div>
         </div>
@@ -984,6 +990,61 @@
             b.classList.toggle('bg-slate-800', ouvert); b.classList.toggle('text-white', ouvert); b.classList.toggle('bg-white', !ouvert);
         }
 
+        // ── Import des cabinets comptables (cabinets.gs) : le navigateur interroge SIRENE (refusé aux serveurs Google),
+        //    simulation (doublons) puis confirmation avant toute écriture.
+        async function importerCabinets() {
+            const btn = document.getElementById('btnImportCab'), lib = btn.innerText;
+            const CENTRE = [43.2965, 5.3698], RAYON = 20;
+            const km = (a, b, c, d) => { const R = 6371, r = x => x * Math.PI / 180, x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+            const titre = t => String(t || '').toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+            btn.disabled = true;
+            try {
+                const cabs = [], vus = new Set();
+                let page = 1, total = 1;
+                while (page <= total) {
+                    btn.innerText = 'SIRENE : page ' + page + (total > 1 ? ' / ' + total : '') + '…';
+                    let j = null;
+                    for (let essai = 0; essai < 4 && !j; essai++) {
+                        try { const r = await fetch(`https://recherche-entreprises.api.gouv.fr/near_point?lat=${CENTRE[0]}&long=${CENTRE[1]}&radius=${RAYON}&activite_principale=69.20Z&per_page=25&page=${page}`); if (r.ok) j = await r.json(); else await new Promise(o => setTimeout(o, 1500)); }
+                        catch (e) { await new Promise(o => setTimeout(o, 1500)); }
+                    }
+                    if (!j) throw new Error('annuaire SIRENE indisponible (page ' + page + ')');
+                    total = j.total_pages || 1;
+                    (j.results || []).forEach(u => {
+                        if (u.etat_administratif !== 'A') return;
+                        (u.matching_etablissements || []).forEach(e => {
+                            if (e.etat_administratif !== 'A' || !e.latitude || vus.has(e.siret)) return;
+                            if (String(e.activite_principale || '').replace('.', '').slice(0, 4) !== '6920') return;
+                            const lat = +e.latitude, lon = +e.longitude;
+                            if (km(CENTRE[0], CENTRE[1], lat, lon) > RAYON) return;
+                            vus.add(e.siret);
+                            const cp = e.code_postal || '', brut = String(e.adresse || '');
+                            const rue = cp && brut.indexOf(' ' + cp) > 0 ? brut.slice(0, brut.lastIndexOf(' ' + cp)) : brut;
+                            const ens = (e.liste_enseignes || [])[0] || e.nom_commercial;
+                            cabs.push({ siret: e.siret, nom: titre(ens || u.nom_raison_sociale || u.nom_complet).replace(/\s*\(.*$/, ''), adresse: titre(rue), cp,
+                                ville: titre(e.libelle_commune), lat, lon, effectif: e.tranche_effectif_salarie || u.tranche_effectif_salarie || '', opposition: !!u.opposition_diffusion_commerciale });
+                        });
+                    });
+                    page++;
+                    await new Promise(o => setTimeout(o, 150));
+                }
+                btn.innerText = 'Vérification des doublons…';
+                const sim = await apiPost({ action: 'importCabinets', cabinets: cabs, simulation: true });
+                if (!sim.success) throw new Error(sim.message);
+                const msg = `Cabinets comptables actifs trouvés à ${RAYON} km de Marseille : ${sim.recus}\n\n`
+                    + `• Déjà dans la base : ${sim.dejaPresents} (non recréés ; ${sim.etiquetes} recevront l'étiquette « Cabinet comptable »)\n`
+                    + (sim.exemplesPresents.length ? '   ex. ' + sim.exemplesPresents.slice(0, 6).join(', ') + '\n' : '')
+                    + `• Nouveaux à créer : ${sim.nouveaux} (dont ${sim.opposition} ayant refusé la prospection commerciale dans SIRENE — marqués comme tels)\n\nLancer l'import ?`;
+                if (!confirm(msg)) { btn.innerText = lib; btn.disabled = false; return; }
+                btn.innerText = 'Import en cours…';
+                const r = await apiPost({ action: 'importCabinets', cabinets: cabs });
+                if (!r.success) throw new Error(r.message);
+                alert(`Import terminé : ${r.nouveaux} cabinet(s) créé(s), ${r.etiquetes} fiche(s) existante(s) étiquetée(s).`);
+                location.reload();
+            } catch (e) { alert('Import impossible : ' + e.message); }
+            btn.innerText = lib; btn.disabled = false;
+        }
+
         function filterPartners() {
             const s = document.getElementById('searchInput').value.toLowerCase().trim();
             const nbAltFilter = document.getElementById('filterNbAlt').value;
@@ -1009,7 +1070,9 @@
                 const matchSearch = !s || zoneDeRecherche.includes(s);
                 const matchCp = !cpFilter || cp.startsWith(cpFilter);
                 const matchVille = !villeFilter || ville.includes(villeFilter);
-                return matchSearch && matchCp && matchVille;
+                const act = document.getElementById('filterActivite').value, estCab = /comptable/i.test(p.activite || '');
+                const matchAct = !act || (act === 'cab' ? estCab : !estCab);
+                return matchSearch && matchCp && matchVille && matchAct;
             });
             
             // Filtre via le bouton "Alternants" (si on veut juste > 0)
@@ -1306,7 +1369,7 @@
             });
         }
         if (['Administrateur'].includes(userRole) || String(_userSession.email || '').toLowerCase() === 'm.mokhtari@hecg.fr') {
-            const _b = document.getElementById('btnNormAdr'); if (_b) _b.classList.remove('hidden'); const _b2 = document.getElementById('btnSireneAdr'); if (_b2) _b2.classList.remove('hidden'); const _b3 = document.getElementById('btnSiretLot'); if (_b3) _b3.classList.remove('hidden'); const _bc = document.getElementById('btnCfgAvanceeEnt'); if (_bc) _bc.classList.remove('hidden');
+            const _b = document.getElementById('btnNormAdr'); if (_b) _b.classList.remove('hidden'); const _b2 = document.getElementById('btnSireneAdr'); if (_b2) _b2.classList.remove('hidden'); const _b3 = document.getElementById('btnSiretLot'); if (_b3) _b3.classList.remove('hidden'); const _bc = document.getElementById('btnCfgAvanceeEnt'); if (_bc) _bc.classList.remove('hidden'); const _bi = document.getElementById('btnImportCab'); if (_bi) _bi.classList.remove('hidden');
         }
         // Recalage SIRENE : le navigateur interroge l'annuaire des entreprises (refusé aux serveurs
         // Google), le serveur contrôle les résultats (nom, rue ou commune, département) et met à jour.

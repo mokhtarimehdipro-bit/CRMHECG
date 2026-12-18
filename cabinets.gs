@@ -1,0 +1,113 @@
+/* ═══════════ CABINETS COMPTABLES (import SIRENE, 18/12/2026) ═══════════
+   Import dans la base Entreprises (feuille Partenariat) de tous les cabinets comptables actifs
+   (NAF 69.20Z) à 20 km de Marseille. L'annuaire recherche-entreprises refuse les serveurs Google :
+   le navigateur (partenaires.html › Configuration avancée) l'interroge et transmet les établissements ;
+   ici : dédoublonnage (SIRET, puis SIREN + code postal, puis nom + code postal), simulation, écriture.
+   Les entreprises déjà présentes ne sont pas recréées : elles reçoivent seulement l'étiquette « Activité ».
+   Colonnes ajoutées (créées si absentes) : Activité | Source | Effectif | Opposition prospection. */
+
+var CAB_ACTIVITE = "Cabinet comptable (69.20Z)";
+var CAB_COLS = ["Activité", "Source", "Effectif", "Opposition prospection"];
+var CAB_EFFECTIFS = { NN: "Sans salarié", "00": "0 salarié", "01": "1-2 salariés", "02": "3-5 salariés", "03": "6-9 salariés", "11": "10-19 salariés",
+  "12": "20-49 salariés", "21": "50-99 salariés", "22": "100-199 salariés", "31": "200-249 salariés", "32": "250-499 salariés",
+  "41": "500-999 salariés", "42": "1 000-1 999 salariés", "51": "2 000-4 999 salariés", "52": "5 000-9 999 salariés", "53": "10 000+ salariés" };
+
+function _cabNomNorm_(s) {
+  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
+    .replace(/\b(SARL|SAS|SASU|EURL|SA|SELARL|SELAS|SELAFA|SCP|SNC|EI|EIRL|SOCIETE|STE|CABINET|EXPERTISE|EXPERTS?|COMPTABLES?|COMPTABILITE|ET|DE|DU|DES|LA|LE|LES|L)\b/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ").trim();
+}
+function _cabTitre_(s) {
+  return String(s || "").toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g, function (m, a, b) { return a + b.toUpperCase(); })
+    .replace(/\b(De|Du|Des|La|Le|Les|Et|D|L|Sur|En|Aux?)\b/g, function (m) { return m.toLowerCase(); })
+    .replace(/^([a-zà-ÿ])/, function (m) { return m.toUpperCase(); });
+}
+// Colonnes (0-based) des en-têtes demandés ; crée ceux qui manquent
+function _cabCols_(ws) {
+  var h = ws.getRange(1, 1, 1, ws.getLastColumn()).getValues()[0].map(function (x) { return String(x || "").trim(); });
+  var res = {};
+  CAB_COLS.forEach(function (nom) {
+    var i = h.indexOf(nom);
+    if (i === -1) { i = h.length; h.push(nom); ws.getRange(1, i + 1).setValue(nom); }
+    res[nom] = i;
+  });
+  return res;
+}
+
+/** { cabinets: [...], simulation: bool } — réservé aux administrateurs */
+function handleImportCabinets(p, ss) {
+  var isAdmin = String(p.roleAuteurValide || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
+  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  var cabs = Array.isArray(p.cabinets) ? p.cabinets : [];
+  if (!cabs.length) return createJsonResponse({ success: false, message: "Aucun cabinet reçu." });
+  var lock = LockService.getScriptLock();
+  try {
+    if (!p.simulation) lock.waitLock(30000);
+    var ws = getSheetSafe(ss, "Partenariat");
+    var adrC = _adrCols_(ws), cc = p.simulation ? null : _cabCols_(ws);
+    var data = ws.getDataRange().getValues(), H = data[0].map(function (x) { return String(x || "").trim(); });
+    var cAct = H.indexOf("Activité");
+    // Index des entreprises existantes
+    var parSiret = {}, parSirenCp = {}, parNomCp = {}, lignesEnt = {}, dejaTag = {};
+    for (var i = 1; i < data.length; i++) {
+      var id = String(data[i][1] || "").trim(); if (!id) continue;
+      (lignesEnt[id] = lignesEnt[id] || []).push(i);
+      var a = _adrDeLigne_(data[i], _adrColsLecture_(data[0]));
+      var cp = String(a.cp || "").trim();
+      if (a.siret) { parSiret[a.siret] = id; parSirenCp[a.siret.slice(0, 9) + "|" + cp] = id; }
+      var nn = _cabNomNorm_(data[i][2]); if (nn) parNomCp[nn + "|" + cp] = id;
+      if (cAct >= 0 && /comptable/i.test(String(data[i][cAct] || ""))) dejaTag[id] = true;
+    }
+    var nouveaux = [], existants = {}, vus = {}, ignores = 0, now = new Date();
+    cabs.forEach(function (c) {
+      var siret = String(c.siret || "").replace(/\D/g, "");
+      if (siret.length !== 14 || vus[siret]) { ignores++; return; }
+      vus[siret] = 1;
+      var cp = String(c.cp || "").trim();
+      var idEx = parSiret[siret] || parSirenCp[siret.slice(0, 9) + "|" + cp] || parNomCp[_cabNomNorm_(c.nom) + "|" + cp];
+      if (idEx) { existants[idEx] = existants[idEx] || c.nom; return; }
+      nouveaux.push(c);
+    });
+    var idsExistants = Object.keys(existants), aTagger = idsExistants.filter(function (id) { return !dejaTag[id]; });
+    var resume = { recus: cabs.length, nouveaux: nouveaux.length, dejaPresents: idsExistants.length, etiquetes: aTagger.length, ignores: ignores,
+      exemplesPresents: idsExistants.slice(0, 15).map(function (id) { return String(data[lignesEnt[id][0]][2]) + " (" + id + ")"; }),
+      opposition: nouveaux.filter(function (c) { return c.opposition; }).length };
+    if (p.simulation) return createJsonResponse(Object.assign({ success: true, simulation: true }, resume));
+
+    // 1. Étiquette sur les entreprises déjà présentes (toutes leurs lignes)
+    aTagger.forEach(function (id) { lignesEnt[id].forEach(function (r) { ws.getRange(r + 1, cc["Activité"] + 1).setValue(CAB_ACTIVITE); }); });
+    // 2. Nouvelles entreprises : une ligne sans interlocuteur, adresse SIRENE géolocalisée
+    var largeur = ws.getLastColumn(), hdr = ws.getRange(1, 1, 1, largeur).getValues()[0].map(function (x) { return String(x || "").trim(); });
+    var cDate = hdr.indexOf(DATE_CREATION_HEADER);
+    var rows = nouveaux.map(function (c) {
+      var r = []; for (var k = 0; k < largeur; k++) r.push("");
+      r[0] = ""; r[1] = "ENTC" + String(c.siret).replace(/\D/g, ""); r[2] = c.nom;
+      r[10] = c.adresse || ""; r[11] = c.cp || ""; r[12] = c.ville || "";
+      if (adrC.complement >= 0) r[adrC.complement] = c.complement || "";
+      if (adrC.lat >= 0) r[adrC.lat] = Number(c.lat) || "";
+      if (adrC.lon >= 0) r[adrC.lon] = Number(c.lon) || "";
+      if (adrC.statut >= 0) r[adrC.statut] = "SIRENE";
+      if (adrC.siret >= 0) r[adrC.siret] = "'" + String(c.siret).replace(/\D/g, "");
+      if (cDate >= 0) r[cDate] = now;
+      r[cc["Activité"]] = CAB_ACTIVITE;
+      r[cc["Source"]] = "Import SIRENE " + Utilities.formatDate(now, Session.getScriptTimeZone(), "dd/MM/yyyy");
+      r[cc["Effectif"]] = CAB_EFFECTIFS[c.effectif] || "";
+      r[cc["Opposition prospection"]] = c.opposition ? "Oui" : "";
+      return r;
+    });
+    if (rows.length) ws.getRange(ws.getLastRow() + 1, 1, rows.length, largeur).setValues(rows);
+    _invalidatePartnersCache_();
+    logAction(p.nomAuteur || p.emailAuteur, p.roleAuteurValide, "Import", "Entreprises — Import cabinets comptables", "",
+      rows.length + " cabinet(s) créé(s), " + idsExistants.length + " déjà présent(s) dont " + aTagger.length + " étiqueté(s) « Cabinet comptable », " +
+      resume.opposition + " avec opposition à la prospection (SIRENE) — source SIRENE 69.20Z, 20 km autour de Marseille");
+    return createJsonResponse(Object.assign({ success: true }, resume));
+  } catch (e) { return createJsonResponse({ success: false, message: String(e.message || e) }); }
+  finally { try { lock.releaseLock(); } catch (eL) {} }
+}
+
+// Itinéraire de démarchage (dossier étudiant) : simple traçage
+function handleItineraireCabinets(p, ss) {
+  logAction(p.nomAuteur || p.emailAuteur || "?", p.roleAuteurValide || "", "Consultation", "Dossier étudiant — Itinéraire de démarchage",
+    String(p.targetId || p.refAuteur || ""), "Itinéraire depuis " + String(p.cp || "?") + " : " + String(p.nb || 0) + " cabinet(s), " + String(p.mode || "") + ", " + String(p.km || "?") + " km");
+  return createJsonResponse({ success: true });
+}

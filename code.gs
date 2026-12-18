@@ -317,6 +317,8 @@ function doPostInner_(e) {
       // --- ASSISTANT IA (voir assistant.gs) ---
       case "assistant":          return handleAssistant(params, ss);
       case "guideLu":            return handleGuideLu(params, ss);   // guides.gs
+      case "importCabinets":     return handleImportCabinets(params, ss);     // cabinets.gs
+      case "itineraireCabinets": return handleItineraireCabinets(params, ss); // cabinets.gs
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
       case "getApparence":     return handleGetApparence(params, ss);
@@ -1650,6 +1652,7 @@ function handleGetPartners(params, ss) {
   return getCachedJsonResponse_('partners_v1', 20, function() {
   const wsP = getSheetSafe(ss, "Partenariat"); const wsE = getSheetSafe(ss, "ETUDIANTS");
   const dP = wsP.getDataRange().getValues(); const dE = wsE.getDataRange().getValues();
+  const _cabActivite_ = (dP[0] || []).map(h => String(h || "").trim()).indexOf("Activité");
   const entreprises = {};
   // Date de création de l'entreprise = plus ancienne date de ses contacts, seulement si tous
   // ses contacts en ont une (même règle que handleGetPartnerDetails)
@@ -1664,7 +1667,8 @@ function handleGetPartners(params, ss) {
     const dCrea = _dateCreationToDate_(vCrea);
     if (!dCrea) creaIncomplete[idEnt] = true;
     else if (!creaMin[idEnt] || dCrea < creaMin[idEnt]) creaMin[idEnt] = dCrea;
-    entreprises[idEnt].contacts.push({ id_contact: dP[i][0], nom: String(dP[i][3] || "").trim(), prenom: String(dP[i][4] || "").trim(), tel: dP[i][5], email: dP[i][6], tel2: dP[i][9], mail2: dP[i][8], poste: String(dP[i][13] || "").trim(), is_ma: String(dP[i][14] || "Non").trim(), dateCreation: _formatDateCreation_(vCrea) });
+    if (_cabActivite_ >= 0 && dP[i][_cabActivite_] && !entreprises[idEnt].activite) entreprises[idEnt].activite = String(dP[i][_cabActivite_]);
+    if (dP[i][0] || dP[i][3] || dP[i][4] || dP[i][6] || dP[i][5]) entreprises[idEnt].contacts.push({ id_contact: dP[i][0], nom: String(dP[i][3] || "").trim(), prenom: String(dP[i][4] || "").trim(), tel: dP[i][5], email: dP[i][6], tel2: dP[i][9], mail2: dP[i][8], poste: String(dP[i][13] || "").trim(), is_ma: String(dP[i][14] || "Non").trim(), dateCreation: _formatDateCreation_(vCrea) });
   }
   Object.keys(entreprises).forEach(function(idEnt) {
     const a = _adrReference_(adrLignes[idEnt] || []);

@@ -32,7 +32,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '18/12/2026',
   resume: 'Retrouver, créer et suivre un étudiant, de la prospection à la sortie (Alumni).',
   sections: [
     { t: 'À quoi ça sert', p: ['La base Étudiants est le cœur du CRM : chaque personne (prospect, préinscrit, inscrit, sorti, alumni) a une fiche et un dossier complet avec son parcours, ses échanges, ses candidatures et ses documents.'] },
@@ -49,22 +49,25 @@ window.HECG_GUIDES = [
       'Suivi des candidatures : tableau des démarches de l\'étudiant (société, contact, type de candidature, suites).',
       'Curriculum Vitae : consulter le CV déposé ou ouvrir l\'outil CV HECG.',
       'Documents (GED) : déposer un document dans le dossier Drive de l\'étudiant, lier ou scanner un dossier.',
-      'Carte des entreprises partenaires autour de l\'étudiant.'] },
+      'Carte des entreprises : partenaires HECG (orange s\'ils accueillent un alternant, bleu sinon) et, en vert, tous les cabinets comptables à 20 km de Marseille.',
+      'Itinéraire de démarchage : l\'étudiant tape son code postal, choisit le nombre de cabinets (5 à 12) et le mode (à pied, transports, voiture) ; le CRM propose l\'ordre de visite le plus court, le trace sur la carte, donne les liens Google Maps et une feuille de route à imprimer.'] },
     { t: 'Usages du quotidien', l: [
       'Un prospect appelle : cherchez-le par son nom ; s\'il n\'existe pas, créez la fiche en typologie Prospect et notez l\'échange dans le carnet de route.',
       'Un étudiant signe son contrat : liez l\'entreprise dans « Entreprise actuelle », passez le statut à « En alternance », notez la date dans le carnet.',
       'Relancer un étudiant sans nouvelles : programmez une alerte à J+7 depuis son dossier.',
-      'Préparer un entretien : ouvrez le dossier, relisez le carnet de route et les candidatures en cours.'] },
+      'Préparer un entretien : ouvrez le dossier, relisez le carnet de route et les candidatures en cours.',
+      'Un étudiant sans alternance veut démarcher : ouvrez la carte avec lui, lancez un itinéraire depuis son code postal, imprimez la feuille de route ; il note ensuite chaque visite dans son suivi des candidatures.'] },
     { t: 'Bon à savoir', l: [
       'Typologie « SORTIE ALUMNI » = fin d\'études (diplôme obtenu ou non) ; les autres sorties gardent leur motif.',
       'Le référent pédagogique est fixé par classe.',
       'Toute modification est tracée dans l\'Historique avec votre nom.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Offres du dossier triées des plus récentes aux plus anciennes ; obsolescence automatique à 2 semaines.'] }]
+  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Cabinets comptables en vert sur la carte du dossier ; itinéraire de démarchage à partir d\'un code postal.'] },
+    { version: '1.0', date: '18/12/2026', changements: ['Première version. Offres du dossier triées des plus récentes aux plus anciennes ; obsolescence automatique à 2 semaines.'] }]
 },
 {
   id: 'entreprises', titre: 'Entreprises partenaires', public: 'Toute l\'équipe', page: 'partenaires.html',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '18/12/2026',
   resume: 'Gérer les entreprises, leurs interlocuteurs, les alternants placés et l\'historique des échanges.',
   sections: [
     { t: 'À quoi ça sert', p: ['La rubrique Entreprises regroupe toutes les entreprises en relation avec HECG : partenaires qui accueillent des alternants, prospects, entreprises qui publient des offres. Chaque entreprise a une note (score) qui reflète la relation.'] },
@@ -74,7 +77,11 @@ window.HECG_GUIDES = [
       '« + Nouveau contact » : ajouter un interlocuteur (coordonnées pro et perso, poste, case « Maître d\'apprentissage »). Le CRM vérifie les doublons.',
       'Fiche entreprise : interlocuteurs, alternants HECG en poste, anciens alternants, offres, historique des échanges, relance (Demain, J+7, 1 mois).',
       'Exporter le dossier d\'une entreprise ou la liste (CSV).',
-      'Configuration avancée (administrateurs) : recaler les adresses via SIRENE, compléter les SIRET, normaliser les adresses.'] },
+      'Filtre « Activité » : afficher seulement les cabinets comptables, ou tout sauf eux.',
+      'Configuration avancée (administrateurs) : recaler les adresses via SIRENE, compléter les SIRET, normaliser les adresses, importer les cabinets comptables à 20 km de Marseille (registre SIRENE, code 69.20Z — les doublons sont vérifiés avant tout ajout, et l\'import peut être relancé pour récupérer les nouveaux cabinets).'] },
+    { t: 'Cabinets comptables importés', l: [
+      'Ils arrivent sans interlocuteur : ajoutez le contact dès le premier échange.',
+      'La colonne « Opposition prospection » indique les cabinets qui ont refusé la prospection commerciale dans le registre SIRENE : ne leur envoyez pas de campagne commerciale ; une candidature d\'étudiant reste possible.'] },
     { t: 'Le score', l: [
       '100 points d\'office pour toute entreprise, puis des points chaque jour pour chaque alternant présent (plus il y a d\'alternants, plus le gain est fort).',
       'Trier par note permet de repérer les partenaires clés à soigner et les entreprises à relancer.'] },
@@ -83,7 +90,8 @@ window.HECG_GUIDES = [
       'Un étudiant signe chez une nouvelle entreprise : créez-la par son SIRET, ajoutez le maître d\'apprentissage, puis liez l\'étudiant.',
       'Avant un salon : triez par note décroissante pour inviter vos meilleurs partenaires.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Tri par note dans les deux sens ; boutons SIRENE / SIRET / adresses déplacés dans « Configuration avancée ».'] }]
+  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Import des cabinets comptables (SIRENE, 20 km) avec vérification des doublons ; filtre par activité.'] },
+    { version: '1.0', date: '18/12/2026', changements: ['Première version. Tri par note dans les deux sens ; boutons SIRENE / SIRET / adresses déplacés dans « Configuration avancée ».'] }]
 },
 {
   id: 'alertes', titre: 'Alertes et relances', public: 'Toute l\'équipe', page: 'alertes.html',

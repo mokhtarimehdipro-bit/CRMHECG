@@ -1022,16 +1022,19 @@ function handleGetCarteEntreprises(p, ss) {
     logAction(p.idAuteur || p.nomAuteur || "Inconnu", p.roleAuteur || "", "Consultation", "Dossier étudiant — carte des entreprises",
       String(p.targetId || p.id_etu || ""), "Ouverture de la carte des entreprises partenaires");
   } catch (eL) {}
-  return getCachedJsonResponse_("carte_entreprises_v1", 600, function () {
+  return getCachedJsonResponse_("carte_entreprises_v2", 600, function () {
     var dP = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
     var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
     var C = _adrColsLecture_(dP[0]);
+    var H = dP[0].map(function (x) { return String(x || "").trim(); }), cAct = H.indexOf("Activité"), cEff = H.indexOf("Effectif");
     var ents = {}, ordre = [];
     for (var i = 1; i < dP.length; i++) {
       var id = String(dP[i][1] || "").trim().toUpperCase();
       if (!id) continue;
       if (!ents[id]) { ents[id] = { nom: String(dP[i][2] || "").trim(), lignes: [], alt: 0 }; ordre.push(id); }
       if (!ents[id].nom) ents[id].nom = String(dP[i][2] || "").trim();
+      if (cAct >= 0 && /comptable/i.test(String(dP[i][cAct] || ""))) ents[id].cabinet = true;
+      if (cEff >= 0 && dP[i][cEff] && !ents[id].effectif) ents[id].effectif = String(dP[i][cEff]);
       ents[id].lignes.push(_adrDeLigne_(dP[i], C));
     }
     for (var j = 1; j < dE.length; j++) {   // même règle que la base entreprises : statut alternant / apprenti
@@ -1044,7 +1047,8 @@ function handleGetCarteEntreprises(p, ss) {
       var e = ents[id], a = _adrReference_(e.lignes);
       if (!e.nom || (!a.adresse && !a.cp && !a.ville)) return;
       out.push({ nom: e.nom, adresse: a.adresse || "", complement: a.complement || "", cp: a.cp || "", ville: a.ville || "",
-        lat: a.lat || "", lon: a.lon || "", precise: !!ADR_STATUTS_OK[a.statut], alternants: e.alt });
+        lat: a.lat || "", lon: a.lon || "", precise: !!ADR_STATUTS_OK[a.statut], alternants: e.alt,
+        cabinet: !!e.cabinet, effectif: e.effectif || "" });
     });
     out.sort(function (x, y) { return x.nom.localeCompare(y.nom, "fr"); });
     return createJsonResponse({ success: true, data: out });
