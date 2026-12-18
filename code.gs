@@ -312,6 +312,8 @@ function doPostInner_(e) {
       case "getDroitsConsole":   return handleGetDroitsConsole(params, ss);
       case "saveDroitsMembre":   return handleSaveDroitsMembre(params, ss);
       case "getMdpMembre":       return handleGetMdpMembre(params, ss);
+      // --- CV HECG intégré (voir cv.gs) ---
+      case "cv":                 return handleCv(params, ss);
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
       case "getApparence":     return handleGetApparence(params, ss);

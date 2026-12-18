@@ -72,14 +72,14 @@ var DROITS_ACTIONS = [
   [/^(getFormulaires|saveFormulaire|deleteFormulaire|setFormulaireNotif|getFormulaireReponses)$/, "vs.formulaires"],
   [/^(getAuditRecruteurs|lancerAuditRecruteurs|saveMdpRecruteurs|getRelanceCandidatures|saveRelanceCandidatures)$/, "vs.recruteurs"],
   [/^(fpDecouverte|fpLireFiche|fpInventaire|fpEtudiants|fp2)$/, "vs.fp2"],
-  [/^cv[A-Z]/, "cv"],
+  [/^cv$/, "cv"],
   [/^assistant/, "assistant"]
 ];
 var DROITS_PAGES = { "dashboard.html": "etudiants", "dossier.html": "etudiants", "partenaires.html": "entreprises", "dossier_partenaire.html": "entreprises",
   "prospects.html": "entreprises", "alertes.html": "alertes", "offres.html": "offres", "statistiques.html": "statistiques", "campagnes.html": "communication.campagnes",
   "campagne.html": "communication.campagnes", "communication.html": "communication.posts", "missions.html": "taches", "vie_scolaire.html": "vie_scolaire",
   "pilotage.html": "pilotage", "historique.html": "historique", "positionnement.html": "vs.fp2", "cv.html": "cv" };
-var DROITS_RX_ECRITURE = /^(add|save|update|delete|set|create|import|bulk|send|run|duplicate|merge|link|confirm|remove|signal|detach|complete|cancel|mark|upload|archive|restore|change|toggle|raz|purge|lancer|aspirer|completer|reparer|harmoniser|recaler|statut|install|partager|masquer|sync|migrate|attach|appliquer|supprimer|suspendre|reactiver|ecrire|creer|modifier|enregistrer|ajouter|retirer|preparer|rapatrier|corriger|libelleAjuster|libelleAnnuler|libellesMaj|restaurer|reprendre|envoyer|valider)/i;
+var DROITS_RX_ECRITURE = /^(add|save|update|delete|set|create|import|bulk|send|run|duplicate|merge|link|confirm|remove|signal|detach|complete|cancel|mark|upload|archive|restore|change|toggle|raz|purge|lancer|aspirer|completer|reparer|harmoniser|recaler|statut|install|partager|masquer|sync|migrate|attach|appliquer|supprimer|suspendre|reactiver|ecrire|creer|modifier|enregistrer|ajouter|retirer|preparer|rapatrier|corriger|libelleAjuster|libelleAnnuler|libellesMaj|restaurer|reprendre|envoyer|valider|validation|versDossier|pdf)/i;
 
 function _droitsParent_(mod) {
   if (mod.indexOf("vs.") === 0) return "vie_scolaire";

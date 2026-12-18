@@ -223,7 +223,7 @@ function handleResetMdpMembre(p, ss) {
 var ACTIONS_ETUDIANT = ["getStudentDetails", "addNote", "getSuiviCandidatures", "addSuiviCandidature", "updateSuiviCandidature",
   "deleteSuiviCandidature", "addSuiviCandidatureNote", "postulerOffre", "changeStudentMdp", "uploadCV",
   "gedGetStudentDocs", "gedGetSubfolder", "gedUploadStudentDoc", "gedScanForStudent", "getCarteEntreprises",
-  "getMesFrises"];   // frises chronologiques auxquelles l'étudiant est invité (lecture seule, mes_frises.html)
+  "getMesFrises", "cv"];   // cv : outil CV HECG (cv.gs) — l'identité vient du jeton, jamais d'un paramètre   // frises chronologiques auxquelles l'étudiant est invité (lecture seule, mes_frises.html)
 var CHAMPS_ID_ETUDIANT = ["targetId", "id_etu", "idEtu", "etuId", "id_etudiant"];
 
 function _controleAccesEtudiant_(ss, action, params, p, session) {

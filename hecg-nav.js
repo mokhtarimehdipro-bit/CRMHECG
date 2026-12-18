@@ -12,6 +12,7 @@
     { href: 'statistiques.html', label: 'Statistiques', match: ['statistiques'], mod: 'statistiques' },
     { href: 'campagnes.html',    label: 'Communication', match: ['campagnes', 'campagne', 'communication'], mod: 'communication' },
     { href: 'missions.html',     label: 'Tâches',       match: ['missions'], mod: 'taches' },
+    { href: 'cv.html',           label: 'CV',           match: ['cv'], mod: 'cv' },
     { href: 'vie_scolaire.html', label: 'Vie scolaire', match: ['vie_scolaire'], mod: 'vie_scolaire', id: 'navVieScolaire', si: function (u) { return !!u.vieScRole; } },
     { href: 'pilotage.html',     label: 'Pilotage Workspace', match: ['pilotage'], mod: 'pilotage', id: 'navPilotage', si: function (u) { return MAITRES_PILOTAGE.indexOf(String(u.email || '').toLowerCase()) !== -1; } },
     { href: 'historique.html',   label: 'Historique',   match: ['historique'], mod: 'historique', id: 'navHistorique', si: function (u) { return u.role === 'Administrateur'; } },
