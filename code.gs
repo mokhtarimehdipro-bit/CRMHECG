@@ -2025,6 +2025,8 @@ function handleGetOffres(p, ss) {
     }
 
     const res = [];
+    const _hO = (dO[0] || []).map(h => String(h || "").trim().toLowerCase());
+    const _iCpO = _hO.indexOf("lieu — code postal");
     for (let i = 1; i < dO.length; i++) {
       if (dO[i][0]) {
         const idOffre = String(dO[i][0]).trim();
@@ -2033,7 +2035,7 @@ function handleGetOffres(p, ss) {
         const lastNote = lastNoteMap[idOffre.toUpperCase()] || null;
         res.push({
           id: idOffre, url: dO[i][1], date: dO[i][2], plateforme: dO[i][3],
-          entreprise: dO[i][4], ville: String(dO[i][5] || "").trim(), missions: dO[i][6],
+          entreprise: dO[i][4], ville: String(dO[i][5] || "").trim(), cp: _iCpO > -1 ? String(dO[i][_iCpO] || "").trim() : "", missions: dO[i][6],
           qualite: dO[i][9],
           etat: dO[i][13],
           poste: dO[i][14],

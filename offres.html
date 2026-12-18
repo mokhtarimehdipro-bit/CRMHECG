@@ -655,9 +655,11 @@
             const csvField = v => { const t = String(v == null ? '' : v).replace(/\r?\n/g, ' ').trim(); return /[";]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
             const fmt = o => { const d = new Date(o.date); return isNaN(d) ? String(o.date || '') : d.toLocaleDateString('fr-FR'); };
             const altLib = { alternance: 'Alternance', non: 'Pas une alternance', stage: 'Stage', inconnu: 'Alternance non confirmée' };
-            let csv = ['N° offre','Date de parution','Poste','Entreprise','Ville','Plateforme','Qualité','Partage','Type de contrat','Lien'].join(';') + '\n';
+            const villeSeule = v => String(v || '').replace(/\s*\((\d{2,3}|2A|2B)\)\s*$/i, '').trim();
+            const depOffre = o => { const m = String(o.ville || '').match(/\((\d{2,3}|2A|2B)\)\s*$/i); return m ? m[1] : (o.cp ? String(o.cp).slice(0, 2) : ''); };
+            let csv = ['N° offre','Date de parution','Poste','Entreprise','Ville','Code postal','Département','Plateforme','Qualité','Partage','Type de contrat','Lien'].join(';') + '\n';
             data.forEach(o => {
-                csv += [o.id, fmt(o), o.poste, o.entreprise, o.ville, o.Plateforme || o.plateforme, o.qualite || 'À qualifier', o.etat || 'Non partagée',
+                csv += [o.id, fmt(o), o.poste, o.entreprise, villeSeule(o.ville), o.cp || '', depOffre(o), o.Plateforme || o.plateforme, o.qualite || 'À qualifier', o.etat || 'Non partagée',
                         altLib[(o.alt && o.alt.code) || 'inconnu'] || '', o.url].map(csvField).join(';') + '\n';
             });
             const d = new Date(), p2 = n => String(n).padStart(2, '0');
