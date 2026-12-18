@@ -224,7 +224,8 @@ function handleAssistant(p, ss) {
 
   if (op === "etat") {
     var c = _assistConso_(ss, sess.ref), quota = _assistQuotaDe_(sess.ref);
-    return createJsonResponse({ success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props), equipe: maitre ? _assistEquipe_(props) : null });
+    return createJsonResponse(maitre ? { success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props), equipe: _assistEquipe_(props) }
+                                     : { success: true, actif: !!_assistCleActive_(props) });   // la consommation de jetons n'est visible que du compte maître
   }
 
   if (op === "config") {   // compte maître : clé, quotas, consommation de l'équipe
@@ -254,7 +255,7 @@ function handleAssistant(p, ss) {
     if (p.testerGemini) {   // diagnostic : petite génération sans outils, réponse brute de Google
       var kT = props.getProperty("GEMINI_API_KEY") || "", modT = props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT;
       if (!kT) return createJsonResponse({ success: false, message: "Aucune clé Gemini enregistrée." });
-      var essais = [modT, "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(function (x, i, a) { return a.indexOf(x) === i; }), lignes = [];
+      var essais = [modT, "gemini-flash-lite-latest", "gemini-flash-latest"].filter(function (x, i, a) { return a.indexOf(x) === i; }), lignes = [];
       essais.forEach(function (mo) {
         var r = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mo) + ":generateContent", { method: "post", contentType: "application/json", muteHttpExceptions: true,
           headers: { "x-goog-api-key": kT }, payload: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Réponds seulement : OK" }] }], generationConfig: { maxOutputTokens: 50 } }) });
@@ -305,6 +306,7 @@ function handleAssistant(p, ss) {
   }
 
   if (op === "question") {
+    __ASSIST_T0__ = Date.now();
     var four = _assistFournisseur_(props), cle = _assistCleActive_(props);
     // 1. Mode gratuit : demandes courantes traitées dans le CRM, sans IA
     var tq = String(p.texte || "").trim().slice(0, 4000);
@@ -322,7 +324,7 @@ function handleAssistant(p, ss) {
     if (!cle) return createJsonResponse({ success: true, gratuit: true, incompris: true, messages: Array.isArray(p.messages) ? p.messages : [], fichiers: [], actif: false,
       texte: "Je n'ai pas compris cette demande en mode gratuit (l'IA complète n'est pas activée).\n\n" + ASSIST_AIDE_GRATUIT });
     var co = _assistConso_(ss, sess.ref), q = _assistQuotaDe_(sess.ref);
-    if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
+    if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint. Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
     if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
     if (four === "gemini" || four === "mistral") {
@@ -715,13 +717,28 @@ function _assistOutilsGemini_() {
   }) }];
 }
 
+// Vitesse : la « réflexion » des modèles Gemini récents prend l'essentiel du temps de réponse. On la réduit au minimum
+// (thinkingLevel pour Gemini 3 et les alias « latest », thinkingBudget 0 pour Gemini 2.5) ; si le modèle refuse le réglage, on réessaie sans.
+var __ASSIST_GEM_SANS_REFLEXION__ = {};
+function _assistReflexionGemini_(modele) {
+  if (__ASSIST_GEM_SANS_REFLEXION__[modele]) return null;
+  if (/2\.5-flash/.test(modele)) return { thinkingBudget: 0 };
+  if (/gemini-3|latest/.test(modele)) return { thinkingLevel: "low" };
+  return null;
+}
 function _assistAppelGemini_(cle, modele, contents) {
-  var rep = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modele) + ":generateContent", {
-    method: "post", contentType: "application/json", muteHttpExceptions: true,
-    headers: { "x-goog-api-key": cle },
-    payload: JSON.stringify({ systemInstruction: { parts: [{ text: ASSIST_SYSTEME }] }, contents: contents,
-      tools: _assistOutilsGemini_(), generationConfig: { maxOutputTokens: 8192 } })
-  });
+  var envoyer = function (reflexion) {
+    var gc = { maxOutputTokens: 8192 };
+    if (reflexion) gc.thinkingConfig = reflexion;
+    return UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modele) + ":generateContent", {
+      method: "post", contentType: "application/json", muteHttpExceptions: true,
+      headers: { "x-goog-api-key": cle },
+      payload: JSON.stringify({ systemInstruction: { parts: [{ text: ASSIST_SYSTEME }] }, contents: contents,
+        tools: _assistOutilsGemini_(), generationConfig: gc })
+    });
+  };
+  var refl = _assistReflexionGemini_(modele), rep = envoyer(refl);
+  if (refl && rep.getResponseCode() === 400 && /think/i.test(rep.getContentText())) { __ASSIST_GEM_SANS_REFLEXION__[modele] = true; rep = envoyer(null); }
   var code = rep.getResponseCode(), corps = {};
   try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
   if (code !== 200) {
@@ -747,7 +764,7 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   __ASSIST_FICHIERS__ = [];
   try {
     for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
-      if (Date.now() - t0 > 240000) { fin = "TEMPS"; break; }   // garde-fou : Apps Script coupe à 6 min
+      if (Date.now() - t0 > 90000) { fin = "TEMPS"; break; }   // garde-fou : réponse en moins de ~1 min 30
       var rep = _assistAppelGemini_(cle, modele, contents);
       var um = rep.usageMetadata || {};
       entree += Number(um.promptTokenCount) || 0;
@@ -785,7 +802,7 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   else if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
   else if (parts.some(function (x) { return x.functionCall; })) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
   else if (!txt) txt = "(pas de réponse)";
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons · " + Math.round((Date.now() - t0) / 100) / 10 + " s IA (" + (tour + 1) + " appel(s) " + modele + "), " + Math.round((t0 - __ASSIST_T0__) / 100) / 10 + " s de recherche dans le CRM avant" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
   var c2 = _assistConso_(ss, sess.ref);
   var maitreG = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
   return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreG ? _assistEquipe_(props) : null });
@@ -970,3 +987,5 @@ function _assistNoterLimites_(four, rep) {
   } catch (e) {}
 }
 function _assistLimitesLire_(props) { try { return JSON.parse(props.getProperty("ASSIST_LIMITES") || "{}"); } catch (e) { return {}; } }
+
+var __ASSIST_T0__ = Date.now();
