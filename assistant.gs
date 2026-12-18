@@ -203,8 +203,11 @@ function _assistAppelApi_(cle, messages) {
     if (code === 401) m = "clé API invalide (à corriger dans Paramètres)";
     else if (code === 429) m = "trop de demandes simultanées, réessayez dans une minute";
     else if (/credit balance/i.test(m)) m = "crédit API épuisé sur le compte Anthropic";
+    _assistCompter_("anthropic", 0, true);
     throw new Error(m);
   }
+  var u = corps.usage || {};
+  _assistCompter_("anthropic", (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0), false);
   return corps;
 }
 
@@ -217,12 +220,14 @@ function handleAssistant(p, ss) {
 
   if (op === "etat") {
     var c = _assistConso_(ss, sess.ref), quota = _assistQuotaDe_(sess.ref);
-    return createJsonResponse({ success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props) });
+    return createJsonResponse({ success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props), equipe: maitre ? _assistEquipe_(props) : null });
   }
 
   if (op === "config") {   // compte maître : clé, quotas, consommation de l'équipe
     if (!maitre) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
     var cleAct = props.getProperty("ANTHROPIC_API_KEY") || "";
+    // Une clé Google collée dans le champ Anthropic : on la range dans le champ Gemini
+    if (p.cle !== undefined && String(p.cle).trim() && !/^sk-ant-/.test(String(p.cle).trim()) && p.cleGemini === undefined) { p.cleGemini = p.cle; p.cle = undefined; }
     if (p.cle !== undefined && String(p.cle).trim()) {
       var nv = String(p.cle).trim();
       if (!/^sk-ant-/.test(nv)) return createJsonResponse({ success: false, message: "Une clé API Anthropic commence par « sk-ant- »." });
@@ -230,8 +235,15 @@ function handleAssistant(p, ss) {
       logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Anthropic enregistrée (…" + nv.slice(-4) + ")");
     }
     if (p.cleGemini !== undefined && String(p.cleGemini).trim()) {
-      var ng = String(p.cleGemini).trim();
-      if (!/^AIza[\w-]{20,}$/.test(ng)) return createJsonResponse({ success: false, message: "Une clé API Gemini commence par « AIza » (aistudio.google.com › Get API key)." });
+      var ng = String(p.cleGemini).replace(/\s+/g, "");
+      if (ng.length < 20 || ng.length > 300) return createJsonResponse({ success: false, message: "Clé Gemini incomplète : recopiez-la entière depuis aistudio.google.com › Get API key." });
+      // Vérification réelle auprès de Google (liste des modèles : gratuit, ne consomme pas de quota de génération)
+      var test = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { method: "get", muteHttpExceptions: true, headers: { "x-goog-api-key": ng } });
+      if (test.getResponseCode() !== 200) {
+        var mt = ""; try { mt = (JSON.parse(test.getContentText()).error || {}).message || ""; } catch (eT) {}
+        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini refusée par Google (HTTP " + test.getResponseCode() + ")");
+        return createJsonResponse({ success: false, message: "Google refuse cette clé (HTTP " + test.getResponseCode() + ")" + (mt ? " : " + mt : "") + ". Vérifiez-la dans aistudio.google.com › Get API key." });
+      }
       props.setProperty("GEMINI_API_KEY", ng);
       logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini enregistrée (…" + ng.slice(-4) + ")");
     }
@@ -241,6 +253,12 @@ function handleAssistant(p, ss) {
         props.setProperty("ASSIST_FOURNISSEUR", p.fournisseur);
         logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + (p.fournisseur === "gemini" ? "Google Gemini (offre gratuite)" : "Anthropic Claude Haiku"));
       }
+    }
+    if (p.limiteJour !== undefined) {
+      var lj = String(p.limiteJour).trim();
+      if (lj === "") props.deleteProperty("ASSIST_LIMITE_JOUR");
+      else if (!isNaN(Number(lj)) && Number(lj) > 0) props.setProperty("ASSIST_LIMITE_JOUR", String(Math.round(Number(lj))));
+      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Compteur", "", "Limite quotidienne de requêtes : " + (lj || "aucune"));
     }
     if (p.supprimerCle) { props.deleteProperty("ANTHROPIC_API_KEY"); cleAct = ""; logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Anthropic supprimée (assistant désactivé)"); }
     if (p.quotas && typeof p.quotas === "object") {
@@ -256,7 +274,8 @@ function handleAssistant(p, ss) {
     var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_(), conso = [];
     if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
     return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
-      fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "AIza…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
+      compteur: _assistCompteurLire_(props), limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0,
+      fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
   }
 
   if (op === "question") {
@@ -324,7 +343,7 @@ function handleAssistant(p, ss) {
     else if (!txt) txt = "(pas de réponse)";
     logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
     var c2 = _assistConso_(ss, sess.ref);
-    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__ });
+    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitre ? _assistEquipe_(props) : null });
   }
   return createJsonResponse({ success: false, message: "Opération inconnue." });
 }
@@ -675,8 +694,11 @@ function _assistAppelGemini_(cle, modele, contents) {
     else if (code === 429) m = "quota gratuit Gemini atteint (limite par minute ou par jour) : réessayez un peu plus tard";
     else if (code === 404) m = "modèle Gemini « " + modele + " » introuvable";
     else if (code >= 500) m = "service Gemini momentanément indisponible, réessayez dans une minute";
+    _assistCompter_("gemini", 0, true);
     throw new Error(m);
   }
+  var um = corps.usageMetadata || {};
+  _assistCompter_("gemini", (Number(um.promptTokenCount) || 0) + (Number(um.candidatesTokenCount) || 0) + (Number(um.thoughtsTokenCount) || 0), false);
   return corps;
 }
 
@@ -728,5 +750,44 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   else if (!txt) txt = "(pas de réponse)";
   logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
   var c2 = _assistConso_(ss, sess.ref);
-  return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__ });
+  var maitreG = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
+  return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreG ? _assistEquipe_(props) : null });
+}
+
+
+/* ═══════════ COMPTEUR DE JETONS DE L'ÉQUIPE — 18/12/2026 ═══════════
+   Chaque appel au moteur d'IA (une question peut en faire plusieurs : un par étape d'outil) est compté
+   par moteur, à la minute, au jour et au mois (propriété ASSIST_COMPTEUR). Les refus du moteur (quota atteint,
+   clé invalide…) sont comptés à part. Affiché dans Paramètres et, pour le compte maître, dans la bulle. */
+function _assistCompter_(four, jetons, refus) {
+  var lock = LockService.getScriptLock(), ok = false;
+  try { ok = lock.tryLock(3000); } catch (e) {}
+  try {
+    var props = PropertiesService.getScriptProperties(), c = {};
+    try { c = JSON.parse(props.getProperty("ASSIST_COMPTEUR") || "{}"); } catch (e) { c = {}; }
+    var tz = Session.getScriptTimeZone(), maint = new Date();
+    var j = Utilities.formatDate(maint, tz, "yyyy-MM-dd"), m = Utilities.formatDate(maint, tz, "yyyy-MM"), mn = Math.floor(maint.getTime() / 60000);
+    if (c.jour !== j) { c.jour = j; c.j = {}; }
+    if (c.mois !== m) { c.mois = m; c.m = {}; }
+    if (c.min !== mn) { c.min = mn; c.mn = {}; }
+    [c.j, c.m, c.mn].forEach(function (o) {
+      var x = o[four] = o[four] || { appels: 0, jetons: 0, refus: 0 };
+      if (refus) x.refus++; else { x.appels++; x.jetons += Number(jetons) || 0; }
+    });
+    if (refus) c.dernierRefus = { four: four, quand: Utilities.formatDate(maint, tz, "dd/MM/yyyy HH:mm") };
+    props.setProperty("ASSIST_COMPTEUR", JSON.stringify(c));
+  } catch (e) {} finally { if (ok) try { lock.releaseLock(); } catch (e2) {} }
+}
+function _assistCompteurLire_(props) {
+  var c = {};
+  try { c = JSON.parse(props.getProperty("ASSIST_COMPTEUR") || "{}"); } catch (e) {}
+  var tz = Session.getScriptTimeZone(), maint = new Date();
+  if (c.jour !== Utilities.formatDate(maint, tz, "yyyy-MM-dd")) c.j = {};
+  if (c.mois !== Utilities.formatDate(maint, tz, "yyyy-MM")) c.m = {};
+  if (c.min !== Math.floor(maint.getTime() / 60000)) c.mn = {};
+  return { jour: c.j || {}, mois: c.m || {}, minute: c.mn || {}, dernierRefus: c.dernierRefus || null };
+}
+function _assistEquipe_(props) {
+  var four = _assistFournisseur_(props), c = _assistCompteurLire_(props), z = { appels: 0, jetons: 0, refus: 0 };
+  return { four: four, jour: c.jour[four] || z, mois: c.mois[four] || z, limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0 };
 }

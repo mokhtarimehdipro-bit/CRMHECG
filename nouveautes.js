@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-15', date: '18/12/2026', titre: 'Assistant IA : compteur de jetons de l\'équipe',
+    points: [
+      'Paramètres › Assistant IA : requêtes et jetons consommés par l\'équipe (minute en cours, jour, mois), refus du moteur et jauge sur la limite quotidienne.',
+      'Compte maître : le compteur de l\'équipe s\'affiche aussi en bas de la bulle de l\'assistant.',
+      'La clé Gemini est maintenant vérifiée directement auprès de Google lors de l\'enregistrement.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-14', date: '18/12/2026', titre: 'Assistant IA : moteur Google Gemini gratuit',
     points: [
       'L\'assistant peut fonctionner avec Google Gemini (offre gratuite) à la place de Claude Haiku : choix dans Paramètres › Assistant IA.',

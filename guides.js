@@ -217,7 +217,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
-  version: '1.6', date: '18/12/2026',
+  version: '1.7', date: '18/12/2026',
   resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
   sections: [
     { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
@@ -235,7 +235,8 @@ window.HECG_GUIDES = [
       'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
       'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
   ],
-  historique: [{ version: '1.6', date: '18/12/2026', changements: ['Deux moteurs d\'IA au choix (Paramètres, compte maître) : Claude Haiku (payant à l\'usage) ou Google Gemini (offre gratuite, avec quotas par minute et par jour). L\'assistant reste réservé aux membres du personnel.'] },
+  historique: [{ version: '1.7', date: '18/12/2026', changements: ['Compteur de l\'équipe (Paramètres › Assistant IA, et dans la bulle pour le compte maître) : requêtes et jetons à la minute, du jour et du mois, refus du moteur, jauge sur la limite quotidienne. La clé Gemini est vérifiée auprès de Google à l\'enregistrement.'] },
+    { version: '1.6', date: '18/12/2026', changements: ['Deux moteurs d\'IA au choix (Paramètres, compte maître) : Claude Haiku (payant à l\'usage) ou Google Gemini (offre gratuite, avec quotas par minute et par jour). L\'assistant reste réservé aux membres du personnel.'] },
     { version: '1.5', date: '18/12/2026', changements: ['Mode gratuit enrichi : formateurs par matière ou classe, fiche express d\'un étudiant, d\'une entreprise ou d\'un formateur, offres actives, chiffres clés, réponses tirées des guides.'] },
     { version: '1.4', date: '18/12/2026', changements: ['Navigation gratuite : l\'assistant ouvre le dossier d\'une entreprise ou d\'un étudiant, ou une page de l\'application.'] },
     { version: '1.3', date: '18/12/2026', changements: ['Mode gratuit, sans IA : exports d\'étudiants (classe, campus, prospects, sans alternance), comptages (« combien de… ») et classement d\'activité de l\'équipe (« qui a été le plus actif cette semaine ? », administrateurs). Tapez « aide » pour la liste. Après un comptage, « exporte-les » donne le fichier.'] },

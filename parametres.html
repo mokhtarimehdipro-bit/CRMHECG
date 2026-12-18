@@ -22,7 +22,7 @@
       .btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
       tr.revoque td{background:#fafafa;color:#9ca3af}
     </style>
-<script src="hecg-nav.js?v=9"></script>
+<script src="hecg-nav.js?v=10"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
     <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -96,7 +96,7 @@
                 </div>
                 <p id="aAvertGemini" class="hidden text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-4">⚠ Offre gratuite Gemini : Google peut utiliser les questions et les réponses (données d'étudiants et de contacts comprises) pour améliorer ses produits, avec relecture humaine possible. Activer la facturation sur le projet Google supprime cet usage.</p>
                 <div class="flex flex-wrap gap-2 items-end mb-3">
-                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Gemini <span id="aCleGemAct" class="text-gray-400 font-normal"></span></label><input id="aCleGem" class="in font-mono" type="password" placeholder="AIza…" autocomplete="off"></div>
+                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Gemini <span id="aCleGemAct" class="text-gray-400 font-normal"></span></label><input id="aCleGem" class="in font-mono" type="password" placeholder="Collez ici la clé copiée dans AI Studio" autocomplete="off"></div>
                     <button class="btn pri" onclick="saveAssist({cleGemini: $('aCleGem').value})">Enregistrer la clé</button>
                     <button class="btn gh" onclick="if(confirm('Supprimer la clé Gemini ?'))saveAssist({supprimerCleGemini:true})">Supprimer</button>
                 </div>
@@ -105,6 +105,7 @@
                     <button class="btn pri" onclick="saveAssist({cle: $('aCle').value})">Enregistrer la clé</button>
                     <button class="btn gh" onclick="if(confirm('Supprimer la clé ? L\'assistant sera désactivé.'))saveAssist({supprimerCle:true})">Supprimer</button>
                 </div>
+                <div id="aCompteur" class="mb-5"></div>
                 <div id="aTable"><p class="text-sm text-gray-400">Chargement…</p></div>
             </div>
         </div>
@@ -289,13 +290,14 @@ async function loadAssist() { const r = await api('assistant', { op: 'config' })
 async function saveAssist(extra) {
   const r = await api('assistant', Object.assign({ op: 'config' }, extra));
   if (!r.success) { toast(r.message, false); return; }
-  A = r; $('aCle').value = ''; $('aCleGem').value = ''; renderAssist(); toast('Assistant mis à jour');
+  A = r; $('aCle').value = ''; $('aCleGem').value = ''; renderAssist(); toast(extra.cleGemini ? 'Clé Gemini vérifiée auprès de Google et enregistrée' : 'Assistant mis à jour');
 }
 function renderAssist() {
   $('aCleAct').textContent = A.cle ? '(enregistrée : ' + A.cle + ')' : '(aucune)';
   $('aCleGemAct').textContent = A.cleGemini ? '(enregistrée : ' + A.cleGemini + ')' : '(aucune)';
   $('aFour').value = A.fournisseur || 'anthropic';
   $('aAvertGemini').classList.toggle('hidden', A.fournisseur !== 'gemini');
+  renderCompteur();
   const conso = {}; (A.conso || []).forEach(c => conso[c.ref] = c);
   const k = n => (Math.round((n || 0) / 100) / 10).toLocaleString('fr-FR') + ' k';
   const membres = S.data.slice().sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
@@ -304,6 +306,23 @@ function renderAssist() {
       return `<tr class="border-t border-gray-100"><td class="p-2 font-bold">${esc(m.prenom + ' ' + m.nom)}</td><td class="p-2 ${c.jetons >= lim ? 'text-red-600 font-black' : ''}">${k(c.jetons)}</td><td class="p-2">${c.questions || 0}</td>
       <td class="p-2"><input class="in aQ" style="max-width:150px" data-ref="${esc(m.ref)}" value="${q === undefined ? '' : q}" placeholder="${A.quotaDefaut}" inputmode="numeric"></td></tr>`; }).join('')}</tbody></table>
     <div class="flex justify-between items-center mt-3"><p class="text-xs text-gray-400">Modèle : ${esc(A.modele)} · un quota de 0 bloque l'assistant pour ce membre ; le droit « Assistant IA » de la console permet aussi de le masquer.</p><button class="btn ora" onclick="saveQuotas()">Enregistrer les quotas</button></div>`;
+}
+function renderCompteur() {
+  const c = A.compteur || { jour: {}, mois: {}, minute: {} }, f = A.fournisseur || 'anthropic', z = { appels: 0, jetons: 0, refus: 0 };
+  const nb = n => (n || 0).toLocaleString('fr-FR');
+  const ligne = (lib, o) => `<td class="p-2 font-bold text-gray-500">${lib}</td><td class="p-2">${nb(o.appels)}</td><td class="p-2">${nb(o.jetons)}</td><td class="p-2 ${o.refus ? 'text-red-600 font-black' : ''}">${nb(o.refus)}</td>`;
+  const bloc = (four, nom) => { const j = c.jour[four] || z, m = c.mois[four] || z, mn = c.minute[four] || z;
+    if (four !== f && !j.appels && !m.appels && !m.refus) return '';
+    const lim = four === f ? A.limiteJour : 0, pct = lim ? Math.min(100, Math.round(j.appels * 100 / lim)) : 0;
+    return `<div class="border border-gray-100 rounded-xl p-3 mb-2 ${four === f ? 'bg-blue-50/40' : ''}"><div class="font-black text-sm text-[#1A4E8A] mb-1">${nom}${four === f ? ' <span class="text-[10px] uppercase tracking-widest text-green-600">moteur actif</span>' : ''}</div>
+      <table class="w-full text-sm"><thead><tr class="text-[10px] uppercase tracking-widest text-gray-400 text-left"><th class="p-2">Période</th><th class="p-2">Requêtes</th><th class="p-2">Jetons</th><th class="p-2">Refus du moteur</th></tr></thead>
+      <tbody><tr>${ligne('Minute en cours', mn)}</tr><tr class="border-t border-gray-100">${ligne("Aujourd'hui", j)}</tr><tr class="border-t border-gray-100">${ligne('Ce mois', m)}</tr></tbody></table>
+      ${lim ? `<div class="mt-2"><div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-2 ${pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-green-500'}" style="width:${pct}%"></div></div><p class="text-xs text-gray-500 mt-1 font-bold">${nb(j.appels)} / ${nb(lim)} requêtes aujourd'hui (${pct} %)</p></div>` : ''}</div>`; };
+  const dr = c.dernierRefus ? `<p class="text-xs text-red-600 font-bold mt-1">Dernier refus : ${esc(c.dernierRefus.quand)} (${c.dernierRefus.four === 'gemini' ? 'Gemini' : 'Claude'}) — quota atteint ou clé refusée.</p>` : '';
+  $('aCompteur').innerHTML = `<div class="flex flex-wrap justify-between items-end gap-2 mb-2"><h3 class="font-black text-sm text-gray-700">Compteur de l'équipe</h3>
+    <div class="flex gap-2 items-end"><div><label class="fl">Limite quotidienne de requêtes (facultatif)</label><input id="aLimJour" class="in" style="max-width:160px" inputmode="numeric" value="${A.limiteJour || ''}" placeholder="ex. 250"></div><button class="btn gh" onclick="saveAssist({limiteJour: $('aLimJour').value})">OK</button><button class="btn gh" onclick="loadAssist()">Actualiser</button></div></div>
+    ${bloc('gemini', 'Google Gemini')}${bloc('anthropic', 'Claude Haiku')}${dr}
+    <p class="text-xs text-gray-400 mt-1">Une question peut faire plusieurs requêtes (une par étape de recherche). La limite gratuite exacte de Google est affichée dans AI Studio › Usage / Rate limits : reportez-la ici pour voir la jauge. Les réponses du mode sans IA ne comptent pas.</p>`;
 }
 function saveQuotas() { const q = {}; document.querySelectorAll('.aQ').forEach(i => q[i.dataset.ref] = i.value.trim()); saveAssist({ quotas: q }); }
 

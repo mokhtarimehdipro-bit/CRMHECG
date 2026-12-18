@@ -180,11 +180,16 @@
     p.style.display = ouvert ? 'none' : 'flex';
     if (!ouvert) { rendre(); document.getElementById('haTxt').focus(); if (!etatCharge) { etatCharge = true; appel({ op: 'etat' }).then(majQuota).catch(function () {}); } }
   }
+  var EQUIPE = null;
   function majQuota(r) {
     if (!r || !r.success) return;
     var el = document.getElementById('haQuota');
     if (r.actif === false) { el.textContent = 'Mode gratuit : navigation, exports, comptages et activité de l\'équipe (tapez « aide »). Tout est tracé dans l\'Historique.'; return; }
-    el.textContent = 'Ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons · tout est tracé dans l\'Historique';
+    if (r.equipe) EQUIPE = r.equipe;
+    var t = 'Vous ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons';
+    if (EQUIPE) { var e = EQUIPE, k = function (n) { return n >= 1e6 ? (Math.round(n / 1e5) / 10) + ' M' : Math.round(n / 1000) + ' k'; };
+      t += ' · Équipe (' + (e.four === 'gemini' ? 'Gemini' : 'Claude') + ') aujourd\'hui : ' + e.jour.appels + (e.limiteJour ? ' / ' + e.limiteJour : '') + ' requêtes, ' + k(e.jour.jetons) + ' jetons · ce mois : ' + k(e.mois.jetons) + ' jetons'; }
+    el.textContent = t + ' · tout est tracé dans l\'Historique';
   }
   function rendre(enCours) {
     var f = document.getElementById('haFil'); if (!f) return;
@@ -234,7 +239,7 @@
     var prec = conv.derniere || '';
     appel({ op: 'question', texte: q, messages: conv.messages, derniereQuestion: prec }).then(function (r) {
       if (r.success && r.incompris) { var gd = chercherGuides(q); if (gd) { r.texte = gd.texte; r.liens = gd.liens; r.aller = false; } }
-      if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); if ((r.liens || []).length) { conv.affichage.push({ r: 'l', liens: r.liens }); if (r.aller && r.liens.length === 1) { var dest = r.liens[0].url; setTimeout(function () { sauver(); location.href = dest; }, 900); } } majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif }); }
+      if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); if ((r.liens || []).length) { conv.affichage.push({ r: 'l', liens: r.liens }); if (r.aller && r.liens.length === 1) { var dest = r.liens[0].url; setTimeout(function () { sauver(); location.href = dest; }, 900); } } majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif, equipe: r.equipe }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
     }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
       .then(function () { btn.disabled = false; sauver(); rendre(); });
