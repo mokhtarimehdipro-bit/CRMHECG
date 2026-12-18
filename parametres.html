@@ -324,6 +324,7 @@ async function testerMoteur(four) {
   const r = await api('assistant', gem ? { op: 'config', testerGemini: true } : { op: 'config', testerMistral: true });
   if (!r.success) { zone.innerHTML = `<p class="text-xs text-red-600 font-bold">${esc(r.message)}</p>`; return; }
   const champ = gem ? 'modeleGemini' : 'modeleMistral';
+  const r2 = await api('assistant', { op: 'config' }); if (r2.success) { A = r2; renderCompteur(); }
   zone.innerHTML = `<div class="text-xs border border-gray-100 rounded-lg p-2">${r.test.map(l => `<div class="py-1 ${l.ok ? 'text-green-700' : 'text-red-600'} font-bold">${l.ok ? '✓' : '✗'} ${esc(l.modele)} (HTTP ${l.http}) — ${esc(l.message)}
     ${l.ok ? `<button class="btn gh ml-2" style="padding:2px 8px;font-size:11px" onclick="saveAssist({${champ}:'${esc(l.modele)}', fournisseur:'${four}'})">Utiliser ce modèle</button>` : ''}</div>`).join('')}
     <p class="text-gray-400 mt-1">Moteur actif : ${esc(A.fournisseur || 'anthropic')} · modèle : ${esc(A.modele || '—')}</p></div>`;
@@ -339,10 +340,20 @@ function renderCompteur() {
       <table class="w-full text-sm"><thead><tr class="text-[10px] uppercase tracking-widest text-gray-400 text-left"><th class="p-2">Période</th><th class="p-2">Requêtes</th><th class="p-2">Jetons</th><th class="p-2">Refus du moteur</th></tr></thead>
       <tbody><tr>${ligne('Minute en cours', mn)}</tr><tr class="border-t border-gray-100">${ligne("Aujourd'hui", j)}</tr><tr class="border-t border-gray-100">${ligne('Ce mois', m)}</tr></tbody></table>
       ${lim ? `<div class="mt-2"><div class="h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-2 ${pct >= 90 ? 'bg-red-500' : pct >= 70 ? 'bg-amber-500' : 'bg-green-500'}" style="width:${pct}%"></div></div><p class="text-xs text-gray-500 mt-1 font-bold">${nb(j.appels)} / ${nb(lim)} requêtes aujourd'hui (${pct} %)</p></div>` : ''}</div>`; };
+  const L = (A.limitesPlateforme || {})[f], nomF = ({ gemini: 'Google Gemini', mistral: 'Mistral AI' })[f] || 'Claude Haiku';
+  const libH = k => { const s = k.replace(/^x-|^anthropic-/, ''); if (/retry-after/.test(s)) return 'Attendre avant de réessayer (secondes)';
+    const quoi = /token/.test(s) ? (/input/.test(s) ? 'Jetons lus' : /output/.test(s) ? 'Jetons écrits' : 'Jetons') : /req/.test(s) ? 'Requêtes' : s;
+    const per = /month/.test(s) ? 'par mois' : /day/.test(s) ? 'par jour' : /hour/.test(s) ? 'par heure' : /minute/.test(s) ? 'par minute' : /second/.test(s) ? 'par seconde' : '';
+    const typ = /remaining/.test(s) ? 'restant(e)s' : /reset/.test(s) ? 'remise à zéro' : /limit/.test(s) ? 'autorisé(e)s' : '';
+    return [quoi, typ, per].filter(Boolean).join(' ') + ' — ' + k; };
+  const fmtV = v => /^\d+$/.test(v) ? Number(v).toLocaleString('fr-FR') : esc(v);
+  const lim = L ? `<div class="border border-blue-100 bg-blue-50/40 rounded-xl p-3 mb-2"><div class="font-black text-sm text-[#1A4E8A] mb-1">Limites imposées par ${nomF} à votre clé <span class="text-[10px] text-gray-400 font-bold">(lues le ${esc(L.quand)})</span></div>
+      <table class="w-full text-xs">${Object.keys(L.h).sort().map(k => `<tr class="border-t border-blue-100"><td class="p-1 text-gray-600">${esc(libH(k))}</td><td class="p-1 font-black text-right">${fmtV(L.h[k])}</td></tr>`).join('')}</table></div>`
+    : `<p class="text-xs text-gray-400 font-bold mb-2">${f === 'gemini' ? 'Google Gemini ne communique pas ses limites dans ses réponses : consultez AI Studio › Usage / Rate limits.' : 'Limites de la plateforme : elles s\'afficheront après la première question (ou cliquez sur « Tester »).'}</p>`;
   const dr = c.dernierRefus ? `<p class="text-xs text-red-600 font-bold mt-1">Dernier refus : ${esc(c.dernierRefus.quand)} (${({ gemini: 'Gemini', mistral: 'Mistral' })[c.dernierRefus.four] || 'Claude'}) — quota atteint ou clé refusée.</p>` : '';
   $('aCompteur').innerHTML = `<div class="flex flex-wrap justify-between items-end gap-2 mb-2"><h3 class="font-black text-sm text-gray-700">Compteur de l'équipe</h3>
     <div class="flex gap-2 items-end"><div><label class="fl">Limite quotidienne de requêtes (facultatif)</label><input id="aLimJour" class="in" style="max-width:160px" inputmode="numeric" value="${A.limiteJour || ''}" placeholder="ex. 250"></div><button class="btn gh" onclick="saveAssist({limiteJour: $('aLimJour').value})">OK</button><button class="btn gh" onclick="loadAssist()">Actualiser</button></div></div>
-    ${bloc('mistral', 'Mistral AI')}${bloc('gemini', 'Google Gemini')}${bloc('anthropic', 'Claude Haiku')}${dr}
+    ${lim}${bloc('mistral', 'Mistral AI')}${bloc('gemini', 'Google Gemini')}${bloc('anthropic', 'Claude Haiku')}${dr}
     <p class="text-xs text-gray-400 mt-1">Une question peut faire plusieurs requêtes (une par étape de recherche). La limite gratuite exacte de Google est affichée dans AI Studio › Usage / Rate limits : reportez-la ici pour voir la jauge. Les réponses du mode sans IA ne comptent pas.</p>`;
 }
 function saveQuotas() { const q = {}; document.querySelectorAll('.aQ').forEach(i => q[i.dataset.ref] = i.value.trim()); saveAssist({ quotas: q }); }

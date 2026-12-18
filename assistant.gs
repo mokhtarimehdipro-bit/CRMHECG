@@ -199,6 +199,7 @@ function _assistAppelApi_(cle, messages) {
     payload: JSON.stringify({ model: ASSIST_MODELE, max_tokens: 16000, system: ASSIST_SYSTEME, tools: ASSIST_OUTILS,
       output_config: { effort: "medium" }, messages: messages })
   });
+  _assistNoterLimites_("anthropic", rep);
   var code = rep.getResponseCode(), corps = {};
   try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
   if (code !== 200) {
@@ -298,7 +299,7 @@ function handleAssistant(p, ss) {
     var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_(), conso = [];
     if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
     return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
-      compteur: _assistCompteurLire_(props), limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0,
+      compteur: _assistCompteurLire_(props), limitesPlateforme: _assistLimitesLire_(props), limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0,
       cleMistral: props.getProperty("MISTRAL_API_KEY") ? "…" + props.getProperty("MISTRAL_API_KEY").slice(-4) : "",
       fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
   }
@@ -862,6 +863,7 @@ function _assistConfigMistral_(p, props, sess) {
       if (i) Utilities.sleep(1200);   // offre gratuite : environ 1 requête par seconde
       var r = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/chat/completions", { method: "post", contentType: "application/json", muteHttpExceptions: true,
         headers: { Authorization: "Bearer " + kT }, payload: JSON.stringify({ model: mo, max_tokens: 20, messages: [{ role: "user", content: "Réponds seulement : OK" }] }) });
+      _assistNoterLimites_("mistral", r);
       var c = r.getResponseCode(), b = {}; try { b = JSON.parse(r.getContentText()); } catch (e) {}
       lignes.push({ modele: mo, http: c, ok: c === 200, message: c === 200 ? "OK" : String(b.message || (b.error && b.error.message) || r.getContentText()).slice(0, 300) });
     });
@@ -883,6 +885,7 @@ function _assistAppelMistral_(cle, modele, messages) {
     rep = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/chat/completions", { method: "post", contentType: "application/json", muteHttpExceptions: true,
       headers: { Authorization: "Bearer " + cle }, payload: corpsReq });
     code = rep.getResponseCode();
+    _assistNoterLimites_("mistral", rep);
     if (code !== 429) break;
     Utilities.sleep(1500 * (essai + 1));
   }
@@ -951,3 +954,19 @@ function _assistQuestionMistral_(ss, sess, p, props, cle, texte, q) {
   var c2 = _assistConso_(ss, sess.ref), maitreM = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
   return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreM ? _assistEquipe_(props) : null });
 }
+
+
+/* Limites imposées par la plateforme d'IA à la clé : lues dans les en-têtes « ratelimit » renvoyés à chaque réponse
+   (Mistral et Anthropic en envoient ; Google Gemini n'en envoie pas). Dernière lecture gardée par moteur. */
+function _assistNoterLimites_(four, rep) {
+  try {
+    var h = rep.getAllHeaders ? rep.getAllHeaders() : rep.getHeaders(), garde = {};
+    Object.keys(h || {}).forEach(function (k) { if (/ratelimit|retry-after/i.test(k)) garde[k.toLowerCase()] = String(h[k]); });
+    if (!Object.keys(garde).length) return;
+    var props = PropertiesService.getScriptProperties(), tout = {};
+    try { tout = JSON.parse(props.getProperty("ASSIST_LIMITES") || "{}"); } catch (e) {}
+    tout[four] = { quand: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm"), h: garde };
+    props.setProperty("ASSIST_LIMITES", JSON.stringify(tout));
+  } catch (e) {}
+}
+function _assistLimitesLire_(props) { try { return JSON.parse(props.getProperty("ASSIST_LIMITES") || "{}"); } catch (e) { return {}; } }
