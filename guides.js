@@ -103,7 +103,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'offres', titre: 'Offres d\'alternance', public: 'Toute l\'équipe', page: 'offres.html',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '18/12/2026',
   resume: 'La bourse aux offres : collecte automatique, qualification et partage aux étudiants.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Bourse aux offres rassemble les offres d\'alternance collectées automatiquement chaque jour (France Travail, HelloWork et autres sources) ou ajoutées à la main, pour les partager aux étudiants qui cherchent.'] },
@@ -116,12 +116,14 @@ window.HECG_GUIDES = [
       '« + Ajouter une offre » : saisir une offre reçue directement d\'une entreprise.'] },
     { t: 'Règles automatiques', l: [
       'Les annonces des écoles et CFA concurrents sont écartées à la collecte.',
-      'Toute offre de plus de 2 semaines passe automatiquement en « Obsolète », partagée ou non.'] },
+      'Toute offre de plus de 2 semaines passe automatiquement en « Obsolète », partagée ou non.',
+      'Une annonce republiée par une entreprise (même intitulé, nouvelle publication) est de nouveau collectée si l\'ancienne copie est obsolète ou pourvue ; seule une copie encore active compte comme doublon.'] },
     { t: 'Usages du quotidien', l: [
       'Chaque jour : qualifiez les nouvelles offres « À qualifier » (vérifiez le lien et l\'alternance), puis partagez les bonnes aux classes concernées.',
       'Un étudiant cherche dans un secteur précis : recherchez par mot-clé ou entreprise et partagez-lui directement.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Recherche HelloWork directe ajoutée ; suggestion d\'entreprises dans la recherche ; obsolescence automatique à 2 semaines.'] }]
+  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Les annonces republiées (même intitulé, même entreprise) ne sont plus écartées comme doublons quand l\'ancienne copie est obsolète ou pourvue.'] },
+    { version: '1.0', date: '18/12/2026', changements: ['Première version. Recherche HelloWork directe ajoutée ; suggestion d\'entreprises dans la recherche ; obsolescence automatique à 2 semaines.'] }]
 },
 {
   id: 'statistiques', titre: 'Statistiques (centre de pilotage)', public: 'Toute l\'équipe', page: 'statistiques.html',

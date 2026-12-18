@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-2', date: '18/12/2026', titre: 'Offres : les annonces republiées ne sont plus perdues',
+    points: [
+      'Quand une entreprise republie la même annonce (ex. Sonepar, « Apprenti Comptable », republiée le 17/12), elle est de nouveau collectée si l\'ancienne copie est obsolète ou pourvue.',
+      'Concerne toutes les sources : France Travail, La Bonne Alternance, alertes Google, alertes et recherche HelloWork.'],
+    guides: ['offres'] },
   { id: '2026-12-18-1', date: '18/12/2026', titre: 'Refonte du CRM : menu commun, droits, CV, assistant IA et guides',
     points: [
       'Un menu identique et plus sobre sur toutes les pages (Historique accessible depuis la Vie scolaire, etc.).',

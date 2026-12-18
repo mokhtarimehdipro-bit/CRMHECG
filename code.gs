@@ -5712,7 +5712,7 @@ function aspirerLinkedIn() {
   // --- MÉMOIRE GLOBALE ---
   const data = sheet.getDataRange().getValues();
   const urlsExistantes = data.map(r => nettoyerURL(String(r[1])));
-  const postesEntreprises = data.map(r => (String(r[14]) + String(r[4])).toLowerCase().trim());
+  const postesEntreprises = data.map(r => _cleOffreActive_(r).toLowerCase().trim());
 
   threads.forEach(thread => {
     const htmlBody = thread.getMessages()[0].getBody();
@@ -5748,7 +5748,7 @@ function aspirerGoogleAlerts() {
 
   const data = sheet.getDataRange().getValues();
   // L'Anti-doublon : Vu qu'on fabrique l'URL, on vérifie si (Poste + Entreprise) existe déjà !
-  const offresExistantes = data.map(r => (String(r[14]) + String(r[4])).toLowerCase().trim().replace(/\s+/g, ''));
+  const offresExistantes = data.map(r => _cleOffreActive_(r).toLowerCase().trim().replace(/\s+/g, ''));
 
   let nbNouveautes = 0;
 
@@ -5860,7 +5860,7 @@ function aspirerFranceTravail() {
   // On récupère les URLs (et le couple poste+entreprise) déjà présents pour éviter les doublons
   const dataExistante = sheet.getDataRange().getValues();
   const urlsExistantes = dataExistante.map(r => String(r[1]));
-  const clesExistantes = dataExistante.map(r => (String(r[14]) + String(r[4])).toLowerCase().replace(/\s+/g, ''));
+  const clesExistantes = dataExistante.map(r => _cleOffreActive_(r).toLowerCase().replace(/\s+/g, ''));
   let nbHorsAlternance = 0;
 
   let totalAjoutees = 0;
@@ -5947,7 +5947,7 @@ function aspirerLaBonneAlternance() {
   // Anti-doublon : on charge URL (col B) et clé Poste+Entreprise (col O+E) existants
   const dataExistante = sheet.getDataRange().getValues();
   const urlsExistantes = dataExistante.map(r => String(r[1]).toLowerCase().trim());
-  const clesExistantes = dataExistante.map(r => (String(r[14]) + String(r[4])).toLowerCase().replace(/\s+/g, ''));
+  const clesExistantes = dataExistante.map(r => _cleOffreActive_(r).toLowerCase().replace(/\s+/g, ''));
 
   let totalAjoutees = 0;
 
@@ -8267,7 +8267,7 @@ function aspirerHelloWork() {
 
   // 2. ANTI-DOUBLON : clé (Poste + Entreprise) + URL
   const offresExistantes = data.map(r =>
-    (String(r[14]) + String(r[4])).toLowerCase().replace(/\s+/g, '')
+    _cleOffreActive_(r).toLowerCase().replace(/\s+/g, '')
   );
   const urlsExistantes = data.map(r => String(r[1]).trim());
 
@@ -8343,6 +8343,13 @@ function aspirerHelloWork() {
 // 17/12/2026). On interroge donc directement le moteur HelloWork, contrat = Alternance.
 // ==========================================
 
+// Clé anti-doublon « poste + entreprise » d'une ligne OFFRES. Une offre Obsolète ou Pourvue ne bloque plus
+// une nouvelle publication de la même annonce (ex. Sonepar « Apprenti Comptable » republiée le 17/12/2026
+// sous un nouvel identifiant, écartée à tort car une copie obsolète de septembre existait).
+function _cleOffreActive_(r) {
+  return /obsol|pourvu/i.test(String(r[9] || "")) ? "\u0000inactive" : String(r[14]) + String(r[4]);
+}
+
 function aspirerHelloWorkRecherche() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
   const sheet = getSheetSafe(ss, "OFFRES");
@@ -8355,7 +8362,7 @@ function aspirerHelloWorkRecherche() {
 
   const data = sheet.getDataRange().getValues();
   const urls = new Set(data.map(r => String(r[1]).split('?')[0].trim()));
-  const cles = new Set(data.map(r => (String(r[14]) + String(r[4])).toLowerCase().replace(/\s+/g, '')));
+  const cles = new Set(data.map(r => _cleOffreActive_(r).toLowerCase().replace(/\s+/g, '')));
   const idsHw = new Set();
   data.forEach(r => { const m = String(r[1]).match(/hellowork\.com\/fr-fr\/emplois\/(\d+)\.html/); if (m) idsHw.add(m[1]); });
   const dec = t => String(t || "").replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
