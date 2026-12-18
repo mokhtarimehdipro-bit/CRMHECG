@@ -215,6 +215,18 @@
                 <h2 class="text-base font-black text-gray-800">📊 Rapport d'activité — <span id="rapportPeriodLabel" class="text-[#1A4E8A] font-black">période filtrée</span></h2>
                 <button onclick="toggleRapport()" class="text-gray-400 hover:text-gray-700 font-bold text-xl leading-none">✕</button>
             </div>
+            <div class="mb-6 bg-gray-50 rounded-2xl p-4">
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-2">👥 Filtrer par utilisateur</p>
+                    <span id="rapportUsersNb" class="text-[11px] font-black text-[#1A4E8A]">Tous les utilisateurs</span>
+                    <input id="rapportUsersQ" type="text" oninput="renderRapportUsers()" placeholder="🔍 Chercher un nom…" class="ml-auto px-3 py-1.5 border-2 border-gray-200 rounded-lg text-xs font-bold outline-none focus:border-[#1A4E8A] bg-white">
+                    <button id="rapUF_tous" type="button" onclick="setRapportUsersFiltre('tous')">Tous</button>
+                    <button id="rapUF_encadrants" type="button" onclick="setRapportUsersFiltre('encadrants')">Équipe seulement</button>
+                    <button type="button" onclick="viderRapportUsers()" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase bg-white border-2 border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-600 transition">✕ Effacer la sélection</button>
+                </div>
+                <div id="rapportUsers" class="flex flex-wrap gap-2 max-h-40 overflow-y-auto"></div>
+                <p class="text-[10px] text-gray-400 font-bold mt-2">Cliquez sur un ou plusieurs noms : toutes les courbes et répartitions du rapport ne portent plus que sur eux (une courbe par personne). Aucune sélection = tout le monde.</p>
+            </div>
             <div class="mb-8">
                 <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">📊 Évolution globale des actions</p>
                 <div style="height:200px"><canvas id="chartTimeline"></canvas></div>
@@ -826,12 +838,49 @@
             if (rapportOpen) updateRapportCharts();
         }
 
+        // ---- Filtre utilisateurs du rapport : les courbes et répartitions ne portent que sur la sélection ----
+        let rapportLogs = [];
+        const rapportUsers = new Set(); // auteurs sélectionnés (minuscules) ; vide = tout le monde
+        const rapAuteur = l => String(getSafeValue(l, ['auteur']) || 'Inconnu').trim() || 'Inconnu';
+        const rapNomAff = a => (typeof studentsMap === 'object' && studentsMap[a]) ? studentsMap[a] : a;
+        function rapCouleur(a) {
+            const pal = ['#1A4E8A','#F26522','#22c55e','#a855f7','#ef4444','#0ea5e9','#f59e0b','#14b8a6','#ec4899','#84cc16','#6366f1','#78716c'];
+            let h = 0; const k = a.toLowerCase(); for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+            return pal[h % pal.length];
+        }
+        let rapportUsersFiltre = 'tous'; // tous | encadrants
+        function renderRapportUsers() {
+            const box = document.getElementById('rapportUsers'); if (!box) return;
+            const cpt = {}, nom = {};
+            filteredLogs.forEach(l => { const a = rapAuteur(l), k = a.toLowerCase(); cpt[k] = (cpt[k] || 0) + 1; nom[k] = nom[k] || a; });
+            const q = (document.getElementById('rapportUsersQ') || {}).value || '';
+            const qn = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            let cles = Object.keys(cpt);
+            if (rapportUsersFiltre === 'encadrants' && personnelSet.size) cles = cles.filter(k => personnelSet.has(k));
+            cles = cles.filter(k => !qn || (rapNomAff(nom[k]) + ' ' + nom[k]).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(qn) || rapportUsers.has(k))
+                       .sort((x, y) => (rapportUsers.has(y) - rapportUsers.has(x)) || cpt[y] - cpt[x]);
+            const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+            box.innerHTML = cles.slice(0, 60).map(k => {
+                const on = rapportUsers.has(k), col = rapCouleur(nom[k]);
+                return `<button type="button" data-k="${esc(k)}" onclick="toggleRapportUser(this.dataset.k)" class="px-3 py-1.5 rounded-full text-[11px] font-bold border-2 transition ${on ? 'text-white' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'}" style="${on ? 'background:' + col + ';border-color:' + col : ''}">${on ? '✓ ' : ''}${esc(rapNomAff(nom[k]))} <span class="opacity-70">(${cpt[k]})</span></button>`;
+            }).join('') + (cles.length > 60 ? `<span class="text-[11px] text-gray-400 font-bold self-center">+${cles.length - 60} autres — affinez la recherche</span>` : '')
+              + (!cles.length ? '<span class="text-[11px] text-gray-400 font-bold">Aucun utilisateur</span>' : '');
+            const n = document.getElementById('rapportUsersNb');
+            if (n) n.textContent = rapportUsers.size ? rapportUsers.size + ' sélectionné' + (rapportUsers.size > 1 ? 's' : '') : 'Tous les utilisateurs';
+            ['tous', 'encadrants'].forEach(f => { const b = document.getElementById('rapUF_' + f); if (b) b.className = 'px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition ' + (rapportUsersFiltre === f ? 'bg-[#1A4E8A] text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'); });
+        }
+        function toggleRapportUser(k) { rapportUsers.has(k) ? rapportUsers.delete(k) : rapportUsers.add(k); updateRapportCharts(); }
+        function viderRapportUsers() { rapportUsers.clear(); updateRapportCharts(); }
+        function setRapportUsersFiltre(f) { rapportUsersFiltre = f; renderRapportUsers(); }
+
         function updateRapportCharts() {
             if (!rapportOpen) return;
             const deb = document.getElementById('fDateDebut').value;
             const fin = document.getElementById('fDateFin').value;
             const lbl = (deb || fin) ? ((deb || '…') + ' → ' + (fin || '…')) : 'toute la période';
-            document.getElementById('rapportPeriodLabel').textContent = lbl + ' (' + filteredLogs.length + ' actions)';
+            rapportLogs = rapportUsers.size ? filteredLogs.filter(l => rapportUsers.has(rapAuteur(l).toLowerCase())) : filteredLogs;
+            document.getElementById('rapportPeriodLabel').textContent = lbl + ' (' + rapportLogs.length + ' actions' + (rapportUsers.size ? ' · ' + rapportUsers.size + ' utilisateur' + (rapportUsers.size > 1 ? 's' : '') + ' sélectionné' + (rapportUsers.size > 1 ? 's' : '') : '') + ')';
+            renderRapportUsers();
             buildTimelineChart();
             buildTimelineLineChart();
             buildPersonnelChart();
@@ -840,7 +889,7 @@
 
         function buildTimelineChart() {
             const byDay = {};
-            filteredLogs.forEach(log => {
+            rapportLogs.forEach(log => {
                 const dv = getSafeValue(log, ['date']);
                 if (!dv) return;
                 const d = new Date(dv);
@@ -871,7 +920,7 @@
 
         function buildPersonnelChart() {
             const byPerson = {};
-            filteredLogs.forEach(log => {
+            rapportLogs.forEach(log => {
                 const a = getSafeValue(log, ['auteur']) || 'Inconnu';
                 if (personnelSet.size === 0 || personnelSet.has(a.toLowerCase())) {
                     byPerson[a] = (byPerson[a] || 0) + 1;
@@ -890,7 +939,7 @@
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     plugins: { legend: { position: 'right', labels: { font: { weight: 'bold', size: 10 }, boxWidth: 12, padding: 10 } },
-                        tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ' : ' + ctx.raw + ' actions (' + Math.round(ctx.parsed / filteredLogs.length * 100) + '%)' } }
+                        tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ' : ' + ctx.raw + ' actions (' + Math.round(ctx.parsed / rapportLogs.length * 100) + '%)' } }
                     }
                 }
             });
@@ -899,7 +948,7 @@
         function buildStudentChart() {
             const STU_CATS = ['dossier étudiant','carnet de route','note étudiant','note etudiant'];
             const byStudent = {};
-            filteredLogs.forEach(log => {
+            rapportLogs.forEach(log => {
                 const cat = String(getSafeValue(log, ['catégorie','categorie']) || '').toLowerCase();
                 if (!STU_CATS.some(c => cat.includes(c))) return;
                 const cible = getSafeValue(log, ['cible']) || '-';
@@ -972,7 +1021,7 @@
 
             const ctx = document.getElementById('chartTimelineLine').getContext('2d');
             if (chartTimelineLine) { chartTimelineLine.destroy(); chartTimelineLine = null; }
-            if (!filteredLogs.length) return;
+            if (!rapportLogs.length) return;
 
             const rawDates = filteredLogs.map(l => { const dv=getSafeValue(l,['date']); return dv ? new Date(dv) : null; }).filter(Boolean);
             if (!rawDates.length) return;
@@ -989,7 +1038,7 @@
             if (!workDays.length) return;
 
             const dayCount = {};
-            filteredLogs.forEach(log => {
+            rapportLogs.forEach(log => {
                 const dv = getSafeValue(log, ['date']);
                 if (!dv) return;
                 const d = new Date(dv);
@@ -1003,25 +1052,40 @@
             const labels = workDays.map(k => k.slice(8,10) + '/' + k.slice(5,7));
             const data = workDays.map(d => dayCount[d] || 0);
 
+            // Utilisateurs sélectionnés : une courbe par personne (+ total de la sélection s'il y en a plusieurs)
+            let datasets = [{
+                label: rapportUsers.size ? 'Total sélection' : 'Actions (jours ouvrés)',
+                data,
+                borderColor: '#1A4E8A',
+                backgroundColor: 'rgba(26,78,138,0.08)',
+                borderWidth: 2.5,
+                pointRadius: isSparse ? 0 : 3,
+                pointHoverRadius: 5,
+                tension: 0.35,
+                fill: true,
+            }];
+            if (rapportUsers.size) {
+                const parUser = {};
+                rapportLogs.forEach(log => {
+                    const dv = getSafeValue(log, ['date']); if (!dv) return;
+                    const d = new Date(dv); if (isNaN(d) || !isJourOuvre(d)) return;
+                    const u = rapAuteur(log); (parUser[u] = parUser[u] || {})[toKey(d)] = ((parUser[u] || {})[toKey(d)] || 0) + 1;
+                });
+                const users = Object.keys(parUser).sort((x, y) => rapNomAff(x).localeCompare(rapNomAff(y)));
+                const perso = users.map(u => {
+                    const col = rapCouleur(u);
+                    return { label: rapNomAff(u), data: workDays.map(k => parUser[u][k] || 0), borderColor: col, backgroundColor: col,
+                             borderWidth: 2, pointRadius: isSparse ? 0 : 2.5, pointHoverRadius: 5, tension: 0.35, fill: false };
+                });
+                datasets = users.length > 1 ? perso.concat([Object.assign(datasets[0], { borderDash: [6, 4], fill: false, borderWidth: 2 })]) : perso;
+            }
+
             chartTimelineLine = new Chart(ctx, {
                 type: 'line',
-                data: {
-                    labels,
-                    datasets: [{
-                        label: 'Actions (jours ouvrés)',
-                        data,
-                        borderColor: '#1A4E8A',
-                        backgroundColor: 'rgba(26,78,138,0.08)',
-                        borderWidth: 2.5,
-                        pointRadius: isSparse ? 0 : 3,
-                        pointHoverRadius: 5,
-                        tension: 0.35,
-                        fill: true,
-                    }]
-                },
+                data: { labels, datasets },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+                    plugins: { legend: { display: rapportUsers.size > 0, position: 'bottom', labels: { font: { weight: 'bold', size: 10 }, boxWidth: 12 } }, tooltip: { mode: 'index', intersect: false } },
                     scales: {
                         x: { ticks: { font: { weight: 'bold', size: 9 }, maxRotation: 45, maxTicksLimit: 30 } },
                         y: { beginAtZero: true, ticks: { stepSize: 1, font: { weight: 'bold', size: 9 } } }
