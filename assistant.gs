@@ -1,13 +1,13 @@
 /* ═══════════ ASSISTANT IA du CRM (18/12/2026) ═══════════
    Agent conversationnel pour l'équipe : répond aux questions sur le CRM et exécute des tâches simples
-   via des outils. API Anthropic (Messages API, appel HTTP — pas de SDK en Apps Script), modèle claude-opus-5-5.
+   via des outils. API Anthropic (Messages API, appel HTTP — pas de SDK en Apps Script), modèle claude-haiku-5-5 (Haiku : faible coût).
    - Clé API : propriété de script ANTHROPIC_API_KEY, saisie dans Paramètres (compte maître) — jamais renvoyée.
    - Quota mensuel de jetons par membre (ASSIST_QUOTAS, défaut ASSIST_QUOTA_DEFAUT) ; conso dans la feuille ASSISTANT_CONSO.
    - Chaque question, chaque outil appelé et chaque écriture est tracé dans l'Historique (logAction « Assistant IA — … »).
    - Les outils passent par doPostInner_ avec le jeton de session de l'utilisateur : mêmes contrôles de droits
      (console des droits, rôle) que s'il cliquait lui-même. Réservé à l'équipe (jamais aux étudiants). */
 
-var ASSIST_MODELE = "claude-opus-5-5";
+var ASSIST_MODELE = "claude-haiku-5-5";   // Haiku : coût ~50x inférieur à Opus (choix de la direction, 18/12/2026)
 var ASSIST_QUOTA_DEFAUT = 300000;          // jetons / mois / membre
 var ASSIST_MAX_TOURS = 8;                  // appels d'outils max par question
 var ASSIST_FEUILLE = "ASSISTANT_CONSO", ASSIST_H = ["Mois", "Réf", "Nom", "Jetons entrée", "Jetons sortie", "Questions", "Dernière utilisation"];
@@ -186,9 +186,9 @@ function _assistOutil_(ss, sess, token, nom, inp) {
 function _assistAppelApi_(cle, messages) {
   var rep = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
     method: "post", contentType: "application/json", muteHttpExceptions: true,
-    headers: { "x-api-key": cle, "anthropic-version": "2026-10-21", "anthropic-beta": "server-side-fallback-2026-07-01" },
+    headers: { "x-api-key": cle, "anthropic-version": "2026-10-21" },
     payload: JSON.stringify({ model: ASSIST_MODELE, max_tokens: 16000, system: ASSIST_SYSTEME, tools: ASSIST_OUTILS,
-      output_config: { effort: "medium" }, fallbacks: "default", messages: messages })
+      output_config: { effort: "medium" }, messages: messages })
   });
   var code = rep.getResponseCode(), corps = {};
   try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
