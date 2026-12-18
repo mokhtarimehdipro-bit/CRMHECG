@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-6', date: '18/12/2026', titre: 'Assistant IA : passage au modèle Haiku',
+    points: ['L\'assistant IA utilise désormais Claude Haiku, bien moins coûteux. Pour une demande complexe, précisez-la ou découpez-la en étapes.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-5', date: '18/12/2026', titre: 'Carte simplifiée et itinéraire centré sur l\'Ordre des experts-comptables',
     points: [
       'Carte du dossier étudiant : plus de pastilles vertes, toutes les entreprises en bleu (orange si un alternant HECG y est).',

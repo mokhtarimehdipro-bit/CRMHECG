@@ -209,7 +209,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
-  version: '1.1', date: '18/12/2026',
+  version: '1.2', date: '18/12/2026',
   resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
   sections: [
     { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
@@ -224,7 +224,8 @@ window.HECG_GUIDES = [
       'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
       'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
   ],
-  historique: [{ version: '1.1', date: '18/12/2026', changements: ['L\'assistant sait exporter une liste d\'étudiants en fichier téléchargeable (Excel / CSV).'] },
+  historique: [{ version: '1.2', date: '18/12/2026', changements: ['L\'assistant fonctionne désormais avec le modèle Claude Haiku : beaucoup moins coûteux, un peu moins fin sur les demandes complexes (reformulez ou découpez la demande si besoin).'] },
+    { version: '1.1', date: '18/12/2026', changements: ['L\'assistant sait exporter une liste d\'étudiants en fichier téléchargeable (Excel / CSV).'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version de l\'assistant IA.'] }]
 },
 {
