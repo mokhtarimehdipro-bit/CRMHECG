@@ -247,7 +247,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
-  version: '1.1', date: '18/12/2026',
+  version: '1.2', date: '18/12/2026',
   resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
@@ -266,7 +266,8 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Notes examens officiels : quand une UE est filtrée, répartition des notes par tranches (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16) en nombre d\'étudiants et en pourcentage, mise à jour selon les filtres (année, classe).'] },
+  historique: [{ version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },
+    { version: '1.1', date: '18/12/2026', changements: ['Notes examens officiels : quand une UE est filtrée, répartition des notes par tranches (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16) en nombre d\'étudiants et en pourcentage, mise à jour selon les filtres (année, classe).'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version. Modules d\'administration regroupés derrière « Configuration avancée ».'] }]
 },
 {

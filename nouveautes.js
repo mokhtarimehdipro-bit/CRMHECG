@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-18', date: '18/12/2026', titre: 'Notes examens : export .xlsx avec répartition par UE',
+    points: [
+      'L\'export « Excel mis en forme » produit maintenant un fichier .xlsx standard, sans message d\'avertissement à l\'ouverture.',
+      'Nouvel onglet « Répartition par UE » : pour chaque UE (ou l\'UE filtrée), candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16), selon les filtres année et classe.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-18-17', date: '18/12/2026', titre: 'Notes examens : répartition des notes par tranches',
     points: [
       'Vie scolaire › Notes examens officiels : en filtrant sur une UE, un tableau donne le nombre d\'étudiants et le pourcentage par tranche de notes (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16).',

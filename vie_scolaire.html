@@ -3179,23 +3179,12 @@ function computeAndShowStats(groups){
   panel.classList.remove('hidden');
 }
 
-function renderMatiereStats(){
-  const qMat     = matKey(document.getElementById('filterMatiere').value);
-  const qDiplome = document.getElementById('filterDiplome').value||'';
-  const qAnnee   = document.getElementById('filterAnnee').value||'';
-  const qEtu     = (document.getElementById('filterEtu').value||'').toLowerCase();
-  const qClasses = getSelectedClasses();
-  const panel    = document.getElementById('matiereStatsPanel');
-  if (!panel) return;
-  if (!qMat || !allNotes.length){ panel.classList.add('hidden'); return; }
-  // IMPORTANT : on ne filtre PAS par année ici, avant la détection des doublons — un étudiant
-  // qui a la même note à la même UE en 2023-2024 ET en 2025-2026 (classe différente : "DCG" vs
-  // "DCG3A") doit être détecté comme doublon AVANT de savoir sur quelle année on l'affichera.
-  // Filtrer par année trop tôt masquerait le doublon (une seule année visible à la fois) et le
-  // ferait apparaître à tort comme une saisie normale sur l'année la plus récente.
+// Notes représentatives d'une UE (une par étudiant : NE exclus, doublons inter-années ramenés à l'année
+// la plus ancienne), puis filtres année / classes / étudiant. Partagé par le panneau et l'export Excel.
+function _statsUE(qMat, qAnnee, qClasses, qEtu){
   let notes = allNotes.filter(n=>matKey(n.matiere)===qMat);
   if (qEtu) notes = notes.filter(n=>(n.nomPrenom||'').toLowerCase().includes(qEtu));
-  if (!notes.length){ panel.classList.add('hidden'); return; }
+  if (!notes.length) return null;
 
   // Regroupe TOUTES les saisies de chaque étudiant pour cette UE (toutes périodes confondues) :
   // exclut les dispensés (NE) ; en cas de doublon (même note à des années différentes), ne retient
@@ -3235,8 +3224,32 @@ function renderMatiereStats(){
   if (qClasses.length) etuNotes = etuNotes.filter(n=>qClasses.includes(n.classe));
   const doublonCount = canoniques.filter(n=>n.estDoublonNettoye && (!qAnnee || n.annee===qAnnee) && (!qClasses.length || qClasses.includes(n.classe))).length;
 
-  if (!etuNotes.length){ panel.classList.add('hidden'); return; }
   const numNotes = etuNotes.map(n=>parseFloat(n.note)).filter(v=>!isNaN(v));
+  return { etuNotes, numNotes, neCount, doublonCount };
+}
+// Tranches de notes (même découpage dans le panneau et dans l'export)
+const NOTE_TRANCHES = [['N < 6',v=>v<6,'#dc2626'],['6 ≤ N < 8',v=>v>=6&&v<8,'#ea580c'],['8 ≤ N < 10',v=>v>=8&&v<10,'#d97706'],['10 ≤ N < 12',v=>v>=10&&v<12,'#65a30d'],
+  ['12 ≤ N < 14',v=>v>=12&&v<14,'#16a34a'],['14 ≤ N < 16',v=>v>=14&&v<16,'#15803d'],['N ≥ 16',v=>v>=16,'#166534']];
+
+function renderMatiereStats(){
+  const qMat     = matKey(document.getElementById('filterMatiere').value);
+  const qDiplome = document.getElementById('filterDiplome').value||'';
+  const qAnnee   = document.getElementById('filterAnnee').value||'';
+  const qEtu     = (document.getElementById('filterEtu').value||'').toLowerCase();
+  const qClasses = getSelectedClasses();
+  const panel    = document.getElementById('matiereStatsPanel');
+  if (!panel) return;
+  if (!qMat || !allNotes.length){ panel.classList.add('hidden'); return; }
+  // IMPORTANT : on ne filtre PAS par année ici, avant la détection des doublons — un étudiant
+  // qui a la même note à la même UE en 2023-2024 ET en 2025-2026 (classe différente : "DCG" vs
+  // "DCG3A") doit être détecté comme doublon AVANT de savoir sur quelle année on l'affichera.
+  // Filtrer par année trop tôt masquerait le doublon (une seule année visible à la fois) et le
+  // ferait apparaître à tort comme une saisie normale sur l'année la plus récente.
+  const R = _statsUE(qMat, qAnnee, qClasses, qEtu);
+  if (!R){ panel.classList.add('hidden'); return; }
+  const { etuNotes, neCount, doublonCount } = R;
+  if (!etuNotes.length){ panel.classList.add('hidden'); return; }
+  const numNotes = R.numNotes;
   const nbCandidats = etuNotes.length;
   const nbReussite  = numNotes.filter(v=>v>=10).length;
   const moyenne = numNotes.length ? (numNotes.reduce((a,b)=>a+b,0)/numNotes.length).toFixed(2) : '—';
@@ -3255,8 +3268,7 @@ function renderMatiereStats(){
     ...(doublonCount?[[doublonCount,'Doublons (année la + ancienne retenue)','#d97706']]:[]),
   ].map(([v,l,c])=>`<div class="kpi-card"><p class="text-xl font-black" style="color:${c}">${v}</p><p class="text-xs text-gray-400 font-bold uppercase mt-1">${l}</p></div>`).join('');
   // Répartition par tranches de notes (nombre d'étudiants et %), recalculée à chaque changement de filtre
-  const TRANCHES = [['N < 6',v=>v<6,'#dc2626'],['6 ≤ N < 8',v=>v>=6&&v<8,'#ea580c'],['8 ≤ N < 10',v=>v>=8&&v<10,'#d97706'],['10 ≤ N < 12',v=>v>=10&&v<12,'#65a30d'],
-    ['12 ≤ N < 14',v=>v>=12&&v<14,'#16a34a'],['14 ≤ N < 16',v=>v>=14&&v<16,'#15803d'],['N ≥ 16',v=>v>=16,'#166534']];
+  const TRANCHES = NOTE_TRANCHES;
   const totT = numNotes.length, pctT = n => totT ? (n*100/totT).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' %' : '—';
   const cptT = TRANCHES.map(t=>numNotes.filter(t[1]).length);
   document.getElementById('matiereStatsTranches').innerHTML = `<table><thead><tr><th>${matLabel.replace(/</g,'&lt;')}</th>${TRANCHES.map(t=>`<th style="text-align:center;color:${t[2]}">${t[0]}</th>`).join('')}<th style="text-align:center">Total</th></tr></thead>
@@ -3575,6 +3587,9 @@ const _XL_STYLES = `<Styles>
  <Style ss:ID="sStatValGreen"><Font ss:Bold="1" ss:Size="14" ss:Color="#15803D"/><Alignment ss:Horizontal="Center"/></Style>
  <Style ss:ID="sStatValOrange"><Font ss:Bold="1" ss:Size="14" ss:Color="#F26522"/><Alignment ss:Horizontal="Center"/></Style>
  <Style ss:ID="sStatValRed"><Font ss:Bold="1" ss:Size="14" ss:Color="#DC2626"/><Alignment ss:Horizontal="Center"/></Style>
+ <Style ss:ID="sPct"><Alignment ss:Horizontal="Center"/><NumberFormat ss:Format="0.00%"/></Style>
+ <Style ss:ID="sPctB"><Alignment ss:Horizontal="Center"/><Interior ss:Color="#F5F9FD" ss:Pattern="Solid"/><NumberFormat ss:Format="0.00%"/></Style>
+ <Style ss:ID="sHeader2"><Font ss:Bold="1" ss:Size="9" ss:Color="#1A4E8A"/><Interior ss:Color="#EAF1FA" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center"/></Style>
  <Style ss:ID="sStatValIndigo"><Font ss:Bold="1" ss:Size="14" ss:Color="#1D4ED8"/><Alignment ss:Horizontal="Center"/></Style>
 </Styles>`;
 
@@ -3705,9 +3720,93 @@ function _buildSheetAnneeCourante(d){
   return `<Worksheet ss:Name="Notes ${_XL.esc(qAnnee).replace(/[^0-9A-Za-z_-]/g,'_')}"><Table>${rows}</Table></Worksheet>`;
 }
 
+// Feuille 3 — répartition des notes par tranches, pour l'UE filtrée ou pour chaque UE (mêmes règles que le panneau)
+function _buildSheetRepartition(d){
+  const qMat = matKey(document.getElementById('filterMatiere').value);
+  const qEtu = (document.getElementById('filterEtu').value||'').toLowerCase();
+  const ues = qMat ? [document.getElementById('filterMatiere').value] : d.dataUEs;
+  const T = NOTE_TRANCHES, colCount = 4 + T.length*2;
+  const titreParts = [d.qDiplome, d.qAnnee, ...d.qClasses].filter(Boolean).join(' · ') || 'Toutes promotions';
+  let rows = '';
+  rows += _XL.row(_XL.s('sTitle','HECG — Répartition des notes par UE', colCount-1));
+  rows += _XL.row(_XL.s('sSubtitle', titreParts+' — une note par étudiant et par UE (NE exclus, doublons dédoublonnés) — Export du '+new Date().toLocaleDateString('fr-FR'), colCount-1));
+  rows += _XL.row('<Cell/>');
+  rows += _XL.row(_XL.s('sHeader','UE') + _XL.s('sHeader','Candidats') + _XL.s('sHeader','Moyenne') + _XL.s('sHeader','Taux de réussite (≥10)') + T.map(t=>_XL.s('sHeader',t[0],1)).join(''));
+  rows += _XL.row('<Cell ss:StyleID="sHeader2" ss:MergeAcross="3"/>' + T.map(()=>_XL.s('sHeader2','Étudiants')+_XL.s('sHeader2','%')).join(''));
+  let idx = 0;
+  ues.forEach(ue=>{
+    const R = _statsUE(matKey(ue), d.qAnnee, d.qClasses, qEtu);
+    const v = R ? R.numNotes : [], tot = v.length;
+    if (!tot && !qMat) return;   // UE sans aucune note : ligne omise
+    const zA = idx%2===0 ? 'sNameA' : 'sNameB', zC = idx%2===0 ? 'sCenterA' : 'sCenterB', zP = idx%2===0 ? 'sPct' : 'sPctB';
+    const moy = tot ? v.reduce((a,b)=>a+b,0)/tot : null;
+    let cells = _XL.s(zA, ue) + _XL.n(zC, tot) + (moy===null ? _XL.s('sGray','—') : _XL.n(_XL.noteStyle(moy), moy.toFixed(2))) + (tot ? _XL.n(zP, (v.filter(x=>x>=10).length/tot).toFixed(4)) : _XL.s('sGray','—'));
+    T.forEach(t=>{ const c = v.filter(t[1]).length; cells += _XL.n(zC, c) + (tot ? _XL.n(zP, (c/tot).toFixed(4)) : _XL.s('sGray','—')); });
+    rows += _XL.row(cells); idx++;
+  });
+  if (!idx) rows += _XL.row(_XL.s('sInfo','Aucune note trouvée avec ces filtres.', colCount-1));
+  return `<Worksheet ss:Name="Répartition par UE"><Table>${rows}</Table></Worksheet>`;
+}
+
+// Conversion du classeur SpreadsheetML (mise en forme existante) en vrai fichier .xlsx via ExcelJS :
+// styles (police, fond, alignement, format nombre), cellules fusionnées, nombres, largeurs automatiques.
+async function _spreadsheetMLversXlsx(xml){
+  const X = await loadExcelJSNotes();
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const NS = 'urn:schemas-microsoft-com:office:spreadsheet';
+  const at = (el, n) => el ? (el.getAttributeNS(NS, n) || el.getAttribute('ss:'+n)) : null;
+  const argb = c => c ? 'FF' + c.replace('#','').toUpperCase() : undefined;
+  const styles = {};
+  [...doc.getElementsByTagNameNS(NS,'Style')].forEach(st=>{
+    const f = st.getElementsByTagNameNS(NS,'Font')[0], it = st.getElementsByTagNameNS(NS,'Interior')[0], al = st.getElementsByTagNameNS(NS,'Alignment')[0], nf = st.getElementsByTagNameNS(NS,'NumberFormat')[0];
+    const o = {};
+    if (f) o.font = { name: 'Calibri', bold: at(f,'Bold')==='1', italic: at(f,'Italic')==='1', size: Number(at(f,'Size'))||11, color: at(f,'Color') ? { argb: argb(at(f,'Color')) } : undefined };
+    if (it && at(it,'Color')) o.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(at(it,'Color')) } };
+    if (al) o.alignment = { horizontal: (at(al,'Horizontal')||'').toLowerCase() || undefined, vertical: (at(al,'Vertical')||'').toLowerCase() === 'center' ? 'middle' : undefined, wrapText: at(al,'WrapText')==='1' };
+    if (nf && at(nf,'Format')) o.numFmt = at(nf,'Format');
+    styles[at(st,'ID')] = o;
+  });
+  const wb = new X.Workbook(); wb.creator = 'CRM HECG'; wb.created = new Date();
+  [...doc.getElementsByTagNameNS(NS,'Worksheet')].forEach(wsEl=>{
+    const ws = wb.addWorksheet(String(at(wsEl,'Name')||'Feuille').slice(0,31).replace(/[\\/?*\[\]:]/g,'_'), { views: [{ showGridLines: false }] });
+    const larg = {};
+    let r = 0;
+    [...wsEl.getElementsByTagNameNS(NS,'Row')].forEach(rowEl=>{
+      r++; let c = 0;
+      [...rowEl.getElementsByTagNameNS(NS,'Cell')].forEach(cEl=>{
+        const idxA = Number(at(cEl,'Index')); c = idxA ? idxA : c + 1;
+        const cell = ws.getCell(r, c), st = styles[at(cEl,'StyleID')] || {};
+        const data = cEl.getElementsByTagNameNS(NS,'Data')[0];
+        if (data) {
+          const txt = data.textContent;
+          cell.value = (at(data,'Type') === 'Number' && txt !== '' && !isNaN(Number(txt))) ? Number(txt) : txt;
+          const long = String(txt).length; if (!(Number(at(cEl,'MergeAcross'))>0)) larg[c] = Math.max(larg[c]||0, Math.min(long, 45));
+        }
+        if (st.font) cell.font = st.font; if (st.fill) cell.fill = st.fill; if (st.alignment) cell.alignment = st.alignment; if (st.numFmt) cell.numFmt = st.numFmt;
+        const m = Number(at(cEl,'MergeAcross'));
+        if (m > 0) {
+          for (let k = 1; k <= m; k++) { const cc = ws.getCell(r, c + k); if (st.fill) cc.fill = st.fill; }
+          ws.mergeCells(r, c, r, c + m); c += m;
+        }
+      });
+      const fz = Math.max(...[...rowEl.getElementsByTagNameNS(NS,'Cell')].map(x=>((styles[at(x,'StyleID')]||{}).font||{}).size||11));
+      if (fz >= 14) ws.getRow(r).height = fz * 1.6;
+    });
+    Object.keys(larg).forEach(k=>{ ws.getColumn(Number(k)).width = Math.max(9, larg[k] + 3); });
+  });
+  return wb.xlsx.writeBuffer();
+}
+let _excelJSNotes = null;
+function loadExcelJSNotes(){
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (_excelJSNotes) return _excelJSNotes;
+  _excelJSNotes = new Promise((res, rej)=>{ const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; sc.onload = ()=>res(window.ExcelJS); sc.onerror = ()=>{ _excelJSNotes = null; rej(new Error('Bibliothèque Excel indisponible (réseau)')); }; document.head.appendChild(sc); });
+  return _excelJSNotes;
+}
+
 // Export "Excel mis en forme" : classeur SpreadsheetML (2 onglets réels, avec mise en forme
 // native Excel — couleurs, gras, badges) aux tons bleu/orange de l'application.
-function exportNotesExcel(){
+async function exportNotesExcel(){
   const d = _prepareNotesExportData();
   if (!d){ toast('Aucune donnée à exporter.',false); return; }
 
@@ -3717,17 +3816,22 @@ function exportNotesExcel(){
     + _XL_STYLES
     + _buildSheetRecap(d)
     + _buildSheetAnneeCourante(d)
+    + _buildSheetRepartition(d)
     + '</Workbook>';
 
-  const fileName = _notesExportFilename(d,'xls');
-  const blob = new Blob(['﻿', xml], { type: 'application/vnd.ms-excel' });
+  const fileName = _notesExportFilename(d,'xlsx');
+  let buf;
+  try { buf = await _spreadsheetMLversXlsx(xml); }
+  catch (e) { console.error(e); toast('Export .xlsx impossible : ' + (e.message || e), false); return; }
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileName;
   a.click();
-  toast('Export Excel généré (2 onglets) ✓');
+  toast('Export Excel .xlsx généré (3 onglets) ✓');
 
-  api('logExport', { exportType: 'Notes (Excel)', fileName, mimeType: 'application/vnd.ms-excel', content: xml }).catch(e=>console.error("Erreur envoi mail export :",e));
+  // Copie à la direction : le serveur joint le classeur au mail (format SpreadsheetML, lisible par Excel)
+  api('logExport', { exportType: 'Notes (Excel)', fileName: fileName.replace(/\.xlsx$/, '.xls'), mimeType: 'application/vnd.ms-excel', content: xml }).catch(e=>console.error("Erreur envoi mail export :",e));
 }
 
 async function showStats(){
