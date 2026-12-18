@@ -74,7 +74,10 @@
         <div id="statsSection" class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 mb-6"></div>
 
         <div class="bg-white p-6 rounded-[2rem] shadow-sm border border-gray-100 mb-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-center">
-            <input type="text" id="fOffreRecherche" onkeyup="filterOffres()" placeholder="🔍 Chercher un N° (OFR...) ou Titre" class="w-full border-2 border-gray-100 p-3 rounded-2xl text-sm font-bold outline-none focus:border-[#1A4E8A]">
+            <div class="relative w-full">
+                <input type="text" id="fOffreRecherche" autocomplete="off" oninput="filterOffres(); suggererEntreprises()" onfocus="suggererEntreprises()" onkeydown="clavierSuggEnt(event)" onblur="setTimeout(fermerSuggEnt, 180)" placeholder="🔍 N° (OFR...), titre, ville ou entreprise" class="w-full border-2 border-gray-100 p-3 rounded-2xl text-sm font-bold outline-none focus:border-[#1A4E8A]">
+                <div id="suggEntreprises" class="hidden absolute left-0 right-0 top-full mt-1 z-[1200] bg-white border-2 border-gray-100 rounded-2xl shadow-xl max-h-72 overflow-y-auto"></div>
+            </div>
 
             <select id="fOffreQualite" onchange="filterOffres()" class="w-full border-2 border-gray-100 p-3 rounded-2xl text-sm font-bold outline-none focus:border-[#1A4E8A]">
                 <option value="">🎯 Toutes les qualités (Statut)</option>
@@ -482,6 +485,47 @@
         }
 
         // 2. LE MOTEUR DE FILTRAGE
+        // Suggestions d'entreprises sous la barre de recherche → clic = filtre « Entreprise »
+        const _normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+        let _suggEntIdx = -1;
+        function suggererEntreprises() {
+            const box = document.getElementById('suggEntreprises');
+            const q = _normTxt(document.getElementById('fOffreRecherche').value);
+            if (!box) return;
+            if (q.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            const compte = {};
+            (currentOffres || []).forEach(o => { const e = String(o.entreprise || '').trim(); if (e) compte[e] = (compte[e] || 0) + 1; });
+            const liste = Object.keys(compte).filter(e => _normTxt(e).includes(q))
+                .sort((a, b) => (_normTxt(a).startsWith(q) ? 0 : 1) - (_normTxt(b).startsWith(q) ? 0 : 1) || compte[b] - compte[a] || a.localeCompare(b))
+                .slice(0, 12);
+            _suggEntIdx = -1;
+            if (!liste.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+            const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+            box.innerHTML = '<div class="px-4 pt-3 pb-1 text-[10px] font-black uppercase text-gray-400">🏢 Chercher par entreprise</div>' +
+                liste.map((e, i) => `<button type="button" data-ent="${esc(e)}" data-i="${i}" onmousedown="event.preventDefault(); choisirEntreprise(this.dataset.ent)" class="sugg-ent w-full text-left px-4 py-2 text-sm font-bold text-gray-700 hover:bg-blue-50 flex justify-between gap-3"><span class="truncate">${esc(e)}</span><span class="text-[11px] text-gray-400 whitespace-nowrap">${compte[e]} offre${compte[e] > 1 ? 's' : ''}</span></button>`).join('');
+            box.classList.remove('hidden');
+        }
+        function fermerSuggEnt() { const b = document.getElementById('suggEntreprises'); if (b) b.classList.add('hidden'); }
+        function clavierSuggEnt(ev) {
+            const box = document.getElementById('suggEntreprises');
+            if (!box || box.classList.contains('hidden')) return;
+            const items = box.querySelectorAll('.sugg-ent');
+            if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                _suggEntIdx = (_suggEntIdx + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                items.forEach((it, i) => it.classList.toggle('bg-blue-50', i === _suggEntIdx));
+            } else if (ev.key === 'Enter' && _suggEntIdx >= 0) { ev.preventDefault(); choisirEntreprise(items[_suggEntIdx].dataset.ent); }
+            else if (ev.key === 'Escape') fermerSuggEnt();
+        }
+        function choisirEntreprise(nom) {
+            const sel = document.getElementById('fOffreEntreprise');
+            if (sel && ![...sel.options].some(op => op.value === nom)) { const op = document.createElement('option'); op.value = nom; op.textContent = nom; sel.appendChild(op); }
+            if (sel) sel.value = nom;
+            document.getElementById('fOffreRecherche').value = '';
+            fermerSuggEnt();
+            filterOffres();
+        }
+
         function filterOffres() {
             const elSearch = document.getElementById('fOffreRecherche');
             if (!elSearch) return renderOffres(currentOffres);
@@ -496,8 +540,8 @@
             const dateFinFilter = document.getElementById('fOffreDateFin').value; // "YYYY-MM-DD" ou ""
 
             let filteredData = currentOffres.filter(o => {
-                const textGlobal = `${o.id || ''} ${o.poste || ''} ${o.entreprise || ''} ${o.ville || ''}`.toLowerCase();
-                const matchSearch = textGlobal.includes(search);
+                const textGlobal = _normTxt(`${o.id || ''} ${o.poste || ''} ${o.entreprise || ''} ${o.ville || ''}`);
+                const matchSearch = textGlobal.includes(_normTxt(search));
 
                 const qualiteOffre = (o.qualite || "à qualifier").toLowerCase();
                 const matchQualite = qualite === "" || qualiteOffre.includes(qualite);

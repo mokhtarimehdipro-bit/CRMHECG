@@ -5805,7 +5805,7 @@ function aspirerFranceTravail() {
 
   // Recherches = mots-clés × (alternance, apprentissage) × communes (Marseille 13055, Aix 13001, +20 km).
   // « secretaire » couvre aussi secrétaire médicale / dentaire / juridique (recherche plein texte).
-  const MOTS_CLES = ["comptabilite", "paie", "gestion administrative",
+  const MOTS_CLES = ["comptabilite", "comptable", "paie", "gestion administrative",
                      "association", "mode", "vendeur", "vendeuse", "accueil", "secretaire", "charge de recrutement", "ressources humaines"];
   const recherches = [];
   ["13055", "13001"].forEach(commune => MOTS_CLES.forEach(mc => ["alternance", "apprentissage"].forEach(type => {
@@ -5984,6 +5984,10 @@ function toutAspirer() {
   try {
     aspirerHelloWork();
   } catch(e) { console.error("Erreur HelloWork : " + e.message); }
+
+  try {
+    aspirerHelloWorkRecherche();
+  } catch(e) { console.error("Erreur HelloWork recherche : " + e.message); }
 
   try {
     aspirerMissionsGmail();
@@ -8284,6 +8288,91 @@ function aspirerHelloWork() {
   });
 
   console.log("HelloWork - TERMINÉ : " + nbNouveautes + " nouvelles offres ajoutées.");
+}
+
+// ==========================================
+// ASPIRATION HELLOWORK — RECHERCHE DIRECTE (sans dépendre des alertes e-mail)
+// Les alertes HelloWork ne remontent que les offres du « profil » du compte : des
+// alternances publiées sur le site n'arrivaient jamais (ex. Apprenti Comptable Sonepar,
+// 17/12/2026). On interroge donc directement le moteur HelloWork, contrat = Alternance.
+// ==========================================
+
+function aspirerHelloWorkRecherche() {
+  const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
+  const sheet = getSheetSafe(ss, "OFFRES");
+  const MOTS = ["comptable", "comptabilite", "paie", "gestion administrative", "assistant administratif",
+                "assistant de direction", "controle de gestion", "association", "mode", "vendeur", "vendeuse",
+                "conseiller de vente", "commercial", "accueil", "secretaire", "assistant ressources humaines",
+                "charge de recrutement", "ressources humaines", "gestionnaire"];
+  const VILLES = ["Marseille", "Aix-en-Provence"];
+  const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+  const data = sheet.getDataRange().getValues();
+  const urls = new Set(data.map(r => String(r[1]).split('?')[0].trim()));
+  const cles = new Set(data.map(r => (String(r[14]) + String(r[4])).toLowerCase().replace(/\s+/g, '')));
+  const idsHw = new Set();
+  data.forEach(r => { const m = String(r[1]).match(/hellowork\.com\/fr-fr\/emplois\/(\d+)\.html/); if (m) idsHw.add(m[1]); });
+  const dec = t => String(t || "").replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d)).replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+  const RX_ECOLE_HW = /\b(cfa|studi|iscod|ed.?up|business school|pnbs|idev formation|victoria formation|ifcdis|walter learning|ecole|école|institut sup[ée]rieur|centre europ[ée]en de formation|pigier|nextu|mbway|ipac|groupe ige?s)\b/i;
+  let nbAjout = 0, nbPages = 0, nbErreurs = 0, nbVues = 0, nbEcoles = 0;
+  const lignes = [];
+  VILLES.forEach(ville => MOTS.forEach(mot => {
+    for (let p = 1; p <= 4; p++) {
+      const url = "https://www.hellowork.com/fr-fr/emploi/recherche.html?k=" + encodeURIComponent(mot) +
+                  "&l=" + encodeURIComponent(ville) + "&c=Alternance&ray=20&p=" + p;
+      let html = "";
+      try {
+        Utilities.sleep(250);
+        const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9" } });
+        if (res.getResponseCode() !== 200) { nbErreurs++; break; }
+        html = res.getContentText();
+      } catch (e) { nbErreurs++; break; }
+      nbPages++;
+      // Carte d'offre : <a href="/fr-fr/emplois/ID.html" ... aria-label="Voir offre de POSTE à LIEU, chez ENTREPRISE, pour un CONTRAT, ...">
+      const rx = /<a\b[^>]*?href="(\/fr-fr\/emplois\/(\d+)\.html)"[^>]*?aria-label="Voir offre de ([^"]*)"/g;
+      let m, nbCartes = 0;
+      while ((m = rx.exec(html)) !== null) {
+        nbCartes++; nbVues++;
+        const id = m[2];
+        if (idsHw.has(id)) continue;
+        const lab = dec(m[3]);
+        const mm = lab.match(/^(.*) (?:à|a) (.*?), chez (.*?), pour (?:un|une) ([^,]*)/);
+        const poste = mm ? mm[1].trim() : lab;
+        const lieu = mm ? mm[2].trim() : ville;
+        const entreprise = mm ? mm[3].replace(/,\s*super recruteur\s*$/i, "").trim() : "";
+        const contrat = mm ? mm[4].trim() : "Alternance";
+        const urlOffre = "https://www.hellowork.com" + m[1];
+        idsHw.add(id);
+        // Annonces postées par des écoles / CFA concurrents (Studi, ISCOD, PNBS…) : pas un employeur → écartées (tracées)
+        if (RX_ECOLE_HW.test(entreprise)) { nbEcoles++; continue; }
+        const cle = (poste + entreprise).toLowerCase().replace(/\s+/g, '');
+        if (urls.has(urlOffre) || (entreprise && cles.has(cle))) continue;
+        // Contrat « Alternance » donné par HelloWork = source sûre ; sinon on classe sur l'intitulé
+        const cls = /alternan|apprenti|professionnalisation/i.test(contrat) ? { code: "alternance" }
+                  : _classerContratOffre_("HW-", "HelloWork", poste, contrat, "");
+        if (cls.code === "non") { _offresEcartees_.push("HelloWork : " + poste + " (" + (cls.raison || contrat) + ")"); continue; }
+        lignes.push([
+          "HW-" + id, urlOffre, new Date(), "HelloWork", entreprise || "Non communiquée", lieu,
+          "", "", "", "À qualifier", "", "", "", "Non partagée",
+          poste, cls.code === "alternance" ? "Alternance" : _typeContratAspire_(cls), "Recherche HelloWork « " + mot + " » — " + ville,
+          calculerDateExpiration(15)
+        ]);
+        urls.add(urlOffre); cles.add(cle); nbAjout++;
+      }
+      if (nbCartes < 30) break; // dernière page atteinte
+    }
+  }));
+  if (lignes.length) {
+    const largeur = Math.max(sheet.getLastColumn(), 18);
+    const rows = lignes.map(l => { const r = l.slice(); while (r.length < largeur) r.push(""); return r; });
+    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, largeur).setValues(rows);
+  }
+  console.log("HelloWork recherche — " + nbAjout + " ajoutée(s), " + nbVues + " cartes vues, " + nbPages + " pages, " + nbErreurs + " erreur(s)");
+  try { logAction("Système", "Auto", "Action", "Offres — aspiration", "HelloWork (recherche directe)", nbAjout + " offre(s) ajoutée(s) — " + nbVues + " annonces alternance vues sur " + nbPages + " pages (" + VILLES.join(", ") + "), " + nbEcoles + " annonce(s) d'écoles/CFA écartée(s)" + (nbErreurs ? " — " + nbErreurs + " page(s) en erreur" : "")); } catch (eL) {}
+  return nbAjout;
 }
 
 // ==========================================
