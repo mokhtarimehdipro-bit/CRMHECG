@@ -258,6 +258,15 @@ function doPostInner_(e) {
           return createJsonResponse({ success: false, message: "Accès refusé." });
         }
       }
+      // Console des droits (droits.gs) : module interdit ou en lecture seule pour ce membre
+      else {
+        var refusDroit = "";
+        try { refusDroit = _droitsControle_(ss, session, action, params); } catch (eD) { refusDroit = ""; }
+        if (refusDroit) {
+          try { logAction(session.nom, session.role, "Action", "Sécurité — Accès refusé", String(session.ref || ""), "Action « " + action + " » refusée : " + refusDroit); } catch (eL) {}
+          return createJsonResponse({ success: false, message: "Accès refusé : " + refusDroit + ".", droitRefuse: true });
+        }
+      }
       // Enrichir les paramètres avec l'identité validée
       params.emailAuteur = session.email;
       params.nomAuteur   = session.nom;
@@ -298,6 +307,11 @@ function doPostInner_(e) {
       case "saveAccesMembre":  return handleSaveAccesMembre(params, ss);
       case "setAccesMembre":   return handleSetAccesMembre(params, ss);
       case "resetMdpMembre":   return handleResetMdpMembre(params, ss);
+      // --- CONSOLE DES DROITS (compte maître, voir droits.gs) ---
+      case "getMesDroits":       return handleGetMesDroits(params, ss);
+      case "getDroitsConsole":   return handleGetDroitsConsole(params, ss);
+      case "saveDroitsMembre":   return handleSaveDroitsMembre(params, ss);
+      case "getMdpMembre":       return handleGetMdpMembre(params, ss);
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
       case "getApparence":     return handleGetApparence(params, ss);

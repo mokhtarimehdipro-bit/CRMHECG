@@ -22,7 +22,7 @@
       .btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
       tr.revoque td{background:#fafafa;color:#9ca3af}
     </style>
-<script src="hecg-nav.js?v=1"></script>
+<script src="hecg-nav.js?v=2"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
     <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -74,6 +74,18 @@
                 </table>
             </div>
             <p class="text-xs text-gray-400 mt-3">Révoquer un accès refuse toute nouvelle connexion et ferme immédiatement les sessions ouvertes. Un changement de rôle ou de mot de passe demande au membre de se reconnecter.</p>
+
+            <!-- ═════ CONSOLE AVANCÉE : droits par module ═════ -->
+            <div class="mt-10 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                <div class="flex flex-wrap items-end gap-4 mb-4">
+                    <div class="flex-1 min-w-[260px]">
+                        <h2 class="text-xl font-black text-[#1A4E8A]">Console avancée — droits par module</h2>
+                        <p class="text-xs text-gray-400 font-bold mt-1">Pour chaque membre : écriture, lecture seule ou aucun accès, module par module. « Par défaut » = règles habituelles du rôle. Un sous-module sans réglage suit son module. Appliqué côté serveur ; chaque changement est tracé dans l'Historique.</p>
+                    </div>
+                    <select id="dMembre" class="in" style="max-width:320px" onchange="renderDroits()"></select>
+                </div>
+                <div id="dGrille"><p class="text-sm text-gray-400">Chargement…</p></div>
+            </div>
         </div>
     </main>
 
@@ -103,6 +115,7 @@ async function load() {
   const r = await api('getAccesEquipe');
   if (!r.success) { $('tbody').innerHTML = `<tr><td colspan="7" class="p-10 text-center text-red-400 font-bold">${esc(r.message)}</td></tr>`; return; }
   S = r;
+  loadDroits();
   $('fRole').innerHTML = '<option value="">Tous les rôles CRM</option>' + r.rolesCrm.map(x => `<option>${esc(x)}</option>`).join('');
   render();
 }
@@ -127,8 +140,10 @@ function render() {
       <td class="p-3">${m.revoque ? '<span class="pill" style="background:#fee2e2;color:#dc2626">⛔ Révoqué</span>' : '<span class="pill" style="background:#dcfce7;color:#15803d">✓ Actif</span>'}${m.aMdp ? '' : ' <span class="pill" style="background:#fef9c3;color:#a16207" title="Aucun mot de passe : connexion impossible">sans mot de passe</span>'}</td>
       <td class="p-3 text-xs text-gray-500 whitespace-nowrap">${esc(m.derniereConnexion || 'Jamais')}</td>
       <td class="p-3 text-right whitespace-nowrap">
-        <button class="btn gh sm" onclick="openEdit('${esc(m.ref)}')" title="Modifier rôle, fonction, mail">✏️ Modifier</button>
-        <button class="btn gh sm" onclick="openMdp('${esc(m.ref)}')" title="Changer le mot de passe">🔑 Mot de passe</button>
+        <button class="btn gh sm" onclick="openEdit('${esc(m.ref)}')" title="Modifier rôle, fonction, mail">Modifier</button>
+        <button class="btn gh sm" onclick="voirIdentifiants('${esc(m.ref)}')" title="Afficher l'identifiant et le mot de passe (consultation tracée)">Voir</button>
+        <button class="btn gh sm" onclick="openMdp('${esc(m.ref)}')" title="Changer le mot de passe">Mot de passe</button>
+        <button class="btn gh sm" onclick="ouvrirDroits('${esc(m.ref)}')" title="Régler ses droits par module">Droits</button>
         ${master ? '' : (m.revoque ? `<button class="btn pri sm" onclick="setAcces('${esc(m.ref)}',false)">Rétablir</button>` : `<button class="btn red sm" onclick="setAcces('${esc(m.ref)}',true)">Révoquer</button>`)}
       </td></tr>`;
   }).join('') || '<tr><td colspan="7" class="p-10 text-center text-gray-400 italic">Aucun membre.</td></tr>';
@@ -195,6 +210,56 @@ function openMdp(ref) {
     toast('Mot de passe changé ✓' + (r.mailEnvoye ? ' — envoyé par mail' : ''));
     load();
   };
+}
+
+// ── Identifiants : affichage du mot de passe (consultation tracée) ──
+async function voirIdentifiants(ref) {
+  const m = S.data.find(x => x.ref === ref); if (!m) return;
+  const r = await api('getMdpMembre', { ref });
+  if (!r.success) { toast(r.message, false); return; }
+  modal(`<h2 class="text-xl font-black text-[#1A4E8A] mb-1">Identifiants — ${esc(m.prenom + ' ' + m.nom)}</h2>
+    <p class="text-xs text-gray-400 mb-4">Consultation enregistrée dans l'Historique. Pour changer le mot de passe : bouton « Mot de passe » ; pour changer le mail de connexion : « Modifier ».</p>
+    <label class="fl">Identifiant(s) de connexion</label>
+    <div class="font-mono text-sm bg-gray-50 rounded-xl p-3 mb-3">${r.identifiants.map(esc).join(' <span class="text-gray-400">ou</span> ')}</div>
+    <label class="fl">Mot de passe</label>
+    <div class="flex gap-2"><input class="in font-mono" style="font-size:17px" readonly value="${esc(r.mdp || '(aucun)')}" id="mdpVu"><button class="btn pri" onclick="navigator.clipboard.writeText(document.getElementById('mdpVu').value);this.textContent='Copié'">Copier</button></div>
+    <div class="flex justify-end mt-6"><button class="btn gh" onclick="this.closest('.modal').remove()">Fermer</button></div>`);
+}
+
+// ── Console des droits ──
+let D = { modules: [], droits: {}, edit: {} };
+async function loadDroits() {
+  const r = await api('getDroitsConsole');
+  if (!r.success) { $('dGrille').innerHTML = `<p class="text-sm text-red-500 font-bold">${esc(r.message)}</p>`; return; }
+  D.modules = r.modules; D.droits = r.droits || {};
+  const membres = S.data.filter(m => !MASTERS.includes((m.email || '').toLowerCase())).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
+  const sel = $('dMembre'), cur = sel.value;
+  sel.innerHTML = '<option value="">Choisir un membre…</option>' + membres.map(m => `<option value="${esc(m.ref)}">${esc(m.prenom + ' ' + m.nom)}${D.droits[m.ref] ? ' — ' + Object.keys(D.droits[m.ref]).length + ' réglage(s)' : ''}${m.revoque ? ' (révoqué)' : ''}</option>`).join('');
+  sel.value = cur; renderDroits();
+}
+function ouvrirDroits(ref) { $('dMembre').value = ref; renderDroits(); $('dMembre').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function renderDroits() {
+  const ref = $('dMembre').value;
+  if (!ref) { $('dGrille').innerHTML = '<p class="text-sm text-gray-400">Choisissez un membre pour régler ses droits.</p>'; return; }
+  if (D.edit.ref !== ref) D.edit = { ref, v: Object.assign({}, D.droits[ref] || {}) };
+  const V = D.edit.v;
+  const NIV = [['', 'Par défaut'], ['ecriture', 'Écriture'], ['lecture', 'Lecture'], ['aucun', 'Aucun']];
+  const COUL = { '': '#64748b', ecriture: '#15803d', lecture: '#b45309', aucun: '#dc2626' };
+  const ligne = (id, label, sub) => `<tr class="border-t border-gray-100"><td class="p-2 ${sub ? 'pl-8 text-gray-600' : 'font-black text-gray-800'}">${esc(label)}</td>
+    <td class="p-2"><div class="inline-flex rounded-xl border border-gray-200 overflow-hidden">${NIV.map(([v, l]) => `<button type="button" onclick="setDroit('${id}','${v}')" class="px-3 py-1.5 text-xs font-bold" style="${(V[id] || '') === v ? `background:${COUL[v]};color:#fff` : 'background:#fff;color:#475569'}">${l}</button>`).join('')}</div>
+    ${sub && !V[id] ? `<span class="text-[11px] text-gray-400 ml-2">suit le module</span>` : ''}</td></tr>`;
+  $('dGrille').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-[10px] uppercase tracking-widest text-gray-400"><th class="p-2 text-left">Module / sous-module</th><th class="p-2 text-left">Droit</th></tr></thead><tbody>
+    ${D.modules.map(m => ligne(m.id, m.label, false) + (m.subs || []).map(x => ligne(x.id, x.label, true)).join('')).join('')}</tbody></table>
+    <div class="flex justify-end gap-2 mt-4"><button class="btn gh" onclick="D.edit={};renderDroits()">Annuler les modifications</button><button class="btn gh" onclick="D.edit.v={};renderDroits()">Tout remettre par défaut</button><button class="btn ora" id="dSave" onclick="saveDroits()">Enregistrer les droits</button></div>`;
+}
+function setDroit(id, v) { if (v) D.edit.v[id] = v; else delete D.edit.v[id]; renderDroits(); }
+async function saveDroits() {
+  const b = $('dSave'); b.disabled = true; b.textContent = 'Enregistrement…';
+  const r = await api('saveDroitsMembre', { ref: D.edit.ref, droits: D.edit.v });
+  b.disabled = false; b.textContent = 'Enregistrer les droits';
+  if (!r.success) { toast(r.message, false); return; }
+  toast(r.changes ? 'Droits enregistrés (' + r.changes + ' changement(s)) — effectifs sous 5 minutes' : 'Aucun changement');
+  D.edit = {}; loadDroits();
 }
 
 async function setAcces(ref, revoquer) {
