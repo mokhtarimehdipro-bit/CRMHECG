@@ -230,8 +230,17 @@
             <div class="mb-8">
                 <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">📊 Évolution globale des actions</p>
                 <div style="height:200px"><canvas id="chartTimeline"></canvas></div>
-                <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3 mt-5">📉 Évolution par type d'action (jours ouvrés uniquement)</p>
-                <div style="height:230px"><canvas id="chartTimelineLine"></canvas></div>
+                <div class="flex flex-wrap items-center gap-2 mb-3 mt-5">
+                    <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mr-auto">📉 Évolution par type d'action (jours ouvrés uniquement)</p>
+                    <span id="rapportVueCtrl" class="hidden flex items-center gap-1">
+                        <button id="rapV_multi" type="button" onclick="setRapportVue('multi')">📈 Une courbe par personne</button>
+                        <button id="rapV_somme" type="button" onclick="setRapportVue('somme')">➕ Courbe en somme</button>
+                        <button id="rapV_moyenne" type="button" onclick="setRapportVue('moyenne')">➗ Courbe en moyenne</button>
+                    </span>
+                    <label class="flex items-center gap-1 text-[11px] font-bold text-gray-600 cursor-pointer ml-2"><input type="checkbox" checked onchange="setRapportMoy(this.checked)" class="accent-[#1A4E8A]"> Moyenne mensuelle</label>
+                </div>
+                <div style="height:260px"><canvas id="chartTimelineLine"></canvas></div>
+                <div id="rapportMoyTable" class="overflow-x-auto"></div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div class="bg-gray-50 rounded-2xl p-4">
@@ -849,6 +858,10 @@
             return pal[h % pal.length];
         }
         let rapportUsersFiltre = 'tous'; // tous | encadrants
+        let rapportVue = 'multi'; // multi = une courbe par personne | somme = une seule courbe additionnée | moyenne = somme ÷ nb d'utilisateurs
+        let rapportMoy = true;    // afficher la moyenne mensuelle
+        function setRapportVue(v) { rapportVue = v; buildTimelineLineChart(); }
+        function setRapportMoy(on) { rapportMoy = on; buildTimelineLineChart(); }
         function renderRapportUsers() {
             const box = document.getElementById('rapportUsers'); if (!box) return;
             const cpt = {}, nom = {};
@@ -1052,32 +1065,53 @@
             const labels = workDays.map(k => k.slice(8,10) + '/' + k.slice(5,7));
             const data = workDays.map(d => dayCount[d] || 0);
 
-            // Utilisateurs sélectionnés : une courbe par personne (+ total de la sélection s'il y en a plusieurs)
-            let datasets = [{
-                label: rapportUsers.size ? 'Total sélection' : 'Actions (jours ouvrés)',
-                data,
-                borderColor: '#1A4E8A',
-                backgroundColor: 'rgba(26,78,138,0.08)',
-                borderWidth: 2.5,
-                pointRadius: isSparse ? 0 : 3,
-                pointHoverRadius: 5,
-                tension: 0.35,
-                fill: true,
-            }];
-            if (rapportUsers.size) {
-                const parUser = {};
-                rapportLogs.forEach(log => {
-                    const dv = getSafeValue(log, ['date']); if (!dv) return;
-                    const d = new Date(dv); if (isNaN(d) || !isJourOuvre(d)) return;
-                    const u = rapAuteur(log); (parUser[u] = parUser[u] || {})[toKey(d)] = ((parUser[u] || {})[toKey(d)] || 0) + 1;
+            // Séries : tout le monde / somme de la sélection / une courbe par personne (choix rapportVue)
+            const parUser = {};
+            if (rapportUsers.size) rapportLogs.forEach(log => {
+                const dv = getSafeValue(log, ['date']); if (!dv) return;
+                const d = new Date(dv); if (isNaN(d) || !isJourOuvre(d)) return;
+                const u = rapAuteur(log), k = toKey(d);
+                parUser[u] = parUser[u] || {}; parUser[u][k] = (parUser[u][k] || 0) + 1;
+            });
+            const users = Object.keys(parUser).sort((x, y) => rapNomAff(x).localeCompare(rapNomAff(y)));
+            const multi = users.length > 1 && rapportVue === 'multi';
+            const ctrl = document.getElementById('rapportVueCtrl');
+            if (ctrl) ctrl.classList.toggle('hidden', rapportUsers.size < 2);
+            ['multi', 'somme', 'moyenne'].forEach(v => { const bt = document.getElementById('rapV_' + v); if (bt) bt.className = 'px-3 py-1 rounded-lg text-[10px] font-black uppercase transition ' + (rapportVue === v ? 'bg-[#1A4E8A] text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'); });
+            const moyU = users.length > 1 && rapportVue === 'moyenne';
+            const series = multi
+                ? users.map(u => ({ label: rapNomAff(u), col: rapCouleur(u), data: workDays.map(k => parUser[u][k] || 0) }))
+                : moyU
+                ? [{ label: 'Moyenne par utilisateur (' + users.length + ' utilisateurs)', col: '#F26522', data: data.map(v => Math.round(v / users.length * 100) / 100), seule: true }]
+                : [{ label: !rapportUsers.size ? 'Actions (jours ouvrés)' : users.length > 1 ? 'Somme des ' + users.length + ' utilisateurs' : (users.length ? rapNomAff(users[0]) : 'Sélection'),
+                     col: users.length === 1 ? rapCouleur(users[0]) : '#1A4E8A', data, seule: true }];
+            let datasets = series.map(sr => ({
+                label: sr.label, data: sr.data, borderColor: sr.col,
+                backgroundColor: sr.seule ? sr.col + '14' : sr.col,
+                borderWidth: sr.seule ? 2.5 : 2, pointRadius: isSparse ? 0 : (sr.seule ? 3 : 2.5), pointHoverRadius: 5,
+                tension: 0.35, fill: !!sr.seule,
+            }));
+
+            // Moyenne mensuelle = actions du mois ÷ jours ouvrés du mois (dans la période affichée)
+            const mois = [];
+            workDays.forEach((k, i) => { const m = k.slice(0, 7); if (!mois.length || mois[mois.length - 1].m !== m) mois.push({ m, idx: [] }); mois[mois.length - 1].idx.push(i); });
+            const moyennes = series.map(sr => mois.map(M => { const t = M.idx.reduce((x, i) => x + sr.data[i], 0); return { total: t, jours: M.idx.length, moy: t / M.idx.length }; }));
+            if (rapportMoy) {
+                series.forEach((sr, si) => {
+                    const pts = new Array(workDays.length);
+                    mois.forEach((M, mi) => M.idx.forEach(i => { pts[i] = Math.round(moyennes[si][mi].moy * 10) / 10; }));
+                    datasets.push({ label: 'Moyenne mensuelle' + (series.length > 1 || rapportUsers.size ? ' — ' + sr.label : ''), data: pts, borderColor: sr.col,
+                        backgroundColor: sr.col, borderDash: [6, 4], borderWidth: 2, pointRadius: 0, pointHoverRadius: 3, stepped: true, tension: 0, fill: false });
                 });
-                const users = Object.keys(parUser).sort((x, y) => rapNomAff(x).localeCompare(rapNomAff(y)));
-                const perso = users.map(u => {
-                    const col = rapCouleur(u);
-                    return { label: rapNomAff(u), data: workDays.map(k => parUser[u][k] || 0), borderColor: col, backgroundColor: col,
-                             borderWidth: 2, pointRadius: isSparse ? 0 : 2.5, pointHoverRadius: 5, tension: 0.35, fill: false };
-                });
-                datasets = users.length > 1 ? perso.concat([Object.assign(datasets[0], { borderDash: [6, 4], fill: false, borderWidth: 2 })]) : perso;
+            }
+            const NOMS_MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+            const tab = document.getElementById('rapportMoyTable');
+            if (tab) {
+                const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                const f1 = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
+                tab.innerHTML = !rapportMoy ? '' : `<table class="w-full text-[11px] mt-3 border-collapse"><thead><tr class="text-gray-400 uppercase text-[10px]"><th class="text-left py-1 pr-3">Mois</th><th class="text-right py-1 px-2">Jours ouvrés</th>${series.map(sr => `<th class="text-right py-1 px-2"><span style="color:${sr.col}">●</span> ${esc(sr.label)}</th>`).join('')}</tr></thead><tbody>`
+                    + mois.map((M, mi) => `<tr class="border-t border-gray-100"><td class="py-1 pr-3 font-black text-gray-700">${NOMS_MOIS[+M.m.slice(5, 7) - 1]} ${M.m.slice(0, 4)}</td><td class="text-right px-2 font-bold text-gray-500">${M.idx.length}</td>${series.map((sr, si) => `<td class="text-right px-2"><b class="text-gray-800">${f1(moyennes[si][mi].moy)}</b> <span class="text-gray-400">/ jour · ${f1(moyennes[si][mi].total)} au total</span></td>`).join('')}</tr>`).join('')
+                    + `</tbody></table><p class="text-[10px] text-gray-400 font-bold mt-1">Moyenne mensuelle = actions du mois ÷ jours ouvrés du mois (week-ends et jours fériés exclus). Mois partiels : seuls les jours de la période filtrée comptent.</p>`;
             }
 
             chartTimelineLine = new Chart(ctx, {
@@ -1085,7 +1119,7 @@
                 data: { labels, datasets },
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: rapportUsers.size > 0, position: 'bottom', labels: { font: { weight: 'bold', size: 10 }, boxWidth: 12 } }, tooltip: { mode: 'index', intersect: false } },
+                    plugins: { legend: { display: datasets.length > 1 || rapportUsers.size > 0, position: 'bottom', labels: { font: { weight: 'bold', size: 10 }, boxWidth: 12 } }, tooltip: { mode: 'index', intersect: false } },
                     scales: {
                         x: { ticks: { font: { weight: 'bold', size: 9 }, maxRotation: 45, maxTicksLimit: 30 } },
                         y: { beginAtZero: true, ticks: { stepSize: 1, font: { weight: 'bold', size: 9 } } }
