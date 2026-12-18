@@ -116,6 +116,24 @@
             </div>
         </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5 -mt-3">
+            <div class="flex items-center gap-3">
+                <span id="compteurOffres" class="px-4 py-2 rounded-xl bg-[#1A4E8A]/10 text-[#1A4E8A] font-black text-sm">0 offre affichée</span>
+                <label class="flex items-center gap-2 text-sm font-bold text-gray-500">Trier par
+                    <select id="fOffreTri" onchange="filterOffres()" class="border-2 border-gray-100 px-3 py-2 rounded-xl text-sm font-bold text-gray-700 outline-none focus:border-[#1A4E8A]">
+                        <option value="recent">Date : plus récentes d'abord</option>
+                        <option value="ancien">Date : plus anciennes d'abord</option>
+                        <option value="entreprise">Entreprise (A → Z)</option>
+                        <option value="ville">Ville (A → Z)</option>
+                    </select>
+                </label>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="reinitialiserFiltres()" class="px-4 py-2 bg-white border-2 border-gray-200 text-gray-600 rounded-xl font-bold text-sm hover:bg-gray-50 transition">Réinitialiser les filtres</button>
+                <button onclick="exporterOffres()" class="px-4 py-2 bg-[#1A4E8A] text-white rounded-xl font-bold text-sm hover:opacity-90 transition">Exporter la vue (Excel/CSV)</button>
+            </div>
+        </div>
+
         <div id="loader" class="text-center py-20 font-black text-[#1A4E8A] animate-pulse">Chargement des annonces...</div>
 
         <div id="mapContainer" class="hidden mb-8">
@@ -591,8 +609,63 @@
                 });
             }
 
+            filteredData = trierOffres(filteredData);
+            majCompteurOffres(filteredData.length);
             renderOffres(filteredData);
             refreshMapMarkers();
+        }
+
+        // --- Tri, compteur, réinitialisation, export ---
+        function _dateOffre(o) { const d = new Date(o.date); return isNaN(d) ? null : d.getTime(); }
+        function trierOffres(liste) {
+            const mode = (document.getElementById('fOffreTri') || {}).value || 'recent';
+            const arr = liste.slice();
+            if (mode === 'recent' || mode === 'ancien') {
+                const sens = mode === 'recent' ? -1 : 1;
+                arr.sort((a, b) => {
+                    const da = _dateOffre(a), db = _dateOffre(b);
+                    if (da === null && db === null) return 0;
+                    if (da === null) return 1; if (db === null) return -1; // sans date : en fin de liste
+                    return (da - db) * sens;
+                });
+            } else {
+                const k = mode;
+                arr.sort((a, b) => String(a[k] || '').trim().localeCompare(String(b[k] || '').trim(), 'fr', { sensitivity: 'base' }) || ((_dateOffre(b) || 0) - (_dateOffre(a) || 0)));
+            }
+            return arr;
+        }
+        function majCompteurOffres(n) {
+            const el = document.getElementById('compteurOffres');
+            if (!el) return;
+            const total = currentOffres.length;
+            el.textContent = n + (n > 1 ? ' offres affichées' : ' offre affichée') + ' sur ' + total;
+        }
+        function reinitialiserFiltres() {
+            ['fOffreRecherche','fOffreQualite','fOffrePartage','fOffreContrat','fOffreVille','fOffreEntreprise','fOffreDateDebut','fOffreDateFin']
+                .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+            const tri = document.getElementById('fOffreTri'); if (tri) tri.value = 'recent';
+            showObsolete = false; showPartagee = false;
+            if (typeof fermerSuggEnt === 'function') fermerSuggEnt();
+            updateToggleBtns();
+            filterOffres();
+        }
+        function exporterOffres() {
+            const data = _lastRendered || [];
+            if (!data.length) { alert("Aucune offre dans la vue actuelle à exporter."); return; }
+            const csvField = v => { const t = String(v == null ? '' : v).replace(/\r?\n/g, ' ').trim(); return /[";]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+            const fmt = o => { const d = new Date(o.date); return isNaN(d) ? String(o.date || '') : d.toLocaleDateString('fr-FR'); };
+            const altLib = { alternance: 'Alternance', non: 'Pas une alternance', stage: 'Stage', inconnu: 'Alternance non confirmée' };
+            let csv = ['N° offre','Date de parution','Poste','Entreprise','Ville','Plateforme','Qualité','Partage','Type de contrat','Lien'].join(';') + '\n';
+            data.forEach(o => {
+                csv += [o.id, fmt(o), o.poste, o.entreprise, o.ville, o.Plateforme || o.plateforme, o.qualite || 'À qualifier', o.etat || 'Non partagée',
+                        altLib[(o.alt && o.alt.code) || 'inconnu'] || '', o.url].map(csvField).join(';') + '\n';
+            });
+            const d = new Date(), p2 = n => String(n).padStart(2, '0');
+            const fileName = 'Export_HECG_Offres_' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '.csv';
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+            apiPost({ action: 'logExport', exportType: 'Offres', fileName, mimeType: 'text/csv', content: csv, rowCount: data.length })
+                .catch(e => console.error('Erreur envoi export :', e));
         }
 
         // 3. LE DESSINATEUR (Génère le HTML)

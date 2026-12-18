@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-8', date: '18/12/2026', titre: 'Offres : tri, compteur, réinitialisation et export',
+    points: [
+      'Tri des offres par date (plus récentes ou plus anciennes d\'abord), par entreprise ou par ville.',
+      'Le nombre d\'offres affichées dans la vue actuelle est indiqué au-dessus de la liste.',
+      'Nouveaux boutons « Réinitialiser les filtres » et « Exporter la vue » (fichier CSV pour Excel).'],
+    guides: ['offres'] },
   { id: '2026-12-18-7', date: '18/12/2026', titre: 'Assistant gratuit et itinéraire corrigé',
     points: [
       'Assistant : mode gratuit sans IA — « exporte les DSCG d\'Aix et de Marseille », « combien d\'inscrits sans alternance ? », « qui a été le plus actif cette semaine ? ». Tapez « aide ».',

@@ -115,13 +115,16 @@ window.HECG_GUIDES = [
 },
 {
   id: 'offres', titre: 'Offres d\'alternance', public: 'Toute l\'équipe', page: 'offres.html',
-  version: '1.1', date: '18/12/2026',
+  version: '1.2', date: '18/12/2026',
   resume: 'La bourse aux offres : collecte automatique, qualification et partage aux étudiants.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Bourse aux offres rassemble les offres d\'alternance collectées automatiquement chaque jour (France Travail, HelloWork et autres sources) ou ajoutées à la main, pour les partager aux étudiants qui cherchent.'] },
     { t: 'Ce que l\'on peut faire', l: [
       'Rechercher par mot-clé ; la barre propose aussi directement les entreprises (sans tenir compte des accents).',
       'Voir les offres partagées, les obsolètes, la carte.',
+      'Compteur « X offres affichées sur Y » au-dessus des offres, tri par date (plus récentes ou plus anciennes d\'abord), par entreprise ou par ville.',
+      '« Réinitialiser les filtres » : remet la recherche, tous les filtres, le tri et les boutons partagées/obsolètes à zéro.',
+      '« Exporter la vue » : télécharge un fichier CSV (ouvrable dans Excel) contenant exactement les offres affichées.',
       'Fiche de l\'offre : titre, entreprise, source, lien, ville, qualité (À qualifier, Vérifiée, Obsolète…), notes internes.',
       '« Partager l\'offre » : cibler une classe ou des étudiants, ajouter un message ; l\'expéditeur reçoit un récapitulatif unique par mail.',
       'Sélection multiple : appliquer une qualité ou un statut à plusieurs offres d\'un coup.',
@@ -134,7 +137,8 @@ window.HECG_GUIDES = [
       'Chaque jour : qualifiez les nouvelles offres « À qualifier » (vérifiez le lien et l\'alternance), puis partagez les bonnes aux classes concernées.',
       'Un étudiant cherche dans un secteur précis : recherchez par mot-clé ou entreprise et partagez-lui directement.'] }
   ],
-  historique: [{ version: '1.1', date: '18/12/2026', changements: ['Les annonces republiées (même intitulé, même entreprise) ne sont plus écartées comme doublons quand l\'ancienne copie est obsolète ou pourvue.'] },
+  historique: [{ version: '1.2', date: '18/12/2026', changements: ['Tri par date, compteur des offres affichées, bouton de réinitialisation des filtres et export de la vue.'] },
+    { version: '1.1', date: '18/12/2026', changements: ['Les annonces republiées (même intitulé, même entreprise) ne sont plus écartées comme doublons quand l\'ancienne copie est obsolète ou pourvue.'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version. Recherche HelloWork directe ajoutée ; suggestion d\'entreprises dans la recherche ; obsolescence automatique à 2 semaines.'] }]
 },
 {

@@ -832,6 +832,7 @@ function handleLogExport(params, ss) {
       htmlBody: htmlBody,
       attachments: [blob]
     });
+    try { logAction(auteur, String(params.roleAuteur || ""), "Export", exportType + " — Export", fileName, (rowCount ? rowCount + " ligne(s)" : "")); } catch (eLog) {}
 
     return createJsonResponse({ success: true });
   } catch (e) {
