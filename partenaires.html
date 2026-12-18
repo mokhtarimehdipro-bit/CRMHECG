@@ -1022,7 +1022,8 @@
                             const rue = cp && brut.indexOf(' ' + cp) > 0 ? brut.slice(0, brut.lastIndexOf(' ' + cp)) : brut;
                             const ens = (e.liste_enseignes || [])[0] || e.nom_commercial;
                             cabs.push({ siret: e.siret, nom: titre(ens || u.nom_raison_sociale || u.nom_complet).replace(/\s*\(.*$/, ''), adresse: titre(rue), cp,
-                                ville: titre(e.libelle_commune), lat, lon, effectif: e.tranche_effectif_salarie || u.tranche_effectif_salarie || '', opposition: !!u.opposition_diffusion_commerciale });
+                                ville: titre(e.libelle_commune), lat, lon, effectif: e.tranche_effectif_salarie || u.tranche_effectif_salarie || '', opposition: !!u.opposition_diffusion_commerciale,
+                                ordre: (e.liste_idcc || []).concat((u.complements || {}).liste_idcc || []).some(x => String(x).replace(/^0+/, '') === '787') });
                         });
                     });
                     page++;

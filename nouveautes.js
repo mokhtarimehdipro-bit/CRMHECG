@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-5', date: '18/12/2026', titre: 'Carte simplifiée et itinéraire centré sur l\'Ordre des experts-comptables',
+    points: [
+      'Carte du dossier étudiant : plus de pastilles vertes, toutes les entreprises en bleu (orange si un alternant HECG y est).',
+      'Itinéraire de démarchage : les cabinets inscrits à l\'Ordre des experts-comptables sont privilégiés et numérotés en vert ; option « uniquement l\'Ordre ».'],
+    guides: ['etudiants', 'entreprises'] },
   { id: '2026-12-18-4', date: '18/12/2026', titre: 'Cabinets comptables sur la carte et itinéraire de démarchage',
     points: [
       'Dossier étudiant : la carte affiche en vert tous les cabinets comptables à 20 km de Marseille.',

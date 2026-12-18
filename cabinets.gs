@@ -7,7 +7,9 @@
    Colonnes ajoutées (créées si absentes) : Activité | Source | Effectif | Opposition prospection. */
 
 var CAB_ACTIVITE = "Cabinet comptable (69.20Z)";
-var CAB_COLS = ["Activité", "Source", "Effectif", "Opposition prospection"];
+var CAB_COLS = ["Activité", "Source", "Effectif", "Opposition prospection", "Ordre des experts-comptables"];
+// « Ordre des experts-comptables » = Oui quand l'établissement applique la convention collective IDCC 0787
+// (cabinets d'experts-comptables et de commissaires aux comptes, déclarée en DSN) : cabinets inscrits à l'Ordre.
 var CAB_EFFECTIFS = { NN: "Sans salarié", "00": "0 salarié", "01": "1-2 salariés", "02": "3-5 salariés", "03": "6-9 salariés", "11": "10-19 salariés",
   "12": "20-49 salariés", "21": "50-99 salariés", "22": "100-199 salariés", "31": "200-249 salariés", "32": "250-499 salariés",
   "41": "500-999 salariés", "42": "1 000-1 999 salariés", "51": "2 000-4 999 salariés", "52": "5 000-9 999 salariés", "53": "10 000+ salariés" };
@@ -49,6 +51,7 @@ function handleImportCabinets(p, ss) {
     var cAct = H.indexOf("Activité");
     // Index des entreprises existantes
     var parSiret = {}, parSirenCp = {}, parNomCp = {}, lignesEnt = {}, dejaTag = {};
+    var cOrdre = H.indexOf("Ordre des experts-comptables");
     for (var i = 1; i < data.length; i++) {
       var id = String(data[i][1] || "").trim(); if (!id) continue;
       (lignesEnt[id] = lignesEnt[id] || []).push(i);
@@ -65,17 +68,26 @@ function handleImportCabinets(p, ss) {
       vus[siret] = 1;
       var cp = String(c.cp || "").trim();
       var idEx = parSiret[siret] || parSirenCp[siret.slice(0, 9) + "|" + cp] || parNomCp[_cabNomNorm_(c.nom) + "|" + cp];
-      if (idEx) { existants[idEx] = existants[idEx] || c.nom; return; }
+      if (idEx) { existants[idEx] = existants[idEx] || c; return; }
       nouveaux.push(c);
     });
-    var idsExistants = Object.keys(existants), aTagger = idsExistants.filter(function (id) { return !dejaTag[id]; });
+    var ordreManquant = function (id) { return existants[id].ordre && (cOrdre < 0 || String(data[lignesEnt[id][0]][cOrdre] || "") !== "Oui"); };
+    var idsExistants = Object.keys(existants), aTagger = idsExistants.filter(function (id) { return !dejaTag[id] || ordreManquant(id); });
     var resume = { recus: cabs.length, nouveaux: nouveaux.length, dejaPresents: idsExistants.length, etiquetes: aTagger.length, ignores: ignores,
       exemplesPresents: idsExistants.slice(0, 15).map(function (id) { return String(data[lignesEnt[id][0]][2]) + " (" + id + ")"; }),
-      opposition: nouveaux.filter(function (c) { return c.opposition; }).length };
+      opposition: nouveaux.filter(function (c) { return c.opposition; }).length,
+      ordre: nouveaux.filter(function (c) { return c.ordre; }).length + idsExistants.filter(function (id) { return existants[id].ordre; }).length };
     if (p.simulation) return createJsonResponse(Object.assign({ success: true, simulation: true }, resume));
 
     // 1. Étiquette sur les entreprises déjà présentes (toutes leurs lignes)
-    aTagger.forEach(function (id) { lignesEnt[id].forEach(function (r) { ws.getRange(r + 1, cc["Activité"] + 1).setValue(CAB_ACTIVITE); }); });
+    aTagger.forEach(function (id) {
+      var c = existants[id];
+      lignesEnt[id].forEach(function (r) {
+        ws.getRange(r + 1, cc["Activité"] + 1).setValue(CAB_ACTIVITE);
+        if (c.ordre) ws.getRange(r + 1, cc["Ordre des experts-comptables"] + 1).setValue("Oui");
+        if (c.effectif && CAB_EFFECTIFS[c.effectif]) ws.getRange(r + 1, cc["Effectif"] + 1).setValue(CAB_EFFECTIFS[c.effectif]);
+      });
+    });
     // 2. Nouvelles entreprises : une ligne sans interlocuteur, adresse SIRENE géolocalisée
     var largeur = ws.getLastColumn(), hdr = ws.getRange(1, 1, 1, largeur).getValues()[0].map(function (x) { return String(x || "").trim(); });
     var cDate = hdr.indexOf(DATE_CREATION_HEADER);
@@ -93,13 +105,14 @@ function handleImportCabinets(p, ss) {
       r[cc["Source"]] = "Import SIRENE " + Utilities.formatDate(now, Session.getScriptTimeZone(), "dd/MM/yyyy");
       r[cc["Effectif"]] = CAB_EFFECTIFS[c.effectif] || "";
       r[cc["Opposition prospection"]] = c.opposition ? "Oui" : "";
+      r[cc["Ordre des experts-comptables"]] = c.ordre ? "Oui" : "";
       return r;
     });
     if (rows.length) ws.getRange(ws.getLastRow() + 1, 1, rows.length, largeur).setValues(rows);
     _invalidatePartnersCache_();
     logAction(p.nomAuteur || p.emailAuteur, p.roleAuteurValide, "Import", "Entreprises — Import cabinets comptables", "",
       rows.length + " cabinet(s) créé(s), " + idsExistants.length + " déjà présent(s) dont " + aTagger.length + " étiqueté(s) « Cabinet comptable », " +
-      resume.opposition + " avec opposition à la prospection (SIRENE) — source SIRENE 69.20Z, 20 km autour de Marseille");
+      resume.ordre + " inscrit(s) à l'Ordre (IDCC 787), " + resume.opposition + " avec opposition à la prospection (SIRENE) — source SIRENE 69.20Z, 20 km autour de Marseille");
     return createJsonResponse(Object.assign({ success: true }, resume));
   } catch (e) { return createJsonResponse({ success: false, message: String(e.message || e) }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
