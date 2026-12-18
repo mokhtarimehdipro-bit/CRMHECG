@@ -3830,8 +3830,9 @@ async function exportNotesExcel(){
   a.click();
   toast('Export Excel .xlsx généré (3 onglets) ✓');
 
-  // Copie à la direction : le serveur joint le classeur au mail (format SpreadsheetML, lisible par Excel)
-  api('logExport', { exportType: 'Notes (Excel)', fileName: fileName.replace(/\.xlsx$/, '.xls'), mimeType: 'application/vnd.ms-excel', content: xml }).catch(e=>console.error("Erreur envoi mail export :",e));
+  // Copie à la direction : le même fichier .xlsx, joint au mail par le serveur
+  const u8 = new Uint8Array(buf); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  api('logExport', { exportType: 'Notes (Excel)', fileName, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', contentBase64: btoa(bin) }).catch(e=>console.error("Erreur envoi mail export :",e));
 }
 
 async function showStats(){

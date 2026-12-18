@@ -813,7 +813,10 @@ function handleLogExport(params, ss) {
     const emailAuteur = String(params.emailAuteur || "").trim();
     const dateStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
 
-    const blob = Utilities.newBlob(content, mimeType, fileName);
+    // Fichier binaire (ex. .xlsx) transmis en base64 par la page ; sinon contenu texte (CSV, SpreadsheetML…)
+    const blob = params.contentBase64
+      ? Utilities.newBlob(Utilities.base64Decode(String(params.contentBase64)), mimeType, fileName)
+      : Utilities.newBlob(content, mimeType, fileName);
 
     const htmlBody = `
       <p>Un export a été effectué sur le CRM HECG.</p>
