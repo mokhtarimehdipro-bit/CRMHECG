@@ -686,7 +686,9 @@
                     `).join('') || '<p class="text-gray-400 italic text-center py-2">Aucun échange enregistré.</p>';
                     
                     // AFFICHAGE DES OFFRES PARTAGÉES (Déplacé au bon endroit)
-                    const offres = data.offres || [];
+                    // Plus récentes en haut (date de partage décroissante ; à défaut, ordre inverse d'arrivée)
+                    const offres = (data.offres || []).map((o, i) => Object.assign({ _i: i }, o))
+                        .sort((a, b) => ((b.ts || 0) - (a.ts || 0)) || ((b.rang != null && a.rang != null) ? b.rang - a.rang : b._i - a._i));
                     const postulees = offres.filter(o => o.etat === 'Postulée');
                     const nbExpirees = offres.filter(o => o.expiree).length;
                     document.getElementById('countPartagees').innerText = `Partagées : ${offres.length}` + (nbExpirees ? ` (dont ${nbExpirees} expirée${nbExpirees > 1 ? 's' : ''})` : '');

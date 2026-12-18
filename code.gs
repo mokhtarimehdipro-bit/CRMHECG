@@ -1010,10 +1010,12 @@ function handleStudentDetails(params, ss) {
       id: idOffre, poste: info ? (info.poste || "Offre sans intitulé") : "Offre retirée", entreprise: info ? (info.ent || "-") : "-",
       url: info ? info.url : "", etat: dP[s][3], qualite: info ? info.qualite : "", alt: info ? info.alt : null,
       expiree: !info || String(info.qualite || "").trim() === "Obsolète",
-      datePartage: dP[s][2] instanceof Date ? Utilities.formatDate(dP[s][2], Session.getScriptTimeZone(), "dd/MM/yyyy") : ""
+      datePartage: dP[s][2] instanceof Date ? Utilities.formatDate(dP[s][2], Session.getScriptTimeZone(), "dd/MM/yyyy") : "",
+      ts: (dP[s][2] instanceof Date && !isNaN(dP[s][2])) ? dP[s][2].getTime() : 0, rang: s
     });
   }
-  studentOffers.sort((a, b) => (a.expiree === b.expiree) ? 0 : (a.expiree ? 1 : -1)); // offres actives en premier
+  // Offres actives en premier, puis les plus récemment partagées en haut (à date égale : ligne la plus récente)
+  studentOffers.sort((a, b) => (a.expiree !== b.expiree) ? (a.expiree ? 1 : -1) : (b.ts - a.ts) || (b.rang - a.rang));
 
   // Historique entreprises depuis ANCIENS_ALTERNANTS
   const alternanceHistory = [];
@@ -5373,28 +5375,49 @@ function handlePostulerOffre(p, ss) {
     return createJsonResponse({ success: false });
   } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
 }
+// Toute offre parue il y a plus de 14 jours passe en « Obsolète » (col J), partagée ou non
+// (décision direction 18/12/2026). Les offres partagées restent visibles dans les dossiers,
+// signalées « expirées ». Appelée automatiquement à la fin de chaque toutAspirer (06h / 17h).
+function _dateOffre_(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  const t = String(v || "").trim(); if (!t) return null;
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+  const d = new Date(t); return isNaN(d) ? null : d;
+}
 function nettoyerOffresPerimees() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
   const sheet = getSheetSafe(ss, "OFFRES");
   const data = sheet.getDataRange().getValues();
-  const today = new Date();
-  // Offres présentes dans PARTAGES : jamais rendues obsolètes par ce nettoyage, même si leur
-  // col N (État) a été écrasée à « Non partagée » (sinon elles disparaissaient des dossiers).
-  const offresPartagees = {};
-  getSheetSafe(ss, "PARTAGES").getDataRange().getValues().forEach(function(r) { const k = String(r[1] || "").trim(); if (k) offresPartagees[k] = true; });
-
+  if (data.length < 2) return 0;
+  const limite = Date.now() - 14 * 24 * 3600 * 1000;
+  const colJ = data.map(r => [r[9]]);
+  const ids = {}; let nb = 0; const exemples = [];
   for (let i = 1; i < data.length; i++) {
-    const dateOffre = new Date(data[i][2]);
-    const diffJours = (today - dateOffre) / (1000 * 60 * 60 * 24);
-
-    // Si l'offre a plus de 14 jours, non partagée, et qualité pas déjà Obsolète/Vérifiée
-    const qualiteActuelle = String(data[i][9] || "").trim();
-    const etatActuel      = String(data[i][13] || "").trim();
-    if (offresPartagees[String(data[i][0] || "").trim()]) continue;
-    if (diffJours > 14 && qualiteActuelle !== "Obsolète" && !etatActuel.includes("Partagée")) {
-      sheet.getRange(i + 1, 10).setValue("Obsolète"); // Colonne J : Qualité
-    }
+    const q = String(data[i][9] || "").trim();
+    if (/obsol|pourvue/i.test(q)) continue;
+    const d = _dateOffre_(data[i][2]);
+    if (!d || d.getTime() >= limite) continue;
+    colJ[i][0] = "Obsolète"; nb++;
+    ids[String(data[i][0] || "").trim()] = true;
+    if (exemples.length < 15) exemples.push((data[i][14] || "?") + " chez " + (data[i][4] || "?"));
   }
+  if (!nb) return 0;
+  sheet.getRange(1, 10, colJ.length, 1).setValues(colJ);
+  _invalidateOffresCache_();
+  // Dossiers étudiants ayant reçu une de ces offres : vider leur cache pour afficher « expirée »
+  try {
+    const idx = _indexEtudiantsPourPartages_(getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues());
+    const vus = {};
+    getSheetSafe(ss, "PARTAGES").getDataRange().getValues().forEach(r => {
+      if (!ids[String(r[1] || "").trim()]) return;
+      const etu = String(_resoudreEtuPartage_(idx, r[0]) || r[0] || "").trim();
+      if (etu && !vus[etu]) { vus[etu] = true; _invalidateStudentDetailsCache_(etu); }
+    });
+  } catch (eC) { console.log("Invalidation caches dossiers : " + eC); }
+  try { logAction("Système", "Auto", "Action", "Offres — obsolescence auto", "OFFRES", nb + " offre(s) de plus de 14 jours passée(s) en Obsolète : " + exemples.join(" · ") + (nb > exemples.length ? "…" : "")); } catch (eL) {}
+  console.log("Obsolescence : " + nb + " offre(s) passée(s) en Obsolète");
+  return nb;
 }
 function handleDeleteOffre(p, ss) {
   if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Le motif de suppression est obligatoire." });
@@ -5992,6 +6015,10 @@ function toutAspirer() {
   try {
     aspirerMissionsGmail();
   } catch(e) { console.error("Erreur Missions Gmail : " + e.message); }
+
+  try {
+    nettoyerOffresPerimees();
+  } catch(e) { console.error("Erreur obsolescence offres : " + e.message); }
 
   if (_offresEcartees_.length) {
     try { logAction("Système", "Auto", "Action", "Offres — aspiration (hors alternance écartées)", "Aspiration", _offresEcartees_.length + " offre(s) non importée(s) car ce ne sont pas des alternances : " + _offresEcartees_.slice(0, 40).join(" · ")); } catch (eL) {}
