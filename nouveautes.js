@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-19', date: '18/12/2026', titre: 'Assistant : notes d\'examens',
+    points: [
+      'Demandez à l\'assistant : « qui a eu plus de 10/20 au DSCG cette année ? », « moins de 8 à l\'UE 4 du DSCG », « admis en DCG 2025-2026 ». Réponse gratuite, selon vos droits sur les notes.',
+      'Gemini surchargé : l\'assistant réessaie tout seul, puis passe sur un modèle de secours.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-18', date: '18/12/2026', titre: 'Notes examens : export .xlsx avec répartition par UE',
     points: [
       'L\'export « Excel mis en forme » produit maintenant un fichier .xlsx standard, sans message d\'avertissement à l\'ouverture.',

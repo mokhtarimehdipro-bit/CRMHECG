@@ -51,6 +51,10 @@ var ASSIST_OUTILS = [
     input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
   { name: "chercher_offres", description: "Cherche des offres d'alternance par mot-clé (poste, entreprise, lieu). Par défaut seulement les offres non obsolètes. Renvoie au plus 30 offres.",
     input_schema: { type: "object", properties: { recherche: { type: "string" }, inclure_obsoletes: { type: "boolean" } }, required: ["recherche"], additionalProperties: false } },
+  { name: "notes_examens", description: "Notes des examens officiels (Vie scolaire › Notes examens) : par diplôme (BTS CG, DCG, DSCG), année scolaire (ex. 2025-2026, défaut = la plus récente), UE facultative et seuil de note. Renvoie les étudiants concernés avec leurs notes et leur moyenne de l'année.",
+    input_schema: { type: "object", properties: { diplome: { type: "string", enum: ["BTS CG", "DCG", "DSCG"] }, annee: { type: "string", description: "AAAA-AAAA, vide = la plus récente" },
+      ue: { type: "string", description: "Numéro d'UE ou matière (ex. « 1 », « UE 3 », « anglais »), vide = toutes" }, note_min: { type: "number", description: "Note minimale incluse (ex. 10)" }, note_max: { type: "number", description: "Note maximale exclue" } },
+      required: ["diplome"], additionalProperties: false } },
   { name: "statistiques", description: "Chiffres globaux : inscrits, préinscrits, prospects, sortis, avec ou sans alternance, partenaires, offres actives.",
     input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "alertes_a_venir", description: "Alertes et relances programmées (étudiants et entreprises) encore à faire.",
@@ -173,6 +177,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       }
       return { nombre: offres.length, offres: offres };
     }
+    case "notes_examens": return _assistNotesData_(token, inp);
     case "statistiques": {
       var st = _assistAction_(token, "getStats", {});
       if (!st || st.success === false) return st;
@@ -392,6 +397,7 @@ function handleAssistant(p, ss) {
    · « qui a été le plus actif cette semaine / aujourd'hui / ce mois » (administrateurs)
    · « aide » : ce que le mode gratuit sait faire. */
 var ASSIST_AIDE_GRATUIT = "Voici ce que je sais faire **gratuitement**, sans IA :\n" +
+  "- **Notes d'examens** : « qui a eu plus de 10/20 au DSCG cette année ? », « notes de l'UE 1 du DCG 2025-2026 », « moyennes du BTS »\n" +
   "- **Renseignements** : « qui sont les formateurs en mathématiques ? », « formateurs de DSCG1A », « infos sur Cabinet Clere », « coordonnées de Dupont », « offres de comptable à Aix », « chiffres clés »\n" +
   "- **Utilisation de l'application** : « comment partager une offre ? », « où trouver l'historique ? » (réponse tirée des guides)\n" +
   "- **Vous emmener** sur une fiche ou une page : « amène-moi sur le dossier du partenaire Cabinet Clere », « ouvre le dossier de Dupont », « va sur les offres »\n" +
@@ -530,6 +536,9 @@ function _assistLocal_(ss, sess, token, texte) {
   if (/\b(amene|emmene|ramene|conduis|redirige|dirige|ouvre|ouvrir|affiche|montre|acceder|accede|aller|va|vas|allons|emmener|amener|rediriger|lien)\b/.test(qn) && !/(export|fichier|excel|csv|combien)/.test(qn)) {
     var nav = _assistNaviguer_(ss, qn);
     if (nav) { nav.intention = "navigation"; return nav; }
+  }
+  if (/(notes? (d |des |aux )?(examens?|officiel)|examens? officiels?|\bmoyennes?\b|\d+ ?\/ ?20|\b(admis|recus|reussi|reussite|recales?)\b|\bue ?\d)/.test(qn) && /\b(dscg|dcg|bts)\b/.test(qn) && !/\b(ajoute|ajouter|ecris|saisis|saisir)\b/.test(qn)) {
+    var no = _assistNotes_(token, qn); no.intention = "notes examens"; return no;
   }
   if (/\b(formateurs?|formatrices?|profs?|professeurs?|enseignants?|enseignantes?|intervenants?|intervenantes?)\b/.test(qn) || /\bqui (enseigne|fait cours|donne (le|les) cours)\b/.test(qn)) {
     var fo = _assistFormateurs_(ss, sess, qn); fo.intention = "formateurs"; return fo;
@@ -719,7 +728,7 @@ function _assistOutilsGemini_() {
 
 // Vitesse : la « réflexion » des modèles Gemini récents prend l'essentiel du temps de réponse. On la réduit au minimum
 // (thinkingLevel pour Gemini 3 et les alias « latest », thinkingBudget 0 pour Gemini 2.5) ; si le modèle refuse le réglage, on réessaie sans.
-var __ASSIST_GEM_SANS_REFLEXION__ = {};
+var __ASSIST_GEM_SANS_REFLEXION__ = {}, __ASSIST_GEM_SECOURS__ = "";
 function _assistReflexionGemini_(modele) {
   if (__ASSIST_GEM_SANS_REFLEXION__[modele]) return null;
   if (/2\.5-flash/.test(modele)) return { thinkingBudget: 0 };
@@ -739,6 +748,13 @@ function _assistAppelGemini_(cle, modele, contents) {
   };
   var refl = _assistReflexionGemini_(modele), rep = envoyer(refl);
   if (refl && rep.getResponseCode() === 400 && /think/i.test(rep.getContentText())) { __ASSIST_GEM_SANS_REFLEXION__[modele] = true; rep = envoyer(null); }
+  // Surcharge passagère chez Google (503 / 500) : 2 nouvelles tentatives espacées, puis le modèle « Flash-Lite » en secours
+  for (var essai = 1; essai <= 2 && rep.getResponseCode() >= 500; essai++) { Utilities.sleep(1500 * essai); rep = envoyer(_assistReflexionGemini_(modele)); }
+  if (rep.getResponseCode() >= 500 && modele !== "gemini-flash-lite-latest") {
+    var modeleInit = modele; modele = "gemini-flash-lite-latest";
+    rep = envoyer(_assistReflexionGemini_(modele));
+    if (rep.getResponseCode() === 200) __ASSIST_GEM_SECOURS__ = modele + " (au lieu de " + modeleInit + ", surchargé)";
+  }
   var code = rep.getResponseCode(), corps = {};
   try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
   if (code !== 200) {
@@ -802,7 +818,7 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   else if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
   else if (parts.some(function (x) { return x.functionCall; })) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
   else if (!txt) txt = "(pas de réponse)";
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons · " + Math.round((Date.now() - t0) / 100) / 10 + " s IA (" + (tour + 1) + " appel(s) " + modele + "), " + Math.round((t0 - __ASSIST_T0__) / 100) / 10 + " s de recherche dans le CRM avant" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons · " + Math.round((Date.now() - t0) / 100) / 10 + " s IA (" + (tour + 1) + " appel(s) " + modele + (__ASSIST_GEM_SECOURS__ ? ", secours " + __ASSIST_GEM_SECOURS__ : "") + "), " + Math.round((t0 - __ASSIST_T0__) / 100) / 10 + " s de recherche dans le CRM avant" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
   var c2 = _assistConso_(ss, sess.ref);
   var maitreG = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
   return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreG ? _assistEquipe_(props) : null });
@@ -989,3 +1005,74 @@ function _assistNoterLimites_(four, rep) {
 function _assistLimitesLire_(props) { try { return JSON.parse(props.getProperty("ASSIST_LIMITES") || "{}"); } catch (e) { return {}; } }
 
 var __ASSIST_T0__ = Date.now();
+
+
+/* ═══════════ NOTES D'EXAMENS OFFICIELS (mode gratuit + outil IA) — 18/12/2026 ═══════════
+   Lecture par l'action getNotes (droit Vie scolaire › Notes, contrôlé par doPostInner_ comme sur la page).
+   Notes de l'année choisie (la plus récente par défaut), moyenne de l'année pondérée par les coefficients saisis. */
+function _assistNotesData_(token, o) {
+  var dip = String(o.diplome || "").toUpperCase().indexOf("DSCG") !== -1 ? "DSCG" : /DCG/i.test(o.diplome) ? "DCG" : "BTS CG";
+  var r = _assistAction_(token, "getNotes", { diplome: dip });
+  if (!r || r.success === false) return { erreur: (r && r.message) || "Accès aux notes refusé." };
+  var notes = (r.data || []).filter(function (n) { return n.annee; });
+  // Le filtre « diplôme » côté serveur accepte « DCG » dans « DSCG » : on écarte le DSCG quand on demande le DCG
+  if (dip === "DCG") notes = notes.filter(function (n) { return !/DSCG/i.test(n.classe); });
+  var annees = notes.map(function (n) { return n.annee; }).filter(function (a, i, t) { return t.indexOf(a) === i; }).sort();
+  var annee = o.annee && annees.indexOf(String(o.annee)) !== -1 ? String(o.annee) : annees[annees.length - 1];
+  if (!annee) return { diplome: dip, annee: "", annees: [], etudiants: [], message: "Aucune note saisie pour ce diplôme." };
+  notes = notes.filter(function (n) { return n.annee === annee; });
+  var ueFiltre = String(o.ue || "").trim(), ueNum = (ueFiltre.match(/\d+/) || [])[0], ueTxt = _assistNorm_(ueFiltre.replace(/\bue\b|\d+/gi, "")).trim();
+  var matOk = function (m) {
+    if (!ueFiltre) return true;
+    var mn = _assistNorm_(m).replace(/\s+/g, "");
+    if (ueNum) return new RegExp("^ue0?" + ueNum + "(?!\\d)").test(mn);
+    return ueTxt && _assistNorm_(m).indexOf(ueTxt) !== -1;
+  };
+  var min = o.note_min === undefined || o.note_min === null || o.note_min === "" ? null : Number(o.note_min);
+  var max = o.note_max === undefined || o.note_max === null || o.note_max === "" ? null : Number(o.note_max);
+  var dansSeuil = function (v) { return (min === null || v >= min) && (max === null || v < max); };
+  var parEtu = {};
+  notes.forEach(function (n) {
+    if (n.note === null || n.note === "NE" || isNaN(Number(n.note))) return;
+    var k = n.idEtu || n.nomPrenom, e = parEtu[k] = parEtu[k] || { nom: n.nomPrenom, classe: n.classe, notes: [], pts: 0, coefs: 0 };
+    var c = Number(n.coeff) > 0 ? Number(n.coeff) : 1;
+    e.pts += Number(n.note) * c; e.coefs += c;
+    e.notes.push({ ue: n.matiere, note: Math.round(Number(n.note) * 100) / 100, ok: matOk(n.matiere) });
+  });
+  var etus = Object.keys(parEtu).map(function (k) {
+    var e = parEtu[k], cibles = e.notes.filter(function (x) { return x.ok; });
+    return { nom: e.nom, classe: e.classe, moyenne: e.coefs ? Math.round(e.pts / e.coefs * 100) / 100 : null, nbUE: e.notes.length,
+      notes: cibles.map(function (x) { return x.ue + " : " + x.note; }), valeur: ueFiltre ? (cibles.length ? Math.max.apply(null, cibles.map(function (x) { return x.note; })) : null) : null };
+  });
+  if (ueFiltre) etus = etus.filter(function (e) { return e.valeur !== null; });
+  var total = etus.length;
+  etus = etus.filter(function (e) { var v = ueFiltre ? e.valeur : e.moyenne; return v !== null && dansSeuil(v); });
+  etus.sort(function (a, b) { return (ueFiltre ? b.valeur - a.valeur : b.moyenne - a.moyenne) || a.nom.localeCompare(b.nom, "fr"); });
+  return { diplome: dip, annee: annee, annees: annees, ue: ueFiltre, seuil: { min: min, max: max }, total: total, nombre: etus.length, etudiants: etus.slice(0, 120) };
+}
+
+function _assistNotes_(token, qn) {
+  var o = { diplome: /\bdscg\b/.test(qn) ? "DSCG" : /\bdcg\b/.test(qn) ? "DCG" : "BTS CG" };
+  var an = qn.match(/(20\d\d)\s*[-\/ ]\s*(20\d\d)/); if (an) o.annee = an[1] + "-" + an[2];
+  var ue = qn.match(/\bue ?(\d{1,2})\b/); if (ue) o.ue = ue[1];
+  var mMin = qn.match(/(plus de|au moins|superieure? (a|ou egale a)|>=?|≥|au.dessus de|a partir de)\s*(\d+(?:[.,]\d+)?)/);
+  var mMax = qn.match(/(moins de|inferieure? a|<|en dessous de|au.dessous de)\s*(\d+(?:[.,]\d+)?)/);
+  if (mMin) o.note_min = Number(mMin[3].replace(",", "."));
+  if (mMax) o.note_max = Number(mMax[2].replace(",", "."));
+  if (!mMin && !mMax && /\b(admis|recus|reussi|reussite)\b/.test(qn)) o.note_min = 10;
+  if (!mMin && !mMax && /\brecales?\b/.test(qn)) o.note_max = 10;
+  var r = _assistNotesData_(token, o);
+  var lien = [{ url: "vie_scolaire.html", label: "Ouvrir Vie scolaire › Notes examens" }];
+  if (r.erreur) return { texte: r.erreur, liens: [] };
+  if (!r.annee) return { texte: "Aucune note d'examen saisie pour le " + r.diplome + ".", liens: lien };
+  var seuil = (r.seuil.min !== null ? "≥ " + r.seuil.min + "/20" : "") + (r.seuil.min !== null && r.seuil.max !== null ? " et " : "") + (r.seuil.max !== null ? "< " + r.seuil.max + "/20" : "");
+  var quoi = r.ue ? "note à l'UE " + r.ue : "moyenne de l'année";
+  var tete = "**" + r.diplome + " — " + r.annee + "** · " + quoi + (seuil ? " " + seuil : "") + " : **" + r.nombre + " étudiant" + (r.nombre > 1 ? "s" : "") + "** sur " + r.total + ".";
+  if (!o.annee && r.annees.length > 1) tete += "\n(Année la plus récente avec des notes ; autres années : " + r.annees.slice(0, -1).reverse().join(", ") + ".)";
+  var lignes = r.etudiants.slice(0, 40).map(function (e) {
+    return "- **" + e.nom + "** (" + (e.classe || "?") + ") — " + (r.ue ? e.notes.join(", ") : "moyenne " + String(e.moyenne).replace(".", ",") + "/20 sur " + e.nbUE + " UE");
+  });
+  var fin = r.nombre > 40 ? "\n… et " + (r.nombre - 40) + " autre(s) : la liste complète est dans Vie scolaire › Notes examens." : "";
+  var note = r.ue ? "" : "\n\n_Moyenne des UE passées cette année-là, pondérée par les coefficients saisis (hors « NE »)._";
+  return { texte: tete + (lignes.length ? "\n" + lignes.join("\n") : "") + fin + note, liens: lien };
+}
