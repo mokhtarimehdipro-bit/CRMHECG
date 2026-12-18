@@ -197,6 +197,31 @@
     f.innerHTML = h; f.scrollTop = f.scrollHeight;
   }
   var FICH = {};
+  // Questions sur l'utilisation de l'application : réponse tirée des guides (guides.js), sans serveur ni IA
+  var VIDES = /^(comment|ou|est|sont|ce|que|qui|quoi|les|le|la|l|des|de|du|d|un|une|en|au|aux|a|pour|sur|dans|et|je|on|j|peux|peut|puis|faire|fait|faut|il|y|se|me|mon|ma|mes|nous|vous|tu|trouver|trouve|sert|servent|pourquoi|quel|quelle|quels|quelles|avec|par|pas|ne|n|c|s|qu|t|cela|ca|ceci)$/;
+  function nrm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function chercherGuides(q) {
+    var G = window.HECG_GUIDES || []; if (!G.length) return null;
+    var entiers = nrm(q).split(' ').filter(function (w) { return w.length > 1 && !VIDES.test(w); });
+    var mots = entiers.map(function (w) { return w.slice(0, Math.min(w.length, 6)); });
+    if (!mots.length) return null;
+    var res = [];
+    G.forEach(function (g) {
+      var tg = nrm(g.titre + ' ' + (g.resume || ''));
+      (g.sections || []).forEach(function (sec) {
+        (sec.p || []).concat(sec.l || []).forEach(function (txt) {
+          var tt = ' ' + nrm(txt) + ' ', ctx = ' ' + nrm(sec.t) + ' ' + tg + ' ', sc = 0;
+          mots.forEach(function (w, i) { if (tt.indexOf(' ' + entiers[i] + ' ') !== -1) sc += 3; else if (tt.indexOf(' ' + w) !== -1) sc += 2; else if (ctx.indexOf(' ' + w) !== -1) sc += 1; });
+          if (sc >= Math.max(2, mots.length)) res.push({ sc: sc, g: g, t: txt });
+        });
+      });
+    });
+    if (!res.length) return null;
+    res.sort(function (a, b) { return b.sc - a.sc; });
+    var top = res.filter(function (r) { return r.sc >= res[0].sc - 1; }).slice(0, 3), vus = {}, liens = [];
+    top.forEach(function (r) { if (!vus[r.g.id]) { vus[r.g.id] = 1; liens.push({ url: 'guide.html#' + r.g.id, nom: 'Guide « ' + r.g.titre + ' »', type: 'Guide' }); if (r.g.page && !vus[r.g.page]) { vus[r.g.page] = 1; liens.push({ url: r.g.page, nom: 'Ouvrir la page ' + r.g.titre }); } } });
+    return { texte: 'D\'après les guides de l\'application :\n' + top.map(function (r) { return '- **' + r.g.titre + '** : ' + r.t; }).join('\n'), liens: liens.slice(0, 4) };
+  }
   window.hecgAssistDl = function (nom) {
     var csv = FICH[nom]; if (!csv) { alert("Fichier expiré : redemandez l'export à l'assistant."); return; }
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = nom; document.body.appendChild(a); a.click(); a.remove();
@@ -208,6 +233,7 @@
     conv.affichage.push({ r: 'u', t: q }); rendre(true);
     var prec = conv.derniere || '';
     appel({ op: 'question', texte: q, messages: conv.messages, derniereQuestion: prec }).then(function (r) {
+      if (r.success && r.incompris) { var gd = chercherGuides(q); if (gd) { r.texte = gd.texte; r.liens = gd.liens; r.aller = false; } }
       if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); if ((r.liens || []).length) { conv.affichage.push({ r: 'l', liens: r.liens }); if (r.aller && r.liens.length === 1) { var dest = r.liens[0].url; setTimeout(function () { sauver(); location.href = dest; }, 900); } } majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
     }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
