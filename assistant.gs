@@ -8,6 +8,12 @@
      (console des droits, rôle) que s'il cliquait lui-même. Réservé à l'équipe (jamais aux étudiants). */
 
 var ASSIST_MODELE = "claude-haiku-5-5";   // Haiku : coût ~50x inférieur à Opus (choix de la direction, 18/12/2026)
+// Moteur au choix (Paramètres, compte maître) : "anthropic" (Claude Haiku, payant à l'usage) ou "gemini" (Google, offre gratuite).
+// Gemini : clé GEMINI_API_KEY (aistudio.google.com), modèle GEMINI_MODELE (défaut : alias « gemini-flash-latest »).
+var ASSIST_GEMINI_DEFAUT = "gemini-flash-latest";
+function _assistFournisseur_(props) { return props.getProperty("ASSIST_FOURNISSEUR") === "gemini" ? "gemini" : "anthropic"; }
+function _assistCleActive_(props) { return _assistFournisseur_(props) === "gemini" ? (props.getProperty("GEMINI_API_KEY") || "") : (props.getProperty("ANTHROPIC_API_KEY") || ""); }
+function _assistModele_(props) { return _assistFournisseur_(props) === "gemini" ? (props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT) : ASSIST_MODELE; }
 var ASSIST_QUOTA_DEFAUT = 300000;          // jetons / mois / membre
 var ASSIST_MAX_TOURS = 8;                  // appels d'outils max par question
 var ASSIST_FEUILLE = "ASSISTANT_CONSO", ASSIST_H = ["Mois", "Réf", "Nom", "Jetons entrée", "Jetons sortie", "Questions", "Dernière utilisation"];
@@ -211,7 +217,7 @@ function handleAssistant(p, ss) {
 
   if (op === "etat") {
     var c = _assistConso_(ss, sess.ref), quota = _assistQuotaDe_(sess.ref);
-    return createJsonResponse({ success: true, actif: !!props.getProperty("ANTHROPIC_API_KEY"), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: ASSIST_MODELE });
+    return createJsonResponse({ success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props) });
   }
 
   if (op === "config") {   // compte maître : clé, quotas, consommation de l'équipe
@@ -222,6 +228,19 @@ function handleAssistant(p, ss) {
       if (!/^sk-ant-/.test(nv)) return createJsonResponse({ success: false, message: "Une clé API Anthropic commence par « sk-ant- »." });
       props.setProperty("ANTHROPIC_API_KEY", nv); cleAct = nv;
       logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Anthropic enregistrée (…" + nv.slice(-4) + ")");
+    }
+    if (p.cleGemini !== undefined && String(p.cleGemini).trim()) {
+      var ng = String(p.cleGemini).trim();
+      if (!/^AIza[\w-]{20,}$/.test(ng)) return createJsonResponse({ success: false, message: "Une clé API Gemini commence par « AIza » (aistudio.google.com › Get API key)." });
+      props.setProperty("GEMINI_API_KEY", ng);
+      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini enregistrée (…" + ng.slice(-4) + ")");
+    }
+    if (p.supprimerCleGemini) { props.deleteProperty("GEMINI_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Gemini supprimée"); }
+    if (p.fournisseur === "gemini" || p.fournisseur === "anthropic") {
+      if (p.fournisseur !== _assistFournisseur_(props)) {
+        props.setProperty("ASSIST_FOURNISSEUR", p.fournisseur);
+        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + (p.fournisseur === "gemini" ? "Google Gemini (offre gratuite)" : "Anthropic Claude Haiku"));
+      }
     }
     if (p.supprimerCle) { props.deleteProperty("ANTHROPIC_API_KEY"); cleAct = ""; logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Anthropic supprimée (assistant désactivé)"); }
     if (p.quotas && typeof p.quotas === "object") {
@@ -236,11 +255,12 @@ function handleAssistant(p, ss) {
     }
     var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_(), conso = [];
     if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
-    return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: ASSIST_MODELE });
+    return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
+      fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "AIza…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
   }
 
   if (op === "question") {
-    var cle = props.getProperty("ANTHROPIC_API_KEY");
+    var four = _assistFournisseur_(props), cle = _assistCleActive_(props);
     // 1. Mode gratuit : demandes courantes traitées dans le CRM, sans IA
     var tq = String(p.texte || "").trim().slice(0, 4000);
     __ASSIST_FICHIERS__ = [];
@@ -260,8 +280,9 @@ function handleAssistant(p, ss) {
     if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
     if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
+    if (four === "gemini") return _assistQuestionGemini_(ss, sess, p, props, cle, texte, q);
     // Historique renvoyé tel quel par le client (blocs de réflexion et d'outils inclus, sans modification)
-    var messages = Array.isArray(p.messages) ? p.messages.slice() : [];
+    var messages = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "anthropic");
     if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
     messages.push({ role: "user", content: [{ type: "text", text: texte }] });
     logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", texte.slice(0, 300));
@@ -592,4 +613,120 @@ function _assistFiche_(ss, sess, qn) {
   }
   if (!blocs.length) return null;
   return { texte: blocs.length + " résultat" + (blocs.length > 1 ? "s" : "") + " pour « " + mots.join(" ") + " » :\n\n" + blocs.join("\n\n"), liens: liens.slice(0, 8) };
+}
+
+
+/* ═══════════ MOTEUR GOOGLE GEMINI (offre gratuite) — 18/12/2026 ═══════════
+   Même boucle d'outils que Claude (mêmes contrôles de droits via doPostInner_, mêmes traces dans l'Historique),
+   au format de l'API Gemini (generateContent : contents / parts / functionCall / functionResponse).
+   Choix de la direction (18/12/2026), en connaissance de cause : sur l'offre gratuite, Google peut utiliser
+   les questions et réponses pour améliorer ses produits (relecture humaine possible). Activer la facturation
+   sur le projet Google fait passer à l'offre payante, sans cet usage. Réservé à l'équipe (jamais aux étudiants). */
+
+// Historique : chaque moteur a son format. En cas de changement de moteur, on ne garde que les échanges en texte.
+function _assistHistoConvertir_(msgs, cible) {
+  if (!msgs.length) return msgs;
+  var estGemini = msgs.some(function (m) { return m && Array.isArray(m.parts); });
+  if ((cible === "gemini") === estGemini) return msgs;
+  var out = [];
+  msgs.forEach(function (m) {
+    if (!m) return;
+    var blocs = Array.isArray(m.parts) ? m.parts : (Array.isArray(m.content) ? m.content : [{ type: "text", text: String(m.content || "") }]);
+    var txt = blocs.filter(function (b) { return b && typeof b.text === "string" && !b.thought && (b.type === undefined || b.type === "text"); }).map(function (b) { return b.text; }).join("\n").trim();
+    if (!txt) return;
+    var role = (m.role === "model" || m.role === "assistant") ? "a" : "u";
+    var prec = out[out.length - 1];
+    if (prec && prec.r === role) prec.t += "\n" + txt; else out.push({ r: role, t: txt });
+  });
+  while (out.length && out[0].r !== "u") out.shift();
+  return out.map(function (x) {
+    return cible === "gemini" ? { role: x.r === "a" ? "model" : "user", parts: [{ text: x.t }] }
+                              : { role: x.r === "a" ? "assistant" : "user", content: [{ type: "text", text: x.t }] };
+  });
+}
+
+function _assistSchemaGemini_(sch) {
+  if (Array.isArray(sch)) return sch.map(_assistSchemaGemini_);
+  if (!sch || typeof sch !== "object") return sch;
+  var o = {};
+  Object.keys(sch).forEach(function (k) { if (k !== "additionalProperties") o[k] = _assistSchemaGemini_(sch[k]); });
+  return o;
+}
+function _assistOutilsGemini_() {
+  return [{ functionDeclarations: ASSIST_OUTILS.map(function (t) {
+    var d = { name: t.name, description: t.description };
+    if (t.input_schema && t.input_schema.properties && Object.keys(t.input_schema.properties).length) d.parameters = _assistSchemaGemini_(t.input_schema);
+    return d;
+  }) }];
+}
+
+function _assistAppelGemini_(cle, modele, contents) {
+  var rep = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modele) + ":generateContent", {
+    method: "post", contentType: "application/json", muteHttpExceptions: true,
+    headers: { "x-goog-api-key": cle },
+    payload: JSON.stringify({ systemInstruction: { parts: [{ text: ASSIST_SYSTEME }] }, contents: contents,
+      tools: _assistOutilsGemini_(), generationConfig: { maxOutputTokens: 8192 } })
+  });
+  var code = rep.getResponseCode(), corps = {};
+  try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
+  if (code !== 200) {
+    var m = (corps.error && corps.error.message) || ("HTTP " + code);
+    if (/API key not valid|API_KEY_INVALID/i.test(m) || code === 401 || code === 403) m = "clé API Gemini invalide ou non autorisée (à corriger dans Paramètres)";
+    else if (code === 429) m = "quota gratuit Gemini atteint (limite par minute ou par jour) : réessayez un peu plus tard";
+    else if (code === 404) m = "modèle Gemini « " + modele + " » introuvable";
+    else if (code >= 500) m = "service Gemini momentanément indisponible, réessayez dans une minute";
+    throw new Error(m);
+  }
+  return corps;
+}
+
+function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
+  var modele = _assistModele_(props);
+  var contents = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "gemini");
+  if (contents.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+  contents.push({ role: "user", parts: [{ text: texte }] });
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Gemini] " + texte.slice(0, 300));
+  var entree = 0, sortie = 0, outilsUtilises = [], fin = "", parts = [];
+  __ASSIST_FICHIERS__ = [];
+  try {
+    for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
+      var rep = _assistAppelGemini_(cle, modele, contents);
+      var um = rep.usageMetadata || {};
+      entree += Number(um.promptTokenCount) || 0;
+      sortie += (Number(um.candidatesTokenCount) || 0) + (Number(um.thoughtsTokenCount) || 0);
+      var cand = (rep.candidates || [])[0];
+      if (!cand || !cand.content) { fin = (cand && cand.finishReason) || (rep.promptFeedback && rep.promptFeedback.blockReason) || "VIDE"; parts = []; break; }
+      fin = cand.finishReason || "";
+      parts = cand.content.parts || [];
+      contents.push({ role: "model", parts: parts });   // renvoyé tel quel (signatures de réflexion comprises)
+      var appels = parts.filter(function (x) { return x.functionCall; });
+      if (!appels.length || tour === ASSIST_MAX_TOURS) break;
+      var reponses = appels.map(function (x) {
+        var fc = x.functionCall, inp = fc.args || {}, res, err = false;
+        try { res = _assistOutil_(ss, sess, p.sessionToken, fc.name, inp); }
+        catch (eO) { res = { erreur: String(eO.message || eO) }; err = true; }
+        if (res && (res.erreur || res.success === false)) err = true;
+        outilsUtilises.push(fc.name);
+        var ecriture = /^(ajouter|programmer)/.test(fc.name);
+        logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
+          "[Gemini] " + fc.name + " " + JSON.stringify(inp).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
+        var fr = { name: fc.name, response: err ? { erreur: _assistTronquer_(res) } : { resultat: _assistTronquer_(res) } };
+        if (fc.id) fr.id = fc.id;
+        return { functionResponse: fr };
+      });
+      contents.push({ role: "user", parts: reponses });
+    }
+  } catch (e) {
+    _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+    logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Gemini] " + String(e.message || e).slice(0, 200));
+    return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+  }
+  _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+  var txt = parts.filter(function (x) { return typeof x.text === "string" && !x.thought; }).map(function (x) { return x.text; }).join("\n").trim();
+  if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
+  else if (parts.some(function (x) { return x.functionCall; })) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
+  else if (!txt) txt = "(pas de réponse)";
+  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  var c2 = _assistConso_(ss, sess.ref);
+  return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__ });
 }

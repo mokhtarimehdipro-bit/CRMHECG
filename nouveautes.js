@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-14', date: '18/12/2026', titre: 'Assistant IA : moteur Google Gemini gratuit',
+    points: [
+      'L\'assistant peut fonctionner avec Google Gemini (offre gratuite) à la place de Claude Haiku : choix dans Paramètres › Assistant IA.',
+      'Avec l\'offre gratuite, des quotas par minute et par jour s\'appliquent : en cas de message « quota atteint », réessayez un peu plus tard.',
+      'L\'assistant reste réservé aux membres du personnel.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-13', date: '18/12/2026', titre: 'Assistant : beaucoup plus de réponses, toujours gratuites',
     points: [
       'Formateurs : « qui sont les formateurs en mathématiques ? », « formateurs de DSCG1A ».',

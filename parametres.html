@@ -90,9 +90,18 @@
             <!-- ═════ ASSISTANT IA : clé API, quotas, consommation ═════ -->
             <div class="mt-10 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                 <h2 class="text-xl font-black text-[#1A4E8A]">Assistant IA</h2>
-                <p class="text-xs text-gray-400 font-bold mt-1 mb-4">Bulle « Assistant IA » en bas à gauche de toutes les pages de l'équipe. Clé API Anthropic (console.anthropic.com › API Keys) facturée à l'usage — indépendante de tout abonnement Claude. Chaque question, outil et écriture est tracé dans l'Historique.</p>
+                <p class="text-xs text-gray-400 font-bold mt-1 mb-4">Bulle « Assistant IA » en bas à gauche de toutes les pages de l'équipe. Deux moteurs au choix : Anthropic Claude Haiku (clé payante à l'usage, console.anthropic.com) ou Google Gemini (clé gratuite, aistudio.google.com › Get API key). Réservé aux membres du personnel, jamais aux étudiants. Chaque question, outil et écriture est tracé dans l'Historique.</p>
+                <div class="flex flex-wrap gap-2 items-end mb-3">
+                    <div><label class="fl">Moteur utilisé</label><select id="aFour" class="in" style="max-width:320px" onchange="saveAssist({fournisseur: this.value})"><option value="anthropic">Anthropic — Claude Haiku (payant)</option><option value="gemini">Google — Gemini (offre gratuite)</option></select></div>
+                </div>
+                <p id="aAvertGemini" class="hidden text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-4">⚠ Offre gratuite Gemini : Google peut utiliser les questions et les réponses (données d'étudiants et de contacts comprises) pour améliorer ses produits, avec relecture humaine possible. Activer la facturation sur le projet Google supprime cet usage.</p>
+                <div class="flex flex-wrap gap-2 items-end mb-3">
+                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Gemini <span id="aCleGemAct" class="text-gray-400 font-normal"></span></label><input id="aCleGem" class="in font-mono" type="password" placeholder="AIza…" autocomplete="off"></div>
+                    <button class="btn pri" onclick="saveAssist({cleGemini: $('aCleGem').value})">Enregistrer la clé</button>
+                    <button class="btn gh" onclick="if(confirm('Supprimer la clé Gemini ?'))saveAssist({supprimerCleGemini:true})">Supprimer</button>
+                </div>
                 <div class="flex flex-wrap gap-2 items-end mb-5">
-                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API <span id="aCleAct" class="text-gray-400 font-normal"></span></label><input id="aCle" class="in font-mono" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
+                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API Anthropic <span id="aCleAct" class="text-gray-400 font-normal"></span></label><input id="aCle" class="in font-mono" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
                     <button class="btn pri" onclick="saveAssist({cle: $('aCle').value})">Enregistrer la clé</button>
                     <button class="btn gh" onclick="if(confirm('Supprimer la clé ? L\'assistant sera désactivé.'))saveAssist({supprimerCle:true})">Supprimer</button>
                 </div>
@@ -280,10 +289,13 @@ async function loadAssist() { const r = await api('assistant', { op: 'config' })
 async function saveAssist(extra) {
   const r = await api('assistant', Object.assign({ op: 'config' }, extra));
   if (!r.success) { toast(r.message, false); return; }
-  A = r; $('aCle').value = ''; renderAssist(); toast('Assistant mis à jour');
+  A = r; $('aCle').value = ''; $('aCleGem').value = ''; renderAssist(); toast('Assistant mis à jour');
 }
 function renderAssist() {
-  $('aCleAct').textContent = A.cle ? '(active : ' + A.cle + ')' : '(aucune — assistant désactivé)';
+  $('aCleAct').textContent = A.cle ? '(enregistrée : ' + A.cle + ')' : '(aucune)';
+  $('aCleGemAct').textContent = A.cleGemini ? '(enregistrée : ' + A.cleGemini + ')' : '(aucune)';
+  $('aFour').value = A.fournisseur || 'anthropic';
+  $('aAvertGemini').classList.toggle('hidden', A.fournisseur !== 'gemini');
   const conso = {}; (A.conso || []).forEach(c => conso[c.ref] = c);
   const k = n => (Math.round((n || 0) / 100) / 10).toLocaleString('fr-FR') + ' k';
   const membres = S.data.slice().sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
