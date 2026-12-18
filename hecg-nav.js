@@ -132,3 +132,77 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer);
   else demarrer();
 })();
+
+/* ── Assistant IA (assistant.gs) : bulle en bas à gauche sur toutes les pages de l'équipe ── */
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec';
+  var u = {};
+  try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
+  if (!u.sessionToken || !u.role || u.role === 'Etudiant') return;
+  var CLE = 'hecg_assistant_conv';
+  var conv = { messages: [], affichage: [] };
+  try { conv = JSON.parse(sessionStorage.getItem(CLE) || 'null') || conv; } catch (e) {}
+  function sauver() { try { sessionStorage.setItem(CLE, JSON.stringify(conv)); } catch (e) { conv.messages = []; } }
+  function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function md(t) {
+    return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/^#{1,4} (.+)$/gm, '<b>$1</b>').replace(/^[-•] (.+)$/gm, '<div style="padding-left:12px">• $1</div>')
+      .replace(/\n/g, '<br>').replace(/<\/div><br>/g, '</div>');
+  }
+  function appel(corps) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'assistant', sessionToken: u.sessionToken }, corps)) }).then(function (r) { return r.json(); });
+  }
+  function monter() {
+    if (document.getElementById('hecgAssistBtn') || window.HECG_DROITS && window.HECG_DROITS.assistant === 'aucun') return;
+    var st = document.createElement('style');
+    st.textContent = '#hecgAssistBtn{position:fixed;left:18px;bottom:18px;z-index:9990;background:#1A4E8A;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:700 13px system-ui;box-shadow:0 6px 20px rgba(26,78,138,.35);cursor:pointer}'
+      + '#hecgAssistBtn:hover{background:#163f70}#hecgAssist{position:fixed;left:18px;bottom:70px;z-index:9991;width:390px;max-width:calc(100vw - 36px);height:560px;max-height:calc(100vh - 100px);background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.28);display:none;flex-direction:column;overflow:hidden;font:14px system-ui;color:#1e293b}'
+      + '#hecgAssist .ha-tete{background:#1A4E8A;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:8px}#hecgAssist .ha-tete b{flex:1}#hecgAssist .ha-tete button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:4px 9px;font:600 11px system-ui;cursor:pointer}'
+      + '#hecgAssist .ha-fil{flex:1;overflow:auto;padding:12px;background:#f8fafc}#hecgAssist .ha-m{max-width:88%;margin:0 0 9px;padding:8px 11px;border-radius:12px;line-height:1.45;word-wrap:break-word}'
+      + '#hecgAssist .ha-u{margin-left:auto;background:#1A4E8A;color:#fff;border-bottom-right-radius:4px}#hecgAssist .ha-a{background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:4px}#hecgAssist .ha-err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}'
+      + '#hecgAssist .ha-pied{border-top:1px solid #e2e8f0;padding:8px;display:flex;gap:6px}#hecgAssist textarea{flex:1;resize:none;border:1px solid #cbd5e1;border-radius:10px;padding:7px 9px;font:14px system-ui;height:40px}'
+      + '#hecgAssist .ha-env{background:#F26522;color:#fff;border:0;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}#hecgAssist .ha-env:disabled{opacity:.5}#hecgAssist .ha-quota{font-size:11px;color:#64748b;padding:0 12px 6px}';
+    document.head.appendChild(st);
+    var b = document.createElement('button'); b.id = 'hecgAssistBtn'; b.textContent = 'Assistant IA'; b.onclick = basculer;
+    var p = document.createElement('div'); p.id = 'hecgAssist';
+    p.innerHTML = '<div class="ha-tete"><b>Assistant IA du CRM</b><button id="haNouv" title="Effacer la conversation">Nouvelle</button><button id="haFerm">Fermer</button></div>'
+      + '<div class="ha-fil" id="haFil"></div><div class="ha-pied"><textarea id="haTxt" placeholder="Ex. : quels étudiants de BTS CG 1 Aix sont sans alternance ?"></textarea><button class="ha-env" id="haEnv">Envoyer</button></div><div class="ha-quota" id="haQuota"></div>';
+    document.body.appendChild(b); document.body.appendChild(p);
+    document.getElementById('haFerm').onclick = basculer;
+    document.getElementById('haNouv').onclick = function () { conv = { messages: [], affichage: [] }; sauver(); rendre(); };
+    document.getElementById('haEnv').onclick = envoyer;
+    document.getElementById('haTxt').onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); envoyer(); } };
+  }
+  var etatCharge = false;
+  function basculer() {
+    var p = document.getElementById('hecgAssist'), ouvert = p.style.display === 'flex';
+    p.style.display = ouvert ? 'none' : 'flex';
+    if (!ouvert) { rendre(); document.getElementById('haTxt').focus(); if (!etatCharge) { etatCharge = true; appel({ op: 'etat' }).then(majQuota).catch(function () {}); } }
+  }
+  function majQuota(r) {
+    if (!r || !r.success) return;
+    var el = document.getElementById('haQuota');
+    if (r.actif === false) { el.textContent = 'Assistant pas encore activé (clé API à saisir dans Paramètres).'; return; }
+    el.textContent = 'Ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons · tout est tracé dans l\'Historique';
+  }
+  function rendre(enCours) {
+    var f = document.getElementById('haFil'); if (!f) return;
+    var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Je peux retrouver un étudiant, une entreprise, une offre ou une alerte, résumer un dossier, rédiger un mail, ou ajouter une note / une alerte sur demande.</div>';
+    conv.affichage.forEach(function (m) { h += '<div class="ha-m ' + (m.r === 'u' ? 'ha-u">' + esc(m.t).replace(/\n/g, '<br>') : (m.r === 'e' ? 'ha-err">' : 'ha-a">') + md(m.t)) + '</div>'; });
+    if (enCours) h += '<div class="ha-m ha-a" style="color:#64748b">Recherche en cours…</div>';
+    f.innerHTML = h; f.scrollTop = f.scrollHeight;
+  }
+  function envoyer() {
+    var t = document.getElementById('haTxt'), btn = document.getElementById('haEnv'), q = t.value.trim();
+    if (!q || btn.disabled) return;
+    t.value = ''; btn.disabled = true;
+    conv.affichage.push({ r: 'u', t: q }); rendre(true);
+    appel({ op: 'question', texte: q, messages: conv.messages }).then(function (r) {
+      if (r.success) { conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); majQuota({ success: true, utilises: r.utilises, quota: r.quota }); }
+      else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
+    }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
+      .then(function () { btn.disabled = false; sauver(); rendre(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(monter, 300); });
+  else setTimeout(monter, 300);
+})();

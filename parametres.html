@@ -22,7 +22,7 @@
       .btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
       tr.revoque td{background:#fafafa;color:#9ca3af}
     </style>
-<script src="hecg-nav.js?v=3"></script>
+<script src="hecg-nav.js?v=4"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
     <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -86,6 +86,18 @@
                 </div>
                 <div id="dGrille"><p class="text-sm text-gray-400">Chargement…</p></div>
             </div>
+
+            <!-- ═════ ASSISTANT IA : clé API, quotas, consommation ═════ -->
+            <div class="mt-10 bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                <h2 class="text-xl font-black text-[#1A4E8A]">Assistant IA</h2>
+                <p class="text-xs text-gray-400 font-bold mt-1 mb-4">Bulle « Assistant IA » en bas à gauche de toutes les pages de l'équipe. Clé API Anthropic (console.anthropic.com › API Keys) facturée à l'usage — indépendante de tout abonnement Claude. Chaque question, outil et écriture est tracé dans l'Historique.</p>
+                <div class="flex flex-wrap gap-2 items-end mb-5">
+                    <div class="flex-1 min-w-[260px]"><label class="fl">Clé API <span id="aCleAct" class="text-gray-400 font-normal"></span></label><input id="aCle" class="in font-mono" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
+                    <button class="btn pri" onclick="saveAssist({cle: $('aCle').value})">Enregistrer la clé</button>
+                    <button class="btn gh" onclick="if(confirm('Supprimer la clé ? L\'assistant sera désactivé.'))saveAssist({supprimerCle:true})">Supprimer</button>
+                </div>
+                <div id="aTable"><p class="text-sm text-gray-400">Chargement…</p></div>
+            </div>
         </div>
     </main>
 
@@ -115,7 +127,7 @@ async function load() {
   const r = await api('getAccesEquipe');
   if (!r.success) { $('tbody').innerHTML = `<tr><td colspan="7" class="p-10 text-center text-red-400 font-bold">${esc(r.message)}</td></tr>`; return; }
   S = r;
-  loadDroits();
+  loadDroits(); loadAssist();
   $('fRole').innerHTML = '<option value="">Tous les rôles CRM</option>' + r.rolesCrm.map(x => `<option>${esc(x)}</option>`).join('');
   render();
 }
@@ -261,6 +273,27 @@ async function saveDroits() {
   toast(r.changes ? 'Droits enregistrés (' + r.changes + ' changement(s)) — effectifs sous 5 minutes' : 'Aucun changement');
   D.edit = {}; loadDroits();
 }
+
+// ── Assistant IA ──
+let A = {};
+async function loadAssist() { const r = await api('assistant', { op: 'config' }); if (r.success) { A = r; renderAssist(); } else $('aTable').innerHTML = `<p class="text-sm text-red-500 font-bold">${esc(r.message)}</p>`; }
+async function saveAssist(extra) {
+  const r = await api('assistant', Object.assign({ op: 'config' }, extra));
+  if (!r.success) { toast(r.message, false); return; }
+  A = r; $('aCle').value = ''; renderAssist(); toast('Assistant mis à jour');
+}
+function renderAssist() {
+  $('aCleAct').textContent = A.cle ? '(active : ' + A.cle + ')' : '(aucune — assistant désactivé)';
+  const conso = {}; (A.conso || []).forEach(c => conso[c.ref] = c);
+  const k = n => (Math.round((n || 0) / 100) / 10).toLocaleString('fr-FR') + ' k';
+  const membres = S.data.slice().sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'));
+  $('aTable').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-[10px] uppercase tracking-widest text-gray-400 text-left"><th class="p-2">Membre</th><th class="p-2">Jetons utilisés (${esc(A.mois)})</th><th class="p-2">Questions</th><th class="p-2">Quota mensuel (vide = ${k(A.quotaDefaut)})</th></tr></thead><tbody>
+    ${membres.map(m => { const c = conso[m.ref] || {}, q = (A.quotas || {})[m.ref]; const lim = q === undefined ? A.quotaDefaut : q;
+      return `<tr class="border-t border-gray-100"><td class="p-2 font-bold">${esc(m.prenom + ' ' + m.nom)}</td><td class="p-2 ${c.jetons >= lim ? 'text-red-600 font-black' : ''}">${k(c.jetons)}</td><td class="p-2">${c.questions || 0}</td>
+      <td class="p-2"><input class="in aQ" style="max-width:150px" data-ref="${esc(m.ref)}" value="${q === undefined ? '' : q}" placeholder="${A.quotaDefaut}" inputmode="numeric"></td></tr>`; }).join('')}</tbody></table>
+    <div class="flex justify-between items-center mt-3"><p class="text-xs text-gray-400">Modèle : ${esc(A.modele)} · un quota de 0 bloque l'assistant pour ce membre ; le droit « Assistant IA » de la console permet aussi de le masquer.</p><button class="btn ora" onclick="saveQuotas()">Enregistrer les quotas</button></div>`;
+}
+function saveQuotas() { const q = {}; document.querySelectorAll('.aQ').forEach(i => q[i.dataset.ref] = i.value.trim()); saveAssist({ quotas: q }); }
 
 async function setAcces(ref, revoquer) {
   const m = S.data.find(x => x.ref === ref); if (!m) return;

@@ -314,6 +314,8 @@ function doPostInner_(e) {
       case "getMdpMembre":       return handleGetMdpMembre(params, ss);
       // --- CV HECG intégré (voir cv.gs) ---
       case "cv":                 return handleCv(params, ss);
+      // --- ASSISTANT IA (voir assistant.gs) ---
+      case "assistant":          return handleAssistant(params, ss);
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
       case "getApparence":     return handleGetApparence(params, ss);

@@ -1,0 +1,260 @@
+/* ═══════════ ASSISTANT IA du CRM (18/12/2026) ═══════════
+   Agent conversationnel pour l'équipe : répond aux questions sur le CRM et exécute des tâches simples
+   via des outils. API Anthropic (Messages API, appel HTTP — pas de SDK en Apps Script), modèle claude-opus-5-5.
+   - Clé API : propriété de script ANTHROPIC_API_KEY, saisie dans Paramètres (compte maître) — jamais renvoyée.
+   - Quota mensuel de jetons par membre (ASSIST_QUOTAS, défaut ASSIST_QUOTA_DEFAUT) ; conso dans la feuille ASSISTANT_CONSO.
+   - Chaque question, chaque outil appelé et chaque écriture est tracé dans l'Historique (logAction « Assistant IA — … »).
+   - Les outils passent par doPostInner_ avec le jeton de session de l'utilisateur : mêmes contrôles de droits
+     (console des droits, rôle) que s'il cliquait lui-même. Réservé à l'équipe (jamais aux étudiants). */
+
+var ASSIST_MODELE = "claude-opus-5-5";
+var ASSIST_QUOTA_DEFAUT = 300000;          // jetons / mois / membre
+var ASSIST_MAX_TOURS = 8;                  // appels d'outils max par question
+var ASSIST_FEUILLE = "ASSISTANT_CONSO", ASSIST_H = ["Mois", "Réf", "Nom", "Jetons entrée", "Jetons sortie", "Questions", "Dernière utilisation"];
+
+var ASSIST_SYSTEME = [
+  "Tu es l'assistant IA du CRM de HECG (Hautes Études de Comptabilité et de Gestion, école en alternance à Marseille et Aix-en-Provence : BTS CG, DCG, DSCG, Bachelor).",
+  "Tu aides les membres de l'équipe (commerciaux, pédagogie, vie scolaire, direction) : retrouver un étudiant, une entreprise, une offre, une alerte ou une tâche, résumer un dossier, rédiger un mail, et faire des actions simples dans le CRM.",
+  "Règles :",
+  "- Réponds en français, de façon brève et concrète. Utilise des listes courtes quand il y a plusieurs éléments.",
+  "- Pour toute donnée du CRM, utilise les outils : n'invente jamais un nom, un chiffre, une date ou un identifiant. Si un outil ne renvoie rien, dis-le.",
+  "- Les outils d'écriture (ajouter une note, programmer une alerte, noter un échange entreprise) ne s'utilisent que si l'utilisateur te l'a demandé explicitement dans son message. Récapitule ensuite ce que tu as écrit.",
+  "- Si un outil refuse l'accès, explique que le droit manque et propose de contacter m.mokhtari@hecg.fr.",
+  "- Les données sont personnelles (étudiants, contacts) : ne les recopie que si c'est utile à la demande.",
+  "- Les identifiants : étudiants = colonne id (ex. ETU-…), entreprises = id (ex. ENT_…). Cherche d'abord par nom pour obtenir l'id."
+].join("\n");
+
+var ASSIST_OUTILS = [
+  { name: "chercher_etudiants", description: "Cherche des étudiants par nom, prénom, classe, campus, statut, entreprise ou mail (texte libre, sans accents requis). Renvoie au plus 40 fiches résumées avec leur id.",
+    input_schema: { type: "object", properties: { recherche: { type: "string", description: "Texte à chercher (ex. « Dupont », « BTS CG 1 Aix », « sans alternance »)" }, sans_alternance: { type: "boolean", description: "true pour ne garder que les étudiants sans alternance" } }, required: ["recherche"], additionalProperties: false } },
+  { name: "dossier_etudiant", description: "Dossier complet d'un étudiant (fiche, carnet de route, offres partagées, alternance) à partir de son id.",
+    input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
+  { name: "chercher_entreprises", description: "Cherche des entreprises partenaires par nom, ville ou contact. Renvoie au plus 30 entreprises avec id, ville, contacts, alternants.",
+    input_schema: { type: "object", properties: { recherche: { type: "string" } }, required: ["recherche"], additionalProperties: false } },
+  { name: "dossier_entreprise", description: "Fiche détaillée d'une entreprise (contacts, alternants, historique des échanges) à partir de son id.",
+    input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
+  { name: "chercher_offres", description: "Cherche des offres d'alternance par mot-clé (poste, entreprise, lieu). Par défaut seulement les offres non obsolètes. Renvoie au plus 30 offres.",
+    input_schema: { type: "object", properties: { recherche: { type: "string" }, inclure_obsoletes: { type: "boolean" } }, required: ["recherche"], additionalProperties: false } },
+  { name: "statistiques", description: "Chiffres globaux : inscrits, préinscrits, prospects, sortis, avec ou sans alternance, partenaires, offres actives.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "alertes_a_venir", description: "Alertes et relances programmées (étudiants et entreprises) encore à faire.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "ajouter_note_etudiant", description: "ÉCRITURE — ajoute une note au carnet de route d'un étudiant. Seulement sur demande explicite.",
+    input_schema: { type: "object", properties: { id: { type: "string" }, texte: { type: "string" }, visible_etudiant: { type: "boolean", description: "La note est-elle visible par l'étudiant (défaut false)" } }, required: ["id", "texte"], additionalProperties: false } },
+  { name: "programmer_alerte_etudiant", description: "ÉCRITURE — programme une alerte/relance sur un étudiant. Seulement sur demande explicite.",
+    input_schema: { type: "object", properties: { id: { type: "string" }, date: { type: "string", description: "Date AAAA-MM-JJ" }, message: { type: "string" } }, required: ["id", "date", "message"], additionalProperties: false } },
+  { name: "ajouter_echange_entreprise", description: "ÉCRITURE — ajoute un échange (note de suivi) sur une entreprise. Seulement sur demande explicite.",
+    input_schema: { type: "object", properties: { id: { type: "string" }, texte: { type: "string" } }, required: ["id", "texte"], additionalProperties: false } }
+];
+
+function _assistNorm_(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim(); }
+function _assistMois_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM"); }
+function _assistQuotas_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("ASSIST_QUOTAS") || "{}"); } catch (e) { return {}; } }
+function _assistQuotaDe_(ref) { var q = _assistQuotas_()[ref]; return q === undefined || q === null || q === "" ? ASSIST_QUOTA_DEFAUT : Number(q); }
+function _assistConso_(ss, ref) {
+  var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_();
+  if (!ws || ws.getLastRow() < 2) return { ligne: 0, entree: 0, sortie: 0, questions: 0 };
+  var d = ws.getRange(2, 1, ws.getLastRow() - 1, 6).getValues();
+  for (var i = 0; i < d.length; i++) if (String(d[i][0]) === mois && String(d[i][1]) === String(ref))
+    return { ligne: i + 2, entree: Number(d[i][3]) || 0, sortie: Number(d[i][4]) || 0, questions: Number(d[i][5]) || 0 };
+  return { ligne: 0, entree: 0, sortie: 0, questions: 0 };
+}
+function _assistAjouterConso_(ss, ref, nom, entree, sortie) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    var ws = _pilFeuille_(ss, ASSIST_FEUILLE, ASSIST_H), c = _assistConso_(ss, ref), now = new Date();
+    if (c.ligne) ws.getRange(c.ligne, 4, 1, 4).setValues([[c.entree + entree, c.sortie + sortie, c.questions + 1, now]]);
+    else ws.appendRow([_assistMois_(), ref, nom, entree, sortie, 1, now]);
+  } catch (e) { console.warn("conso assistant : " + e); }
+  finally { try { lock.releaseLock(); } catch (eL) {} }
+}
+
+// Appel interne d'une action du CRM avec la session de l'utilisateur (mêmes contrôles que l'interface)
+function _assistAction_(token, action, extra) {
+  var corps = Object.assign({ action: action, sessionToken: token, _page: "assistant" }, extra || {});
+  var out = doPostInner_({ postData: { contents: JSON.stringify(corps) } });
+  try { return JSON.parse(out.getContent()); } catch (e) { return { success: false, message: "Réponse illisible" }; }
+}
+function _assistTronquer_(obj, max) {
+  var s = typeof obj === "string" ? obj : JSON.stringify(obj);
+  max = max || 24000;
+  return s.length > max ? s.slice(0, max) + "\n[… résultat tronqué : " + s.length + " caractères au total. Affine la recherche si besoin.]" : s;
+}
+
+function _assistOutil_(ss, sess, token, nom, inp) {
+  var q = _assistNorm_(inp.recherche), mots = q.split(/\s+/).filter(Boolean);
+  var contient = function (txt) { var t = _assistNorm_(txt); return mots.every(function (m) { return t.indexOf(m) !== -1; }); };
+  var refus = function (action) { return _droitsControle_(ss, sess, action, { _page: "assistant" }); };
+  var r;
+  switch (nom) {
+    case "chercher_etudiants": {
+      if ((r = refus("getDashboardData"))) return { erreur: "Accès refusé : " + r };
+      var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), res = [];
+      for (var i = 1; i < d.length && res.length < 40; i++) {
+        if (!d[i][0]) continue;
+        var alt = String(d[i][13] || "").toLowerCase().indexOf("alternance") !== -1;
+        if (inp.sans_alternance && alt) continue;
+        var blob = [d[i][0], d[i][2], d[i][3], d[i][4], d[i][13], d[i][14], d[i][20], d[i][21], d[i][22], d[i][26]].join(" ");
+        if (mots.length && !contient(blob)) continue;
+        res.push({ id: d[i][0], nom: d[i][2], prenom: d[i][3], mail: d[i][4], classe: d[i][14], campus: d[i][22], statut: d[i][13], typologie: d[i][20], entreprise: d[i][21] });
+      }
+      return { nombre: res.length, etudiants: res };
+    }
+    case "dossier_etudiant":
+      return _assistAction_(token, "getStudentDetails", { targetId: inp.id });
+    case "chercher_entreprises": {
+      if ((r = refus("getPartners"))) return { erreur: "Accès refusé : " + r };
+      var p = getSheetSafe(ss, "Partenariat").getDataRange().getValues(), ents = {}, ordre = [];
+      for (var j = 1; j < p.length; j++) {
+        var id = String(p[j][1] || "").trim(); if (!id) continue;
+        if (!ents[id]) { ents[id] = { id: id, nom: String(p[j][2] || ""), contacts: [], blob: "" }; ordre.push(id); }
+        ents[id].contacts.push([p[j][4], p[j][3], p[j][13], p[j][6], p[j][5]].filter(String).join(" · "));
+        ents[id].blob += " " + p[j].join(" ");
+      }
+      var out = ordre.filter(function (k) { return !mots.length || contient(ents[k].nom + " " + ents[k].blob); }).slice(0, 30)
+        .map(function (k) { return { id: k, nom: ents[k].nom, contacts: ents[k].contacts.slice(0, 5) }; });
+      return { nombre: out.length, entreprises: out };
+    }
+    case "dossier_entreprise":
+      return _assistAction_(token, "getPartnerDetails", { targetId: inp.id });
+    case "chercher_offres": {
+      if ((r = refus("getOffres"))) return { erreur: "Accès refusé : " + r };
+      var o = getSheetSafe(ss, "OFFRES").getDataRange().getValues(), offres = [];
+      for (var k = o.length - 1; k >= 1 && offres.length < 30; k--) {
+        if (!o[k][0]) continue;
+        var qual = String(o[k][9] || "");
+        if (!inp.inclure_obsoletes && /obsol/i.test(qual)) continue;
+        if (mots.length && !contient([o[k][4], o[k][5], o[k][14], o[k][15], o[k][3]].join(" "))) continue;
+        offres.push({ id: o[k][0], poste: o[k][14], entreprise: o[k][4], lieu: o[k][5], date: o[k][2] instanceof Date ? Utilities.formatDate(o[k][2], Session.getScriptTimeZone(), "dd/MM/yyyy") : String(o[k][2]), source: o[k][3], qualite: qual, partage: o[k][13], url: o[k][1] });
+      }
+      return { nombre: offres.length, offres: offres };
+    }
+    case "statistiques": {
+      var st = _assistAction_(token, "getStats", {});
+      if (!st || st.success === false) return st;
+      var compte = {}; Object.keys(st).forEach(function (c) { if (Array.isArray(st[c])) compte[c] = st[c].length; });
+      ["inscrits", "preinscrits"].forEach(function (c) { if (Array.isArray(st[c])) compte[c + "_avec_alternance"] = st[c].filter(function (e) { return e.aAlternance; }).length; });
+      return compte;
+    }
+    case "alertes_a_venir":
+      return _assistAction_(token, "getAllAlerts", {});
+    case "ajouter_note_etudiant":
+      return _assistAction_(token, "addNote", { targetId: inp.id, contenu: inp.texte, visibleEtudiant: inp.visible_etudiant === true, idAuteur: sess.nom + " (assistant IA)", roleAuteur: sess.role });
+    case "programmer_alerte_etudiant":
+      return _assistAction_(token, "setStudentAlert", { targetId: inp.id, date: inp.date, message: inp.message, frequence: "Unique", destinataire: sess.email, idAuteur: sess.nom + " (assistant IA)", roleAuteur: sess.role });
+    case "ajouter_echange_entreprise":
+      return _assistAction_(token, "addPartnerNote", { id_entreprise: inp.id, texte: inp.texte, idAuteur: sess.nom + " (assistant IA)", roleAuteur: sess.role });
+  }
+  return { erreur: "Outil inconnu : " + nom };
+}
+
+function _assistAppelApi_(cle, messages) {
+  var rep = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
+    method: "post", contentType: "application/json", muteHttpExceptions: true,
+    headers: { "x-api-key": cle, "anthropic-version": "2026-10-21", "anthropic-beta": "server-side-fallback-2026-07-01" },
+    payload: JSON.stringify({ model: ASSIST_MODELE, max_tokens: 16000, system: ASSIST_SYSTEME, tools: ASSIST_OUTILS,
+      output_config: { effort: "medium" }, fallbacks: "default", messages: messages })
+  });
+  var code = rep.getResponseCode(), corps = {};
+  try { corps = JSON.parse(rep.getContentText()); } catch (e) {}
+  if (code !== 200) {
+    var m = (corps.error && corps.error.message) || ("HTTP " + code);
+    if (code === 401) m = "clé API invalide (à corriger dans Paramètres)";
+    else if (code === 429) m = "trop de demandes simultanées, réessayez dans une minute";
+    else if (/credit balance/i.test(m)) m = "crédit API épuisé sur le compte Anthropic";
+    throw new Error(m);
+  }
+  return corps;
+}
+
+/** Point d'entrée : { op: "etat" | "question" | "config", ... } */
+function handleAssistant(p, ss) {
+  var sess = _validateSession(ss, p.sessionToken);
+  if (!sess || sess.role === "Etudiant") return createJsonResponse({ success: false, message: "Réservé à l'équipe." });
+  var op = String(p.op || "etat"), props = PropertiesService.getScriptProperties();
+  var maitre = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
+
+  if (op === "etat") {
+    var c = _assistConso_(ss, sess.ref), quota = _assistQuotaDe_(sess.ref);
+    return createJsonResponse({ success: true, actif: !!props.getProperty("ANTHROPIC_API_KEY"), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: ASSIST_MODELE });
+  }
+
+  if (op === "config") {   // compte maître : clé, quotas, consommation de l'équipe
+    if (!maitre) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+    var cleAct = props.getProperty("ANTHROPIC_API_KEY") || "";
+    if (p.cle !== undefined && String(p.cle).trim()) {
+      var nv = String(p.cle).trim();
+      if (!/^sk-ant-/.test(nv)) return createJsonResponse({ success: false, message: "Une clé API Anthropic commence par « sk-ant- »." });
+      props.setProperty("ANTHROPIC_API_KEY", nv); cleAct = nv;
+      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Anthropic enregistrée (…" + nv.slice(-4) + ")");
+    }
+    if (p.supprimerCle) { props.deleteProperty("ANTHROPIC_API_KEY"); cleAct = ""; logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Anthropic supprimée (assistant désactivé)"); }
+    if (p.quotas && typeof p.quotas === "object") {
+      var qs = _assistQuotas_(), chg = [];
+      Object.keys(p.quotas).forEach(function (ref) {
+        var v = p.quotas[ref];
+        if (v === "" || v === null) { if (qs[ref] !== undefined) { delete qs[ref]; chg.push(ref + " → défaut"); } }
+        else if (!isNaN(Number(v)) && Number(v) >= 0 && Number(qs[ref]) !== Number(v)) { qs[ref] = Number(v); chg.push(ref + " → " + Number(v)); }
+      });
+      props.setProperty("ASSIST_QUOTAS", JSON.stringify(qs));
+      if (chg.length) logAction(sess.nom, sess.role, "Modification", "Assistant IA — Quotas", "", "Quotas de jetons modifiés : " + chg.join(", "));
+    }
+    var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_(), conso = [];
+    if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
+    return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: ASSIST_MODELE });
+  }
+
+  if (op === "question") {
+    var cle = props.getProperty("ANTHROPIC_API_KEY");
+    if (!cle) return createJsonResponse({ success: false, message: "L'assistant n'est pas encore activé (clé API à saisir dans Paramètres par m.mokhtari@hecg.fr)." });
+    var co = _assistConso_(ss, sess.ref), q = _assistQuotaDe_(sess.ref);
+    if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
+    var texte = String(p.texte || "").trim().slice(0, 4000);
+    if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
+    // Historique renvoyé tel quel par le client (blocs de réflexion et d'outils inclus, sans modification)
+    var messages = Array.isArray(p.messages) ? p.messages.slice() : [];
+    if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+    messages.push({ role: "user", content: [{ type: "text", text: texte }] });
+    logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", texte.slice(0, 300));
+    var entree = 0, sortie = 0, outilsUtilises = [], reponse = null;
+    try {
+      for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
+        reponse = _assistAppelApi_(cle, messages);
+        entree += (reponse.usage && (reponse.usage.input_tokens + (reponse.usage.cache_read_input_tokens || 0) + (reponse.usage.cache_creation_input_tokens || 0))) || 0;
+        sortie += (reponse.usage && reponse.usage.output_tokens) || 0;
+        messages.push({ role: "assistant", content: reponse.content });
+        if (reponse.stop_reason === "refusal") break;
+        if (reponse.stop_reason !== "tool_use") break;
+        if (tour === ASSIST_MAX_TOURS) break;
+        var resultats = [];
+        reponse.content.forEach(function (b) {
+          if (b.type !== "tool_use") return;
+          var res, err = false;
+          try { res = _assistOutil_(ss, sess, p.sessionToken, b.name, b.input || {}); }
+          catch (eO) { res = { erreur: String(eO.message || eO) }; err = true; }
+          if (res && (res.erreur || res.success === false)) err = true;
+          outilsUtilises.push(b.name);
+          var ecriture = /^(ajouter|programmer)/.test(b.name);
+          logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String((b.input || {}).id || ""),
+            b.name + " " + JSON.stringify(b.input || {}).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
+          resultats.push({ type: "tool_result", tool_use_id: b.id, content: _assistTronquer_(res), is_error: err });
+        });
+        messages.push({ role: "user", content: resultats });
+      }
+    } catch (e) {
+      _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+      logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", String(e.message || e).slice(0, 200));
+      return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+    }
+    _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
+    var txt = (reponse && reponse.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("\n").trim();
+    if (reponse && reponse.stop_reason === "refusal") txt = "Je ne peux pas répondre à cette demande.";
+    else if (reponse && reponse.stop_reason === "tool_use") txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
+    else if (!txt) txt = "(pas de réponse)";
+    logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+    var c2 = _assistConso_(ss, sess.ref);
+    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q });
+  }
+  return createJsonResponse({ success: false, message: "Opération inconnue." });
+}
