@@ -17,7 +17,8 @@
     { href: 'pilotage.html',     label: 'Pilotage Workspace', match: ['pilotage'], mod: 'pilotage', id: 'navPilotage', si: function (u) { return MAITRES_PILOTAGE.indexOf(String(u.email || '').toLowerCase()) !== -1; } },
     { href: 'historique.html',   label: 'Historique',   match: ['historique'], mod: 'historique', id: 'navHistorique', si: function (u) { return u.role === 'Administrateur'; } },
     { href: 'parametres.html',   label: 'Paramètres',   match: ['parametres'], id: 'navParametres', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
-    { href: 'trophees.html',     label: 'Trophées',     match: ['trophees'], id: 'navTrophees', si: function (u) { return !!u.email; }, badge: true }
+    { href: 'trophees.html',     label: 'Trophées',     match: ['trophees'], id: 'navTrophees', si: function (u) { return !!u.email; }, badge: true },
+    { href: 'guide.html',        label: 'Guides',       match: ['guide'] }
   ];
 
   function css() {
@@ -155,8 +156,8 @@
   function monter() {
     if (document.getElementById('hecgAssistBtn') || window.HECG_DROITS && window.HECG_DROITS.assistant === 'aucun') return;
     var st = document.createElement('style');
-    st.textContent = '#hecgAssistBtn{position:fixed;left:18px;bottom:18px;z-index:9990;background:#1A4E8A;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:700 13px system-ui;box-shadow:0 6px 20px rgba(26,78,138,.35);cursor:pointer}'
-      + '#hecgAssistBtn:hover{background:#163f70}#hecgAssist{position:fixed;left:18px;bottom:70px;z-index:9991;width:390px;max-width:calc(100vw - 36px);height:560px;max-height:calc(100vh - 100px);background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.28);display:none;flex-direction:column;overflow:hidden;font:14px system-ui;color:#1e293b}'
+    st.textContent = '#hecgAssistBtn{position:fixed;left:76px;bottom:22px;z-index:9990;background:#1A4E8A;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:700 13px system-ui;box-shadow:0 6px 20px rgba(26,78,138,.35);cursor:pointer}'
+      + '#hecgAssistBtn:hover{background:#163f70}#hecgAssist{position:fixed;left:76px;bottom:72px;z-index:9991;width:390px;max-width:calc(100vw - 94px);height:560px;max-height:calc(100vh - 100px);background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.28);display:none;flex-direction:column;overflow:hidden;font:14px system-ui;color:#1e293b}'
       + '#hecgAssist .ha-tete{background:#1A4E8A;color:#fff;padding:11px 14px;display:flex;align-items:center;gap:8px}#hecgAssist .ha-tete b{flex:1}#hecgAssist .ha-tete button{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:8px;padding:4px 9px;font:600 11px system-ui;cursor:pointer}'
       + '#hecgAssist .ha-fil{flex:1;overflow:auto;padding:12px;background:#f8fafc}#hecgAssist .ha-m{max-width:88%;margin:0 0 9px;padding:8px 11px;border-radius:12px;line-height:1.45;word-wrap:break-word}'
       + '#hecgAssist .ha-u{margin-left:auto;background:#1A4E8A;color:#fff;border-bottom-right-radius:4px}#hecgAssist .ha-a{background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:4px}#hecgAssist .ha-err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}'
@@ -205,4 +206,52 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(monter, 300); });
   else setTimeout(monter, 300);
+})();
+
+/* ── Nouveautés (nouveautes.js) : affichées une fois à chaque membre après une mise à jour ── */
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec';
+  var u = {};
+  try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
+  if (!u.sessionToken || !u.role || u.role === 'Etudiant') return;
+  var CLE = 'hecg_nouv_vu_' + (u.ref || '');
+  function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function titreGuide(id) { var g = (window.HECG_GUIDES || []).filter(function (x) { return x.id === id; })[0]; return g ? g.titre + ' (v' + g.version + ')' : id; }
+  function afficher(tout) {
+    var N = window.HECG_NOUVEAUTES || [], vu = localStorage.getItem(CLE) || '';
+    var liste = tout ? N.slice(0, 5) : N.filter(function (n) { return n.id > vu; });
+    if (!liste.length || document.getElementById('hecgNouv')) return;
+    var o = document.createElement('div'); o.id = 'hecgNouv';
+    o.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:10010;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
+    o.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:600px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 30px 70px rgba(15,23,42,.35)">'
+      + '<div style="background:#1A4E8A;color:#fff;padding:16px 22px;border-radius:18px 18px 0 0"><div style="font-size:12px;opacity:.8;font-weight:600">Mise à jour du CRM</div><div style="font-size:19px;font-weight:800">Nouveautés de l\'application</div></div>'
+      + '<div style="padding:18px 22px;color:#334155;font-size:14px;line-height:1.55">'
+      + liste.map(function (n) {
+          return '<div style="margin-bottom:16px"><div style="font-weight:800;color:#0f172a">' + esc(n.titre) + ' <span style="font-weight:600;color:#94a3b8;font-size:12px">— ' + esc(n.date) + '</span></div><ul style="margin:6px 0 0 18px;padding:0">'
+            + (n.points || []).map(function (p) { return '<li style="margin-bottom:4px;list-style:disc">' + esc(p) + '</li>'; }).join('') + '</ul>'
+            + ((n.guides || []).length ? '<div style="font-size:12.5px;margin-top:8px;color:#64748b">Guides mis à jour : ' + n.guides.map(function (g) { return '<a href="guide.html#' + esc(g) + '" style="color:#1A4E8A;font-weight:700">' + esc(titreGuide(g)) + '</a>'; }).join(', ') + '</div>' : '') + '</div>';
+        }).join('')
+      + '</div><div style="display:flex;justify-content:flex-end;gap:8px;padding:0 22px 18px"><a href="guide.html" style="padding:9px 15px;border-radius:10px;border:1px solid #cbd5e1;color:#334155;font-weight:700;text-decoration:none;font-size:13px">Ouvrir les guides</a>'
+      + '<button id="hecgNouvOk" style="padding:9px 15px;border-radius:10px;border:0;background:#F26522;color:#fff;font-weight:700;cursor:pointer;font-size:13px">J\'ai pris connaissance</button></div></div>';
+    document.body.appendChild(o);
+    var fermer = function () {
+      var dernier = N.length ? N[0].id : '';
+      if (dernier > vu) {
+        localStorage.setItem(CLE, dernier);
+        fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'guideLu', sessionToken: u.sessionToken, quoi: 'nouveautes', cible: dernier, detail: liste.map(function (n) { return n.titre; }).join(' | ') }) }).catch(function () {});
+      }
+      o.remove();
+    };
+    document.getElementById('hecgNouvOk').onclick = fermer;
+    o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+  }
+  window.hecgAfficherNouveautes = afficher;
+  function charger(src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () {}; document.head.appendChild(s); }
+  function demarrer() {
+    var t = Math.floor(Date.now() / 600000);   // fraîcheur : 10 min
+    var suite = function () { setTimeout(function () { afficher(false); }, 800); };
+    var avecGuides = function () { if (window.HECG_GUIDES) suite(); else charger('guides.js?t=' + t, suite); };
+    if (window.HECG_NOUVEAUTES) avecGuides(); else charger('nouveautes.js?t=' + t, avecGuides);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer); else demarrer();
 })();

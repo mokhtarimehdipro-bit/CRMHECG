@@ -1,0 +1,293 @@
+/* ═══════════ GUIDES DES PROCESS DU CRM (page guide.html) ═══════════
+   Un guide par rubrique, versionné. RÈGLE : à chaque mise à jour de l'application, incrémenter la version
+   des guides concernés (champ version + date + entrée en tête de « historique ») et ajouter une entrée
+   dans nouveautes.js (alerte « Nouveautés » affichée dans l'application). */
+window.HECG_GUIDES = [
+{
+  id: 'prise-en-main', titre: 'Prise en main du CRM', public: 'Toute l\'équipe', page: 'dashboard.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Se connecter, se repérer dans le menu et utiliser les outils présents sur toutes les pages.',
+  sections: [
+    { t: 'À quoi sert le CRM', p: [
+      'Le CRM HECG centralise tout le suivi de l\'école : les étudiants (de la prospection à la sortie), les entreprises partenaires, les offres d\'alternance, les relances, la communication et la vie scolaire.',
+      'Une seule règle : ce qui n\'est pas noté dans le CRM n\'existe pas pour le reste de l\'équipe. Chaque échange, chaque relance, chaque document y est tracé.'] },
+    { t: 'Se connecter', l: [
+      'Ouvrez la page de connexion du CRM et saisissez votre identifiant (référence ou adresse @hecg.fr) et votre mot de passe.',
+      'La session reste ouverte 7 jours sur le même navigateur. Si un message « session expirée » apparaît, reconnectez-vous simplement.',
+      'Mot de passe oublié : demandez à m.mokhtari@hecg.fr de le réinitialiser (Paramètres).'] },
+    { t: 'Le menu', l: [
+      'Le même menu est présent sur toutes les pages : Étudiants, Entreprises, Alertes, Offres, Statistiques, Communication, Tâches, CV, Vie scolaire, puis les rubriques réservées (Pilotage Workspace, Historique, Paramètres) selon vos droits, Trophées et Guides.',
+      'La rubrique où vous êtes est surlignée. Si une rubrique n\'apparaît pas, c\'est qu\'elle ne fait pas partie de vos accès.',
+      'Un bandeau jaune « lecture seule » signifie que vous pouvez consulter la rubrique sans la modifier.'] },
+    { t: 'Les outils présents partout', l: [
+      'En bas à gauche : le bouton rond de personnalisation (thèmes d\'apparence, débloqués avec les niveaux) et, juste à côté, le bouton « Assistant IA ».',
+      'En bas à droite : la pastille de présence et la messagerie interne (voir qui est connecté, écrire à un collègue ; un message non lu est relancé par mail au bout de 10 minutes).',
+      'Après chaque mise à jour du CRM, une fenêtre « Nouveautés » s\'affiche une fois : lisez-la, elle renvoie vers les guides modifiés.'] },
+    { t: 'Usages du quotidien', l: [
+      'En arrivant : ouvrez Alertes pour voir vos relances du jour, puis Tâches.',
+      'Après chaque appel ou rendez-vous : notez l\'échange dans le carnet de route de l\'étudiant ou l\'historique de l\'entreprise.',
+      'Une question rapide (« qui est sans alternance en DCG 1 ? ») : posez-la à l\'Assistant IA.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
+},
+{
+  id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Retrouver, créer et suivre un étudiant, de la prospection à la sortie (Alumni).',
+  sections: [
+    { t: 'À quoi ça sert', p: ['La base Étudiants est le cœur du CRM : chaque personne (prospect, préinscrit, inscrit, sorti, alumni) a une fiche et un dossier complet avec son parcours, ses échanges, ses candidatures et ses documents.'] },
+    { t: 'Ce que l\'on peut faire — la liste', l: [
+      'Filtrer par typologie (Actifs, Inscrits, Préinscrits, Prospects, Sorties, Refusés, Alumni), par campus, par classe, par statut (En recherche, En initial, En alternance, En contrat, Non su) et par référent HECG.',
+      '« + Ajouter un étudiant » : créer une fiche (nom, prénom, mail, téléphone, campus, classe, statut, typologie, référent, entreprise, CV…).',
+      '« Exporter CSV » : exporter la liste filtrée (l\'export est tracé dans l\'Historique).',
+      'Supprimer une fiche demande un motif ; elle part aux Archives et peut être restaurée.'] },
+    { t: 'Ce que l\'on peut faire — le dossier', l: [
+      'Coordonnées, comptes de l\'étudiant (mail @hecg.fr, mot de passe de son espace), entreprise actuelle et anciennes entreprises (« + Lier » / « Retirer »).',
+      'Carnet de route : noter chaque échange ; cochez « Visible pour l\'étudiant » si la note peut apparaître dans son espace.',
+      'Programmer une alerte étudiant : date, répétition, destinataire et message — elle apparaîtra dans Alertes.',
+      'Offres d\'alternance ciblées : les offres partagées avec l\'étudiant, les plus récentes en haut ; une offre de plus de 2 semaines passe automatiquement « Obsolète ».',
+      'Suivi des candidatures : tableau des démarches de l\'étudiant (société, contact, type de candidature, suites).',
+      'Curriculum Vitae : consulter le CV déposé ou ouvrir l\'outil CV HECG.',
+      'Documents (GED) : déposer un document dans le dossier Drive de l\'étudiant, lier ou scanner un dossier.',
+      'Carte des entreprises partenaires autour de l\'étudiant.'] },
+    { t: 'Usages du quotidien', l: [
+      'Un prospect appelle : cherchez-le par son nom ; s\'il n\'existe pas, créez la fiche en typologie Prospect et notez l\'échange dans le carnet de route.',
+      'Un étudiant signe son contrat : liez l\'entreprise dans « Entreprise actuelle », passez le statut à « En alternance », notez la date dans le carnet.',
+      'Relancer un étudiant sans nouvelles : programmez une alerte à J+7 depuis son dossier.',
+      'Préparer un entretien : ouvrez le dossier, relisez le carnet de route et les candidatures en cours.'] },
+    { t: 'Bon à savoir', l: [
+      'Typologie « SORTIE ALUMNI » = fin d\'études (diplôme obtenu ou non) ; les autres sorties gardent leur motif.',
+      'Le référent pédagogique est fixé par classe.',
+      'Toute modification est tracée dans l\'Historique avec votre nom.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Offres du dossier triées des plus récentes aux plus anciennes ; obsolescence automatique à 2 semaines.'] }]
+},
+{
+  id: 'entreprises', titre: 'Entreprises partenaires', public: 'Toute l\'équipe', page: 'partenaires.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Gérer les entreprises, leurs interlocuteurs, les alternants placés et l\'historique des échanges.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['La rubrique Entreprises regroupe toutes les entreprises en relation avec HECG : partenaires qui accueillent des alternants, prospects, entreprises qui publient des offres. Chaque entreprise a une note (score) qui reflète la relation.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Rechercher, trier par note (meilleures ou moins bonnes d\'abord) ou par nom, afficher la carte.',
+      '« Nouvelle entreprise (SIRET) » : créer l\'entreprise à partir de son SIRET (adresse officielle récupérée automatiquement).',
+      '« + Nouveau contact » : ajouter un interlocuteur (coordonnées pro et perso, poste, case « Maître d\'apprentissage »). Le CRM vérifie les doublons.',
+      'Fiche entreprise : interlocuteurs, alternants HECG en poste, anciens alternants, offres, historique des échanges, relance (Demain, J+7, 1 mois).',
+      'Exporter le dossier d\'une entreprise ou la liste (CSV).',
+      'Configuration avancée (administrateurs) : recaler les adresses via SIRENE, compléter les SIRET, normaliser les adresses.'] },
+    { t: 'Le score', l: [
+      '100 points d\'office pour toute entreprise, puis des points chaque jour pour chaque alternant présent (plus il y a d\'alternants, plus le gain est fort).',
+      'Trier par note permet de repérer les partenaires clés à soigner et les entreprises à relancer.'] },
+    { t: 'Usages du quotidien', l: [
+      'Après un appel à un tuteur : ouvrez la fiche, ajoutez l\'échange dans l\'historique et programmez la prochaine relance.',
+      'Un étudiant signe chez une nouvelle entreprise : créez-la par son SIRET, ajoutez le maître d\'apprentissage, puis liez l\'étudiant.',
+      'Avant un salon : triez par note décroissante pour inviter vos meilleurs partenaires.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Tri par note dans les deux sens ; boutons SIRENE / SIRET / adresses déplacés dans « Configuration avancée ».'] }]
+},
+{
+  id: 'alertes', titre: 'Alertes et relances', public: 'Toute l\'équipe', page: 'alertes.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Ne jamais oublier une relance : étudiants et entreprises.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Les alertes sont des rappels datés programmés depuis un dossier étudiant ou une fiche entreprise. Le jour venu, un mail part au destinataire et une tâche est créée.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Voir « Mes relances & alertes » séparées en Entreprises et Étudiants, et l\'historique des alertes passées.',
+      'Modifier une alerte (date, fréquence, destinataire, message), la marquer faite ou l\'annuler.',
+      'Fréquences : unique ou répétée (chaque semaine, chaque mois…).'] },
+    { t: 'Usages du quotidien', l: [
+      'Chaque matin : traitez les alertes du jour, notez le résultat dans le dossier concerné, puis marquez l\'alerte comme faite.',
+      'Une relance ne peut pas être faite : décalez la date plutôt que de laisser l\'alerte en retard.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version.'] }]
+},
+{
+  id: 'offres', titre: 'Offres d\'alternance', public: 'Toute l\'équipe', page: 'offres.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'La bourse aux offres : collecte automatique, qualification et partage aux étudiants.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['La Bourse aux offres rassemble les offres d\'alternance collectées automatiquement chaque jour (France Travail, HelloWork et autres sources) ou ajoutées à la main, pour les partager aux étudiants qui cherchent.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Rechercher par mot-clé ; la barre propose aussi directement les entreprises (sans tenir compte des accents).',
+      'Voir les offres partagées, les obsolètes, la carte.',
+      'Fiche de l\'offre : titre, entreprise, source, lien, ville, qualité (À qualifier, Vérifiée, Obsolète…), notes internes.',
+      '« Partager l\'offre » : cibler une classe ou des étudiants, ajouter un message ; l\'expéditeur reçoit un récapitulatif unique par mail.',
+      'Sélection multiple : appliquer une qualité ou un statut à plusieurs offres d\'un coup.',
+      '« + Ajouter une offre » : saisir une offre reçue directement d\'une entreprise.'] },
+    { t: 'Règles automatiques', l: [
+      'Les annonces des écoles et CFA concurrents sont écartées à la collecte.',
+      'Toute offre de plus de 2 semaines passe automatiquement en « Obsolète », partagée ou non.'] },
+    { t: 'Usages du quotidien', l: [
+      'Chaque jour : qualifiez les nouvelles offres « À qualifier » (vérifiez le lien et l\'alternance), puis partagez les bonnes aux classes concernées.',
+      'Un étudiant cherche dans un secteur précis : recherchez par mot-clé ou entreprise et partagez-lui directement.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Recherche HelloWork directe ajoutée ; suggestion d\'entreprises dans la recherche ; obsolescence automatique à 2 semaines.'] }]
+},
+{
+  id: 'statistiques', titre: 'Statistiques (centre de pilotage)', public: 'Toute l\'équipe', page: 'statistiques.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Les chiffres clés de l\'école en un coup d\'œil.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Le centre de pilotage 360 donne les indicateurs de l\'année : scolarité, pipe commercial des futures rentrées, placement en alternance par classe, réseau d\'entreprises et offres, sorties.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Lire chaque bloc (1. Scolarité, 2. Pipe commercial, 3. Placement par classe, 3bis. Préinscrits placés, 4. Réseau & offres, 5. Sorties).',
+      '« Détails » : afficher la liste des étudiants ou entreprises derrière un chiffre.'] },
+    { t: 'Usages du quotidien', l: [
+      'Chaque lundi : vérifier le taux de placement par classe et repérer les classes à prioriser.',
+      'En réunion : partir des chiffres puis ouvrir le détail pour agir sur les noms.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version.'] }]
+},
+{
+  id: 'communication', titre: 'Communication', public: 'Toute l\'équipe', page: 'campagnes.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Campagnes e-mailing, signature HECG et suivi des posts sur les réseaux.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['La rubrique Communication réunit deux onglets : « Campagnes e-mailing » (mails groupés aux étudiants, prospects ou entreprises) et « Réseaux sociaux & signature » (signature mail commune et planning des posts).'] },
+    { t: 'Campagnes e-mailing', l: [
+      '« + Créer une campagne » : choisir les destinataires (étudiants en recherche, préinscrits, prospects, inscrits, entreprises avec ou sans alternants, anciens), affiner avec les filtres avancés (campus, classes, statut, référent, dates, maîtres d\'apprentissage, sources…).',
+      'Toujours vérifier l\'« Aperçu des destinataires » avant de lancer.',
+      'Rédiger l\'objet et le message, joindre une pièce, choisir la fréquence et la durée.',
+      'Configuration avancée : la relance hebdomadaire automatique des étudiants en recherche (réglages, test).'] },
+    { t: 'Réseaux sociaux & signature', l: [
+      'Signature HECG : changer la bannière, prévisualiser, puis exporter vers toutes les signatures du domaine (une seule signature pour toute l\'équipe).',
+      'Suivi des posts : « + Nouveau post » (titre, plateforme, thème, idée, dates), état de publication et validation direction.'] },
+    { t: 'Usages du quotidien', l: [
+      'Annoncer une journée portes ouvertes : campagne vers prospects et préinscrits du campus concerné, test à votre adresse d\'abord.',
+      'Préparer le post de la semaine : créer la fiche, la soumettre à la validation direction, puis passer l\'état à « publié ».'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Campagnes et communication regroupées ; relance hebdo et anciennes campagnes événements en configuration avancée ; comptes des sortis déplacés dans Pilotage Workspace.'] }]
+},
+{
+  id: 'taches', titre: 'Tâches de l\'équipe', public: 'Toute l\'équipe', page: 'missions.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'La liste des choses à faire, partagée et suivie.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Les tâches regroupent les missions reçues par mail, les tâches créées à la main et celles issues des alertes. Chacune a une échéance, une catégorie (Suivi étudiant, Entreprises, Administratif, Communication, Pédagogie) et peut être liée à un étudiant ou une entreprise.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Créer une tâche, l\'assigner, fixer l\'échéance, la marquer urgente.',
+      'Filtrer par catégorie, voir les tâches terminées.',
+      'Commenter, clôturer : la clôture compte pour vos trophées.'] },
+    { t: 'Usages du quotidien', l: [
+      'Chaque matin : traitez d\'abord les tâches urgentes et celles dont l\'échéance est passée.',
+      'Une demande arrive par oral : créez la tâche tout de suite pour qu\'elle ne se perde pas.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version.'] }]
+},
+{
+  id: 'cv', titre: 'Outil CV HECG', public: 'Toute l\'équipe (et étudiants)', page: 'cv.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Créer un CV au format HECG, l\'enregistrer, le faire valider et le déposer dans le dossier.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['L\'outil CV HECG produit des CV homogènes, sur une page, aux couleurs de l\'école. Il est intégré au CRM : on s\'y connecte avec ses identifiants CRM.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Remplir le formulaire (formation, expériences, compétences, langues, centres d\'intérêt, photo) : l\'aperçu se met à jour en direct.',
+      '« Brouillon » : enregistrer sur le Drive de l\'école ; « Mes CV » : retrouver ses versions.',
+      'Imprimer / PDF : enregistre aussi le CV finalisé sur le Drive.',
+      '« Envoyer pour validation » : le CV part en PDF au pôle pédagogique et au service communication ; l\'auteur est en copie et reçoit les réponses.',
+      'Étudiant : « Mettre dans mon dossier » remplace le CV de son dossier CRM.',
+      'Équipe : « Tous les CV » permet de consulter les CV de tous les étudiants et de l\'équipe.'] },
+    { t: 'Confidentialité', l: ['Un étudiant ne voit que ses propres CV. L\'équipe voit tout. Chaque enregistrement et chaque envoi est tracé.'] },
+    { t: 'Usages du quotidien', l: [
+      'Atelier CV : chaque étudiant ouvre « Créer ou modifier mon CV » depuis son espace, travaille, puis envoie pour validation.',
+      'Validation : le pôle pédagogique répond par mail ; une fois validé, l\'étudiant clique « Mettre dans mon dossier ».'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version : l\'outil CV est intégré au CRM (mêmes identifiants, envoi pour validation, dépôt dans le dossier).'] }]
+},
+{
+  id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Questions : « Quels étudiants de BTS CG 1 Aix sont sans alternance ? », « Résume le dossier de Léa Dupont », « Quelles offres de comptable à Marseille cette semaine ? ».',
+      'Rédaction : « Rédige un mail de relance au tuteur de Paul Martin ».',
+      'Actions (seulement si vous le demandez clairement) : ajouter une note au carnet de route, programmer une alerte, noter un échange sur une entreprise.',
+      '« Nouvelle » : repartir d\'une conversation vide.'] },
+    { t: 'Règles', l: [
+      'Chaque question, chaque recherche et chaque écriture est tracée dans l\'Historique.',
+      'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
+      'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version de l\'assistant IA.'] }]
+},
+{
+  id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
+    { t: 'Modules courants', l: [
+      'Notes examens : saisie des notes par classe et matière (DSCG : UE 1 à 8, coefficients), statistiques et résultats.',
+      'Délégués & PP : délégués de classe et professeurs principaux.',
+      'Personnel encadrant : formateurs et équipe.',
+      'GED : documents des étudiants et de l\'école sur le Drive.',
+      'Qualiopi : les 33 indicateurs, preuves datées et alertes d\'obsolescence.',
+      'Salles & Simulations : salles, plans de classe, simulations d\'examens blancs (salles, surveillants, PDF).',
+      'Tableaux de suivis Excel : tableaux personnels reliés au CRM.',
+      'Suivi des mémoires, Frises chronologiques, Suivi des RDV, Inscriptions examens, Suivi des PC, Tickets maintenance, Formulaires.'] },
+    { t: 'Configuration avancée', l: ['Le bouton « Configuration avancée » ouvre les modules d\'administration : Planning équipes, Inscriptions, Mails, MMOK, Contrôle Charlemagne, Comparatif directeurs, Fiches de positionnement, Recruteurs & relances.'] },
+    { t: 'Usages du quotidien', l: [
+      'Après un examen blanc : saisissez les notes de la classe puis contrôlez les statistiques.',
+      'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
+      'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Modules d\'administration regroupés derrière « Configuration avancée ».'] }]
+},
+{
+  id: 'historique', titre: 'Historique (journal d\'audit)', public: 'Administrateurs', page: 'historique.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Qui a fait quoi, quand : traçabilité et rapports d\'activité.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Toutes les actions du CRM sont enregistrées : créations, modifications, suppressions, exports, envois, consultations sensibles, actions de l\'assistant IA.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Rechercher et filtrer par auteur, catégorie, cible, action et période (aujourd\'hui, 7 jours, 30 jours, ce mois).',
+      'Onglets : Suppressions, Activité étudiants, Archivage (restaurer un élément supprimé), Rapport.',
+      'Rapport d\'activité : choisir des utilisateurs, afficher une courbe par personne, la somme ou la moyenne, et la moyenne mensuelle.',
+      'Exporter en CSV.'] },
+    { t: 'Usages du quotidien', l: ['Retrouver qui a modifié une fiche, restaurer une suppression faite par erreur, préparer le bilan d\'activité hebdomadaire.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Rapport filtrable par utilisateur, vues multi / somme / moyenne et moyenne mensuelle.'] }]
+},
+{
+  id: 'pilotage', titre: 'Pilotage Workspace', public: 'Direction et administration système', page: 'pilotage.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Comptes Google, groupes de classes, libellés de contacts et annuaire.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Pilotage Workspace relie le CRM à Google Workspace : groupes de classes, comptes, contacts partagés et annuaire.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Audit des groupes et préparation des groupes de classes (etu- / form-).',
+      'Libellés Contacts (Gmail) : contacts de l\'équipe classés par libellé (classe, campus…), mis à jour chaque nuit à 2 h ; la date de la dernière mise à jour est affichée par compte.',
+      'Drive : rapatriement des documents dans la GED.',
+      'Comptes des sortis (étudiants et formateurs) : suspendre ou réactiver.',
+      'Contacts Google : une fiche et un numéro par personne ; annuaire des téléphones.'] },
+    { t: 'Usages du quotidien', l: ['À la rentrée : préparer les groupes de classes. Après des sorties : traiter les comptes des sortis. Un libellé paraît faux : vérifier la date de dernière mise à jour puis relancer la mise à jour.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version. Libellés nettoyés des contacts non justifiés, date de dernière mise à jour affichée, comptes des sortis regroupés ici.'] }]
+},
+{
+  id: 'parametres', titre: 'Paramètres et droits', public: 'Compte direction', page: 'parametres.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Accès de l\'équipe, droits par module et réglages de l\'assistant IA.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Les Paramètres sont réservés au compte de direction. Ils gèrent qui peut se connecter et ce que chacun peut voir ou modifier.'] },
+    { t: 'Ce que l\'on peut faire', l: [
+      'Accès de l\'équipe : rôles, fonctions, mails, révocation, changement de mot de passe, consultation des identifiants (tracée).',
+      'Console des droits : pour chaque membre et chaque module ou sous-module, Écriture, Lecture, Aucun ou Par défaut (règles du rôle).',
+      'Assistant IA : clé API, quotas mensuels par membre, consommation du mois.'] },
+    { t: 'Pour l\'équipe', l: ['Si une rubrique a disparu de votre menu ou affiche « lecture seule », c\'est un réglage de droits : adressez-vous à m.mokhtari@hecg.fr.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version : console des droits par module, identifiants, réglages de l\'assistant IA.'] }]
+},
+{
+  id: 'trophees', titre: 'Trophées et niveaux', public: 'Toute l\'équipe', page: 'trophees.html',
+  version: '1.0', date: '18/12/2026',
+  resume: 'Votre activité récompensée : trophées, niveaux et thèmes.',
+  sections: [
+    { t: 'À quoi ça sert', p: ['Chaque action utile dans le CRM (notes, relances, placements, tâches clôturées…) rapporte de l\'expérience. Les trophées ont 6 paliers par catégorie et les niveaux débloquent des thèmes d\'apparence.'] },
+    { t: 'Ce que l\'on peut faire', l: ['Voir ses trophées, son arbre de compétences et ses actions, choisir un personnage, un emblème et un pseudo.'] }
+  ],
+  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version.'] }]
+}
+];

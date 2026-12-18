@@ -1,0 +1,17 @@
+/* ═══════════ NOUVEAUTÉS DE L'APPLICATION ═══════════
+   RÈGLE : chaque mise à jour du CRM ajoute une entrée EN TÊTE de cette liste (id unique croissant
+   « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
+   hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
+window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-1', date: '18/12/2026', titre: 'Refonte du CRM : menu commun, droits, CV, assistant IA et guides',
+    points: [
+      'Un menu identique et plus sobre sur toutes les pages (Historique accessible depuis la Vie scolaire, etc.).',
+      'Entreprises : tri par note dans les deux sens ; outils SIRENE / SIRET / adresses rangés dans « Configuration avancée ».',
+      'Communication : campagnes e-mailing et réseaux sociaux & signature réunis ; relance hebdo en configuration avancée.',
+      'Vie scolaire : modules d\'administration regroupés derrière « Configuration avancée ».',
+      'Offres : les plus récentes en haut des dossiers étudiants ; passage automatique en « Obsolète » après 2 semaines.',
+      'Nouveau : l\'outil CV HECG intégré au CRM (mêmes identifiants, envoi pour validation, dépôt dans le dossier).',
+      'Nouveau : l\'Assistant IA, en bas à gauche de chaque page.',
+      'Nouveau : les Guides de chaque rubrique (menu « Guides »), mis à jour à chaque évolution.'],
+    guides: ['prise-en-main', 'etudiants', 'entreprises', 'offres', 'communication', 'vie-scolaire', 'cv', 'assistant', 'historique', 'pilotage', 'parametres'] }
+];

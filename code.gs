@@ -316,6 +316,7 @@ function doPostInner_(e) {
       case "cv":                 return handleCv(params, ss);
       // --- ASSISTANT IA (voir assistant.gs) ---
       case "assistant":          return handleAssistant(params, ss);
+      case "guideLu":            return handleGuideLu(params, ss);   // guides.gs
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
       case "getApparence":     return handleGetApparence(params, ss);

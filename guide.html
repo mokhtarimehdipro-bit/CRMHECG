@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=8"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HECG - Guides des process</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="guides.js?v=1"></script>
+<script src="nouveautes.js?v=1"></script>
+<style>
+  body{font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;background:#f5f7fb;color:#334155}
+  .g-item{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-weight:600;font-size:13.5px;color:#475569}
+  .g-item:hover{background:#eef3fa;color:#1A4E8A}
+  .g-item.on{background:#1A4E8A;color:#fff}
+  .g-item small{display:block;font-weight:500;font-size:11px;opacity:.75}
+  .g-doc h2{font-size:15px;font-weight:800;color:#1A4E8A;margin:22px 0 8px}
+  .g-doc li{margin:0 0 6px 18px;list-style:disc;line-height:1.55}
+  .g-doc p{line-height:1.6;margin:0 0 8px}
+  .g-badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px}
+  @media print{nav,#gSide,#gOutils,.hsk-fab,#hecgAssistBtn{display:none!important}body{background:#fff}#gMain{box-shadow:none;border:0}}
+</style>
+<script src="hecg-nav.js?v=5"></script>
+</head>
+<body>
+<nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+  <div class="flex items-center space-x-4">
+    <img src="https://hecg.fr/wp-content/uploads/2025/03/LOGO-FORMAT-PNG-1-1.png" alt="Logo" class="h-10 cursor-pointer" onclick="location.href='dashboard.html'">
+    <div class="flex space-x-4 border-l-2 pl-4 border-gray-200 overflow-x-auto text-sm"><a href="dashboard.html">Étudiants</a><a href="guide.html">Guides</a></div>
+  </div>
+  <button onclick="localStorage.removeItem('user');location.href='index.html'" class="text-sm font-bold text-gray-500 hover:text-red-500">Déconnexion</button>
+</nav>
+
+<div class="max-w-7xl mx-auto p-6">
+  <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+    <div>
+      <div class="text-xs text-gray-400 font-semibold">Aide</div>
+      <h1 class="text-2xl font-extrabold text-slate-900">Guides des process</h1>
+      <p class="text-sm text-gray-500 mt-1">Chaque rubrique du CRM : à quoi elle sert, ce que l'on peut y faire et les usages du quotidien. Les guides sont mis à jour à chaque évolution de l'application.</p>
+    </div>
+    <div id="gOutils" class="flex gap-2">
+      <input id="gQ" oninput="lister()" placeholder="Rechercher dans les guides…" class="border border-gray-200 rounded-xl px-3 h-10 text-sm w-64">
+      <button onclick="voirNouveautes()" class="h-10 px-4 rounded-xl border border-gray-200 bg-white font-semibold text-sm hover:text-[#1A4E8A]">Nouveautés</button>
+      <button onclick="window.print()" class="h-10 px-4 rounded-xl bg-[#1A4E8A] text-white font-semibold text-sm">Imprimer / PDF</button>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-[270px_1fr] gap-5">
+    <aside id="gSide" class="bg-white rounded-2xl border border-gray-100 p-3 h-fit md:sticky md:top-24"></aside>
+    <main id="gMain" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-7 g-doc min-h-[400px]"></main>
+  </div>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec";
+const user = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) { return {}; } })();
+if (!user.sessionToken) location.href = 'index.html';
+const G = window.HECG_GUIDES || [], N = window.HECG_NOUVEAUTES || [];
+const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+let courant = '';
+// Guides modifiés depuis la dernière lecture des nouveautés de ce membre
+const vu = localStorage.getItem('hecg_nouv_vu_' + (user.ref || '')) || '';
+const recents = new Set(); N.forEach(n => { if (n.id > vu) (n.guides || []).forEach(g => recents.add(g)); });
+
+function texteGuide(g) { return norm([g.titre, g.resume, ...(g.sections || []).flatMap(s => [s.t, ...(s.p || []), ...(s.l || [])])].join(' ')); }
+function lister() {
+  const q = norm(document.getElementById('gQ').value).split(/\s+/).filter(Boolean);
+  const l = G.filter(g => !q.length || q.every(m => texteGuide(g).includes(m)));
+  document.getElementById('gSide').innerHTML = l.map(g => `<button class="g-item ${g.id === courant ? 'on' : ''}" onclick="ouvrir('${g.id}')">${esc(g.titre)}${recents.has(g.id) ? ' <span class="g-badge" style="background:#F26522;color:#fff">mis à jour</span>' : ''}<small>v${esc(g.version)} · ${esc(g.date)}</small></button>`).join('') || '<p class="text-sm text-gray-400 p-3">Aucun guide ne correspond.</p>';
+}
+const lus = new Set();
+function ouvrir(id) {
+  const g = G.find(x => x.id === id); if (!g) return;
+  courant = id; history.replaceState(null, '', '#' + id); lister();
+  document.getElementById('gMain').innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 mb-1"><span class="g-badge bg-blue-50 text-[#1A4E8A]">Version ${esc(g.version)} — ${esc(g.date)}</span><span class="g-badge bg-gray-100 text-gray-600">${esc(g.public)}</span>
+    ${g.page ? `<a href="${esc(g.page)}" class="g-badge bg-orange-50 text-[#F26522] hover:underline">Ouvrir la rubrique</a>` : ''}</div>
+    <h1 class="text-2xl font-extrabold text-slate-900 mt-2">${esc(g.titre)}</h1>
+    <p class="text-gray-500 mt-1">${esc(g.resume)}</p>
+    ${(g.sections || []).map(s => `<h2>${esc(s.t)}</h2>${(s.p || []).map(x => `<p>${esc(x)}</p>`).join('')}${s.l ? `<ul>${s.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`).join('')}
+    <h2>Historique des versions</h2>
+    ${(g.historique || []).map(h => `<div class="text-sm mb-2"><b>v${esc(h.version)}</b> — ${esc(h.date)}<ul>${h.changements.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('')}`;
+  window.scrollTo({ top: 0 });
+  if (!lus.has(id)) { lus.add(id); tracer('lecture', g.id, g.titre + ' (v' + g.version + ')'); }
+}
+function tracer(quoi, cible, detail) {
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'guideLu', sessionToken: user.sessionToken, quoi, cible, detail }) }).catch(() => {});
+}
+function voirNouveautes() { if (window.hecgAfficherNouveautes) window.hecgAfficherNouveautes(true); }
+lister();
+ouvrir((location.hash || '').slice(1) && G.some(g => g.id === location.hash.slice(1)) ? location.hash.slice(1) : (G[0] || {}).id);
+</script>
+</body>
+</html>
