@@ -18,6 +18,7 @@
         .modal-active { display: flex !important; }
     </style>
     <link rel="stylesheet" href="hecg-theme.css?v=1">
+<script src="hecg-nav.js?v=1"></script>
 </head>
 <body class="bg-[#F8FAFC] min-h-screen text-slate-900 font-sans">
 
@@ -51,20 +52,20 @@
             <div class="flex flex-wrap gap-3 w-full md:w-auto">
                 <div class="relative flex-grow md:w-64">
                     <input type="text" id="searchInput" onkeyup="filterPartners()" placeholder="Rechercher une entité..." class="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 focus:ring-2 focus:ring-[#1A4E8A] outline-none text-sm font-bold shadow-sm transition-all">
-                    <span class="absolute left-4 top-3.5 text-slate-400">🔍</span>
+                    <svg class="absolute left-4 top-3.5 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 </div>
                 
                 <select id="filterNbAlt" onchange="filterPartners()" class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm cursor-pointer">
-                    <option value="all">🌍 Tous les partenaires</option>
-                    <option value="0">❌ 0 alternant (À relancer)</option>
-                    <option value="1">🟢 1 alternant actif</option>
-                    <option value="2+">🔥 2+ alternants (Grands Comptes)</option>
+                    <option value="all">Tous les partenaires</option>
+                    <option value="0">0 alternant (À relancer)</option>
+                    <option value="1">1 alternant actif</option>
+                    <option value="2+">2+ alternants (Grands Comptes)</option>
                 </select>
 
-                <input type="text" id="filterCP" onkeyup="filterPartners()" placeholder="📮 Code postal..." class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm w-36">
-                <input type="text" id="filterVille" onkeyup="filterPartners()" placeholder="🏙️ Ville..." class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm w-36">
+                <input type="text" id="filterCP" onkeyup="filterPartners()" placeholder="Code postal..." class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm w-36">
+                <input type="text" id="filterVille" onkeyup="filterPartners()" placeholder="Ville..." class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm w-36">
                 <div class="flex items-center gap-1 px-3 py-2 bg-white border border-slate-200 rounded-2xl shadow-sm">
-                    <span class="text-[11px] font-black text-slate-400">⭐</span>
+                    <span class="text-[11px] font-black text-slate-400">Note</span>
                     <input type="number" id="filterScoreMin" min="0" placeholder="Min" oninput="filterPartners()" class="w-16 text-xs font-black text-slate-600 outline-none bg-transparent placeholder:text-slate-300">
                     <span class="text-[10px] font-bold text-slate-300">–</span>
                     <input type="number" id="filterScoreMax" min="0" placeholder="Max" oninput="filterPartners()" class="w-16 text-xs font-black text-slate-600 outline-none bg-transparent placeholder:text-slate-300">
@@ -72,26 +73,39 @@
                 </div>
 
                 <div class="flex items-center gap-1 px-3 py-2 bg-white border border-slate-200 rounded-2xl shadow-sm" title="Date de création de l'entreprise (seules les entreprises créées depuis la mise en place de la date en ont une)">
-                    <span class="text-[11px] font-black text-slate-400 whitespace-nowrap">🗓️ Créée du</span>
+                    <span class="text-[11px] font-black text-slate-400 whitespace-nowrap">Créée du</span>
                     <input type="date" id="filterCreaDu" onchange="filterPartners()" class="text-xs font-black text-slate-600 outline-none bg-transparent">
                     <span class="text-[10px] font-bold text-slate-400">au</span>
                     <input type="date" id="filterCreaAu" onchange="filterPartners()" class="text-xs font-black text-slate-600 outline-none bg-transparent">
                 </div>
 
                 <select id="filterAdr" onchange="filterPartners()" class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm cursor-pointer" title="Qualité de l'adresse (Base Adresse Nationale / SIRENE)">
-                    <option value="all">📍 Toutes les adresses</option>
-                    <option value="ok">✅ Adresse référencée</option>
-                    <option value="verif">⚠️ À vérifier / rue manquante</option>
+                    <option value="all">Toutes les adresses</option>
+                    <option value="ok">Adresse référencée</option>
+                    <option value="verif">À vérifier / rue manquante</option>
                     <option value="vide">∅ Adresse manquante</option>
                 </select>
-                <button onclick="toggleFilter('alt')" id="btnFilterAlt" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">👥 Alternants</button>
-                <button onclick="exportFilteredView()" class="px-5 py-3 bg-slate-800 text-white rounded-2xl text-xs font-black hover:bg-slate-700 transition shadow-sm">📥 Export CSV</button>
-                <button onclick="recalerSireneNavigateur()" id="btnSireneAdr" class="hidden px-5 py-3 bg-white border border-emerald-600/30 rounded-2xl text-xs font-black text-emerald-700 hover:bg-emerald-50 transition shadow-sm" title="Administrateurs : retrouve dans le répertoire SIRENE (INSEE) l'adresse officielle des entreprises encore à vérifier">🏛️ Recaler via SIRENE</button>
-                <button onclick="completerSiretsNavigateur()" id="btnSiretLot" class="hidden px-5 py-3 bg-white border border-indigo-600/30 rounded-2xl text-xs font-black text-indigo-700 hover:bg-indigo-50 transition shadow-sm" title="Administrateurs : retrouve le SIRET de toutes les entreprises qui n'en ont pas, à partir de leur nom et de leur adresse (répertoire SIRENE)">🔢 Compléter les SIRET</button>
-                <button onclick="normaliserAdresses()" id="btnNormAdr" class="hidden px-5 py-3 bg-white border border-[#1A4E8A]/30 rounded-2xl text-xs font-black text-[#1A4E8A] hover:bg-blue-50 transition shadow-sm" title="Administrateurs : une seule adresse par entreprise + mise en conformité avec la Base Adresse Nationale">🧭 Normaliser les adresses</button>
-                <button onclick="toggleMap()" id="btnToggleMap" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">🗺️ Carte</button>
-                <button onclick="openAddContact(null, true)" class="px-5 py-3 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-100 hover:scale-105 transition-transform" title="Créer une entreprise à partir de son SIRET : nom, adresse, activité, effectif et dirigeants récupérés automatiquement (répertoire SIRENE)">🏢 Nouvelle entreprise (SIRET)</button>
+                <button onclick="toggleFilter('alt')" id="btnFilterAlt" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">Alternants</button>
+                <button onclick="exportFilteredView()" class="px-5 py-3 bg-slate-800 text-white rounded-2xl text-xs font-black hover:bg-slate-700 transition shadow-sm">Export CSV</button>
+                <select id="triPartners" onchange="filterPartners()" title="Ordre d'affichage" class="px-4 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 outline-none focus:ring-2 focus:ring-[#1A4E8A] transition shadow-sm cursor-pointer">
+                    <option value="">Tri : par défaut</option>
+                    <option value="note_desc">Note : la mieux notée d'abord</option>
+                    <option value="note_asc">Note : la moins bien notée d'abord</option>
+                    <option value="nom">Nom : A → Z</option>
+                </select>
+                <button onclick="toggleCfgAvanceeEnt()" id="btnCfgAvanceeEnt" class="hidden px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">Configuration avancée</button>
+                <button onclick="toggleMap()" id="btnToggleMap" class="px-5 py-3 bg-white border border-slate-200 rounded-2xl text-xs font-black text-slate-500 hover:bg-slate-50 transition shadow-sm">Carte</button>
+                <button onclick="openAddContact(null, true)" class="px-5 py-3 bg-indigo-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-indigo-100 hover:scale-105 transition-transform" title="Créer une entreprise à partir de son SIRET : nom, adresse, activité, effectif et dirigeants récupérés automatiquement (répertoire SIRENE)">Nouvelle entreprise (SIRET)</button>
                 <button onclick="openAddContact()" class="px-6 py-3 bg-[#F26522] text-white rounded-2xl font-black text-sm shadow-lg shadow-orange-100 hover:scale-105 transition-transform">+ Nouveau Contact</button>
+            </div>
+        </div>
+
+        <div id="cfgAvanceeEnt" class="hidden mb-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl">
+            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Configuration avancée — outils de maintenance des fiches entreprises</p>
+            <div class="flex flex-wrap gap-3">
+                <button onclick="recalerSireneNavigateur()" id="btnSireneAdr" class="hidden px-5 py-3 bg-white border border-emerald-600/30 rounded-2xl text-xs font-black text-emerald-700 hover:bg-emerald-50 transition shadow-sm" title="Administrateurs : retrouve dans le répertoire SIRENE (INSEE) l'adresse officielle des entreprises encore à vérifier">Recaler via SIRENE</button>
+                <button onclick="completerSiretsNavigateur()" id="btnSiretLot" class="hidden px-5 py-3 bg-white border border-indigo-600/30 rounded-2xl text-xs font-black text-indigo-700 hover:bg-indigo-50 transition shadow-sm" title="Administrateurs : retrouve le SIRET de toutes les entreprises qui n'en ont pas, à partir de leur nom et de leur adresse (répertoire SIRENE)">Compléter les SIRET</button>
+                <button onclick="normaliserAdresses()" id="btnNormAdr" class="hidden px-5 py-3 bg-white border border-[#1A4E8A]/30 rounded-2xl text-xs font-black text-[#1A4E8A] hover:bg-blue-50 transition shadow-sm" title="Administrateurs : une seule adresse par entreprise + mise en conformité avec la Base Adresse Nationale">Normaliser les adresses</button>
             </div>
         </div>
 
@@ -964,6 +978,12 @@
             filterPartners();
         }
 
+        function toggleCfgAvanceeEnt() {
+            const p = document.getElementById('cfgAvanceeEnt'), b = document.getElementById('btnCfgAvanceeEnt');
+            const ouvert = p.classList.toggle('hidden') === false;
+            b.classList.toggle('bg-slate-800', ouvert); b.classList.toggle('text-white', ouvert); b.classList.toggle('bg-white', !ouvert);
+        }
+
         function filterPartners() {
             const s = document.getElementById('searchInput').value.toLowerCase().trim();
             const nbAltFilter = document.getElementById('filterNbAlt').value;
@@ -1020,6 +1040,12 @@
                 const ok = ['BAN', 'BAN voie', 'SIRENE'].includes(p.adrStatut);
                 return adrFilter === 'vide' ? vide : adrFilter === 'ok' ? ok : (!vide && !ok);
             });
+
+            // Tri demandé (note = score entreprise)
+            const tri = (document.getElementById('triPartners') || {}).value || '';
+            if (tri === 'note_desc') data = data.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+            else if (tri === 'note_asc') data = data.slice().sort((a, b) => (a.score || 0) - (b.score || 0));
+            else if (tri === 'nom') data = data.slice().sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr', { sensitivity: 'base' }));
 
             lastFilteredPartners = data;
             updatePartnersCounter(data.length, allPartners.length);
@@ -1280,7 +1306,7 @@
             });
         }
         if (['Administrateur'].includes(userRole) || String(_userSession.email || '').toLowerCase() === 'm.mokhtari@hecg.fr') {
-            const _b = document.getElementById('btnNormAdr'); if (_b) _b.classList.remove('hidden'); const _b2 = document.getElementById('btnSireneAdr'); if (_b2) _b2.classList.remove('hidden'); const _b3 = document.getElementById('btnSiretLot'); if (_b3) _b3.classList.remove('hidden');
+            const _b = document.getElementById('btnNormAdr'); if (_b) _b.classList.remove('hidden'); const _b2 = document.getElementById('btnSireneAdr'); if (_b2) _b2.classList.remove('hidden'); const _b3 = document.getElementById('btnSiretLot'); if (_b3) _b3.classList.remove('hidden'); const _bc = document.getElementById('btnCfgAvanceeEnt'); if (_bc) _bc.classList.remove('hidden');
         }
         // Recalage SIRENE : le navigateur interroge l'annuaire des entreprises (refusé aux serveurs
         // Google), le serveur contrôle les résultats (nom, rue ou commune, département) et met à jour.
