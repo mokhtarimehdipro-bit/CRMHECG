@@ -183,12 +183,12 @@
   function majQuota(r) {
     if (!r || !r.success) return;
     var el = document.getElementById('haQuota');
-    if (r.actif === false) { el.textContent = 'Assistant pas encore activé (clé API à saisir dans Paramètres).'; return; }
+    if (r.actif === false) { el.textContent = 'Mode gratuit : exports, comptages et activité de l\'équipe (tapez « aide »). Tout est tracé dans l\'Historique.'; return; }
     el.textContent = 'Ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons · tout est tracé dans l\'Historique';
   }
   function rendre(enCours) {
     var f = document.getElementById('haFil'); if (!f) return;
-    var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Je peux retrouver un étudiant, une entreprise, une offre ou une alerte, résumer un dossier, rédiger un mail, ou ajouter une note / une alerte sur demande.</div>';
+    var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Demandez-moi par exemple « exporte les DSCG d\'Aix et de Marseille », « combien d\'inscrits sans alternance ? » ou « qui a été le plus actif cette semaine ? ». Tapez « aide » pour la liste.</div>';
     conv.affichage.forEach(function (m) {
       if (m.r === 'f') { h += '<div class="ha-m ha-a"><button data-f="' + esc(m.t) + '" onclick="hecgAssistDl(this.dataset.f)" style="background:#F26522;color:#fff;border:0;border-radius:8px;padding:6px 11px;font-weight:700;cursor:pointer">Télécharger ' + esc(m.t) + '</button><div style="font-size:11px;color:#64748b;margin-top:4px">' + (m.n || 0) + ' ligne(s) — s\'ouvre dans Excel</div></div>'; return; }
       h += '<div class="ha-m ' + (m.r === 'u' ? 'ha-u">' + esc(m.t).replace(/\n/g, '<br>') : (m.r === 'e' ? 'ha-err">' : 'ha-a">') + md(m.t)) + '</div>'; });
@@ -205,8 +205,9 @@
     if (!q || btn.disabled) return;
     t.value = ''; btn.disabled = true;
     conv.affichage.push({ r: 'u', t: q }); rendre(true);
-    appel({ op: 'question', texte: q, messages: conv.messages }).then(function (r) {
-      if (r.success) { conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); majQuota({ success: true, utilises: r.utilises, quota: r.quota }); }
+    var prec = conv.derniere || '';
+    appel({ op: 'question', texte: q, messages: conv.messages, derniereQuestion: prec }).then(function (r) {
+      if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
     }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
       .then(function () { btn.disabled = false; sauver(); rendre(); });

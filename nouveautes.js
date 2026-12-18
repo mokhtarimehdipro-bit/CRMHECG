@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-7', date: '18/12/2026', titre: 'Assistant gratuit et itinéraire corrigé',
+    points: [
+      'Assistant : mode gratuit sans IA — « exporte les DSCG d\'Aix et de Marseille », « combien d\'inscrits sans alternance ? », « qui a été le plus actif cette semaine ? ». Tapez « aide ».',
+      'Dossier étudiant : l\'itinéraire de démarchage trouve désormais les cabinets comptables en direct autour du code postal saisi.'],
+    guides: ['assistant', 'etudiants'] },
   { id: '2026-12-18-6', date: '18/12/2026', titre: 'Assistant IA : passage au modèle Haiku',
     points: ['L\'assistant IA utilise désormais Claude Haiku, bien moins coûteux. Pour une demande complexe, précisez-la ou découpez-la en étapes.'],
     guides: ['assistant'] },

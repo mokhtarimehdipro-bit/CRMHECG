@@ -131,7 +131,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       var base = String(inp.titre || "export etudiants").replace(/[^\w\- À-ÿ]+/g, "").trim().replace(/\s+/g, "_") || "export";
       var nomF = base + "_" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + ".csv";
       __ASSIST_FICHIERS__.push({ nom: nomF, csv: csv, lignes: lignes.length });
-      logAction(sess.nom, sess.role, "Export", "Assistant IA — Export", "", nomF + " : " + lignes.length + " étudiant(s) (" + typos.join(", ") + (camps.length ? " ; " + camps.join(", ") : "") + (inp.recherche ? " ; « " + inp.recherche + " »" : "") + ")");
+      if (!inp._sansLog) logAction(sess.nom, sess.role, "Export", "Assistant IA — Export", "", nomF + " : " + lignes.length + " étudiant(s) (" + typos.join(", ") + (camps.length ? " ; " + camps.join(", ") : "") + (inp.recherche ? " ; « " + inp.recherche + " »" : "") + ")");
       var repartition = {}; lignes.forEach(function (l) { var k = l[0] + " — " + l[1]; repartition[k] = (repartition[k] || 0) + 1; });
       return { fichier: nomF, nombre: lignes.length, repartition: repartition, note: "Le fichier est proposé au téléchargement sous ta réponse : ne recopie pas la liste, donne le total et la répartition." };
     }
@@ -241,7 +241,21 @@ function handleAssistant(p, ss) {
 
   if (op === "question") {
     var cle = props.getProperty("ANTHROPIC_API_KEY");
-    if (!cle) return createJsonResponse({ success: false, message: "L'assistant n'est pas encore activé (clé API à saisir dans Paramètres par m.mokhtari@hecg.fr)." });
+    // 1. Mode gratuit : demandes courantes traitées dans le CRM, sans IA
+    var tq = String(p.texte || "").trim().slice(0, 4000);
+    __ASSIST_FICHIERS__ = [];
+    // « exporte-les » après un comptage : on reprend la question précédente
+    if (/^(exporte.?les|export(e)?( moi)?( la liste| le fichier)?|le fichier)\s*[.!]?$/i.test(_assistNorm_(tq)) && p.derniereQuestion) tq = "export " + String(p.derniereQuestion).slice(0, 500);
+    var loc = null;
+    try { loc = tq ? _assistLocal_(ss, sess, p.sessionToken, tq) : null; } catch (eL) { loc = { texte: "Erreur : " + (eL.message || eL), intention: "erreur" }; }
+    if (loc) {
+      logAction(sess.nom, sess.role, "Action", "Assistant IA — Mode gratuit", "", loc.intention + " : " + tq.slice(0, 250));
+      var cL = _assistConso_(ss, sess.ref);
+      return createJsonResponse({ success: true, gratuit: true, texte: loc.texte, messages: Array.isArray(p.messages) ? p.messages : [], jetons: 0,
+        utilises: cL.entree + cL.sortie, quota: _assistQuotaDe_(sess.ref), fichiers: __ASSIST_FICHIERS__, actif: !!cle });
+    }
+    if (!cle) return createJsonResponse({ success: true, gratuit: true, messages: Array.isArray(p.messages) ? p.messages : [], fichiers: [], actif: false,
+      texte: "Je n'ai pas compris cette demande en mode gratuit (l'IA complète n'est pas activée).\n\n" + ASSIST_AIDE_GRATUIT });
     var co = _assistConso_(ss, sess.ref), q = _assistQuotaDe_(sess.ref);
     if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
@@ -292,4 +306,101 @@ function handleAssistant(p, ss) {
     return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__ });
   }
   return createJsonResponse({ success: false, message: "Opération inconnue." });
+}
+
+/* ═══════════ MODE GRATUIT (sans IA) — 18/12/2026 ═══════════
+   Les demandes courantes sont comprises par des règles simples, exécutées dans le CRM :
+   aucun appel à un service d'IA, aucun coût, aucune donnée qui sort. Tenté AVANT l'IA.
+   · export / liste / fichier d'étudiants (classe, campus, typologie, sans alternance)
+   · « combien d'étudiants… » (mêmes critères, sans fichier)
+   · « qui a été le plus actif cette semaine / aujourd'hui / ce mois » (administrateurs)
+   · « aide » : ce que le mode gratuit sait faire. */
+var ASSIST_AIDE_GRATUIT = "Voici ce que je sais faire **gratuitement**, sans IA :\n" +
+  "- **Exports d'étudiants** : « exporte les DSCG d'Aix et de Marseille », « liste des BTS sans alternance », « export des prospects Bachelor »\n" +
+  "- **Comptages** : « combien d'inscrits sans alternance ? », « combien de DSCG à Aix ? »\n" +
+  "- **Activité de l'équipe** (administrateurs) : « qui a été le plus actif cette semaine ? », « activité d'aujourd'hui », « classement du mois dernier »";
+
+function _assistCriteresEtu_(ss, qn) {
+  var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  // Vocabulaire des classes (ex. AIX_DSCG1 → aix, dscg, dscg1) et des typologies présentes
+  var vocab = {}, typos = {};
+  for (var i = 1; i < de.length; i++) {
+    String(de[i][14] || "").toLowerCase().split(/[^a-z0-9]+/).forEach(function (t) { if (t.length >= 2) { vocab[t] = 1; vocab[t.replace(/\d+$/, "")] = 1; } });
+    if (de[i][20]) typos[String(de[i][20]).trim()] = 1;
+  }
+  ["aix", "hecg", "marseille", "de", "la", "le", "les", "et", "des", "en", "a"].forEach(function (m) { delete vocab[m]; });
+  var cles = Object.keys(vocab);   // un mot compte s'il est un code de classe ou le début d'un code (« bts » → BTSCG1)
+  var mots = qn.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(function (m) { return m && (vocab[m] || (m.length >= 3 && cles.some(function (k) { return k.indexOf(m) === 0; }))); });
+  var camps = [];
+  if (/\baix\b/.test(qn)) camps.push("aix-en-provence");
+  if (/marseille/.test(qn)) camps.push("marseille");
+  var tl = Object.keys(typos), choix = [];
+  if (/prospect|pre.?inscri/.test(qn)) choix = choix.concat(tl.filter(function (t) { return /PROSP|PRE/i.test(t); }));
+  if (/sorti|ancien|alumni|diplome/.test(qn)) choix = choix.concat(tl.filter(function (t) { return /SORTI|ALUMNI/i.test(t); }));
+  if (/\binscrit/.test(qn) || !choix.length) choix = choix.concat(tl.filter(function (t) { return /^INSCRIT$/i.test(t); }));
+  if (/\btous\b|\btoutes\b|tout statut/.test(qn) && !/inscrit|prospect|sorti/.test(qn)) choix = tl;
+  return { recherche: mots.join(" "), campus: camps.length === 2 ? [] : camps.map(function (c) { return c === "marseille" ? "Marseille" : "Aix-en-Provence"; }),
+    typologies: choix.length ? choix.filter(function (t, k) { return choix.indexOf(t) === k; }) : ["INSCRIT"], sans_alternance: /sans (alternance|entreprise|contrat|employeur)/.test(qn) };
+}
+
+function _assistActivite_(ss, sess, qn) {
+  var maitre = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
+  if (sess.role !== "Administrateur" && !maitre) return { texte: "Le classement d'activité de l'équipe est réservé aux administrateurs." };
+  var tz = Session.getScriptTimeZone(), now = new Date(), debut = new Date(now), fin = now, lib;
+  debut.setHours(0, 0, 0, 0);
+  if (/hier/.test(qn)) { debut.setDate(debut.getDate() - 1); fin = new Date(debut); fin.setHours(23, 59, 59); lib = "hier"; }
+  else if (/aujourd|ce jour|du jour/.test(qn)) lib = "aujourd'hui";
+  else if (/mois dernier/.test(qn)) { debut = new Date(now.getFullYear(), now.getMonth() - 1, 1); fin = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59); lib = "le mois dernier"; }
+  else if (/mois/.test(qn)) { debut = new Date(now.getFullYear(), now.getMonth(), 1); lib = "ce mois-ci"; }
+  else if (/semaine derniere|semaine passee/.test(qn)) { var j = (debut.getDay() + 6) % 7; debut.setDate(debut.getDate() - j - 7); fin = new Date(debut); fin.setDate(fin.getDate() + 6); fin.setHours(23, 59, 59); lib = "la semaine dernière"; }
+  else { debut.setDate(debut.getDate() - (debut.getDay() + 6) % 7); lib = "cette semaine (depuis lundi)"; }
+  var ws = getSheetSafe(ss, "HISTORIQUE"), n = ws.getLastRow();
+  if (n < 2) return { texte: "L'historique est vide." };
+  // Lecture depuis la fin (ordre chronologique) jusqu'à sortir de la période
+  var par = {}, cats = {}, total = 0, pas = 3000, bas = n;
+  while (bas >= 2) {
+    var haut = Math.max(2, bas - pas + 1), v = ws.getRange(haut, 2, bas - haut + 1, 5).getValues(), stop = false;
+    for (var i = v.length - 1; i >= 0; i--) {
+      var d = v[i][0] instanceof Date ? v[i][0] : null; if (!d) continue;
+      if (d < debut) { stop = true; break; }
+      if (d > fin) continue;
+      var a = String(v[i][1] || "Inconnu").trim(), c = String(v[i][4] || "").split(" — ")[0];
+      if (/^(systeme|système|automate|robot|trigger|inconnu)/i.test(a)) continue;
+      par[a] = (par[a] || 0) + 1; total++;
+      cats[a] = cats[a] || {}; cats[a][c] = (cats[a][c] || 0) + 1;
+    }
+    if (stop) break; bas = haut - 1;
+  }
+  var cl = Object.keys(par).sort(function (x, y) { return par[y] - par[x]; });
+  if (!cl.length) return { texte: "Aucune action enregistrée " + lib + "." };
+  var top = function (a) { return Object.keys(cats[a]).sort(function (x, y) { return cats[a][y] - cats[a][x]; }).slice(0, 3).map(function (c) { return c + " (" + cats[a][c] + ")"; }).join(", "); };
+  var t = "Le plus actif " + lib + " : **" + cl[0] + "** avec **" + par[cl[0]] + " actions** — surtout " + top(cl[0]) + ".\n\nClassement (" + total + " actions au total) :\n" +
+    cl.slice(0, 10).map(function (a, k) { return (k + 1) + ". " + a + " — " + par[a] + " action" + (par[a] > 1 ? "s" : ""); }).join("\n");
+  return { texte: t };
+}
+
+function _assistLocal_(ss, sess, token, texte) {
+  var qn = _assistNorm_(texte).replace(/[’']/g, " ");
+  if (/^(aide|help|\?|que sais.tu faire|tu sais faire quoi)/.test(qn)) return { texte: ASSIST_AIDE_GRATUIT, intention: "aide" };
+  if (/(plus actif|plus active|plus actifs|classement|qui a (le plus|fait le plus)|activite (de l equipe|d aujourd|de la semaine|du mois|cette|ce mois|hier))/.test(qn)) {
+    var r = _assistActivite_(ss, sess, qn); r.intention = "activité"; return r;
+  }
+  var etuCtx = /(etudiant|eleve|inscrit|prospect|alumni|sorti|classe|dscg|bts|bachelor|mcg|dcg|alternan|campus|aix|marseille)/.test(qn);
+  if (/(export|liste|fichier|excel|csv|tableau)/.test(qn) && etuCtx) {
+    var c = _assistCriteresEtu_(ss, qn);
+    c.titre = ("export " + (c.recherche || "etudiants") + (c.campus.length ? " " + c.campus.join(" ") : "")).trim();
+    var res = _assistOutil_(ss, sess, token, "exporter_etudiants", c);
+    if (res.erreur) return { texte: res.erreur, intention: "export" };
+    var rep = Object.keys(res.repartition || {}).sort().map(function (k) { return "- " + k + " : " + res.repartition[k]; }).join("\n");
+    return { texte: "Voici l'export : **" + res.nombre + " étudiant" + (res.nombre > 1 ? "s" : "") + "** (" + c.typologies.join(", ") + (c.sans_alternance ? ", sans alternance" : "") + ").\n" + rep + "\n\nLe fichier est à télécharger juste en dessous.", intention: "export" };
+  }
+  if (/^combien|nombre d/.test(qn) && etuCtx) {
+    var c2 = _assistCriteresEtu_(ss, qn); c2.titre = "comptage"; c2._sansLog = true;
+    var avant = __ASSIST_FICHIERS__.length, res2 = _assistOutil_(ss, sess, token, "exporter_etudiants", c2);
+    __ASSIST_FICHIERS__.length = avant;   // pas de fichier pour un simple comptage
+    if (res2.erreur) return { texte: res2.erreur, intention: "comptage" };
+    var rep2 = Object.keys(res2.repartition || {}).sort().map(function (k) { return "- " + k + " : " + res2.repartition[k]; }).join("\n");
+    return { texte: "**" + res2.nombre + " étudiant" + (res2.nombre > 1 ? "s" : "") + "** (" + c2.typologies.join(", ") + (c2.sans_alternance ? ", sans alternance" : "") + ").\n" + rep2 + "\n\nDites « exporte-les » si vous voulez le fichier.", intention: "comptage" };
+  }
+  return null;
 }

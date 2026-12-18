@@ -32,7 +32,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',
-  version: '1.2', date: '18/12/2026',
+  version: '1.3', date: '18/12/2026',
   resume: 'Retrouver, créer et suivre un étudiant, de la prospection à la sortie (Alumni).',
   sections: [
     { t: 'À quoi ça sert', p: ['La base Étudiants est le cœur du CRM : chaque personne (prospect, préinscrit, inscrit, sorti, alumni) a une fiche et un dossier complet avec son parcours, ses échanges, ses candidatures et ses documents.'] },
@@ -62,7 +62,8 @@ window.HECG_GUIDES = [
       'Le référent pédagogique est fixé par classe.',
       'Toute modification est tracée dans l\'Historique avec votre nom.'] }
   ],
-  historique: [{ version: '1.2', date: '18/12/2026', changements: ['Carte : retour au bleu / orange pour toutes les entreprises. Itinéraire : cabinets inscrits à l\'Ordre privilégiés et affichés en vert, option « uniquement l\'Ordre ».'] },
+  historique: [{ version: '1.3', date: '18/12/2026', changements: ['Itinéraire de démarchage : les cabinets sont cherchés en direct dans le registre officiel autour du code postal (fonctionne même pour les cabinets pas encore dans la base).'] },
+    { version: '1.2', date: '18/12/2026', changements: ['Carte : retour au bleu / orange pour toutes les entreprises. Itinéraire : cabinets inscrits à l\'Ordre privilégiés et affichés en vert, option « uniquement l\'Ordre ».'] },
     { version: '1.1', date: '18/12/2026', changements: ['Cabinets comptables en vert sur la carte du dossier ; itinéraire de démarchage à partir d\'un code postal.'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version. Offres du dossier triées des plus récentes aux plus anciennes ; obsolescence automatique à 2 semaines.'] }]
 },
@@ -209,7 +210,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
-  version: '1.2', date: '18/12/2026',
+  version: '1.3', date: '18/12/2026',
   resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
   sections: [
     { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
@@ -224,7 +225,8 @@ window.HECG_GUIDES = [
       'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
       'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
   ],
-  historique: [{ version: '1.2', date: '18/12/2026', changements: ['L\'assistant fonctionne désormais avec le modèle Claude Haiku : beaucoup moins coûteux, un peu moins fin sur les demandes complexes (reformulez ou découpez la demande si besoin).'] },
+  historique: [{ version: '1.3', date: '18/12/2026', changements: ['Mode gratuit, sans IA : exports d\'étudiants (classe, campus, prospects, sans alternance), comptages (« combien de… ») et classement d\'activité de l\'équipe (« qui a été le plus actif cette semaine ? », administrateurs). Tapez « aide » pour la liste. Après un comptage, « exporte-les » donne le fichier.'] },
+    { version: '1.2', date: '18/12/2026', changements: ['L\'assistant fonctionne désormais avec le modèle Claude Haiku : beaucoup moins coûteux, un peu moins fin sur les demandes complexes (reformulez ou découpez la demande si besoin).'] },
     { version: '1.1', date: '18/12/2026', changements: ['L\'assistant sait exporter une liste d\'étudiants en fichier téléchargeable (Excel / CSV).'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version de l\'assistant IA.'] }]
 },

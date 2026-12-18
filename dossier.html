@@ -10,7 +10,7 @@
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
     </style>
     <link rel="stylesheet" href="hecg-theme.css?v=1">
-<script src="hecg-nav.js?v=6"></script>
+<script src="hecg-nav.js?v=7"></script>
 </head>
 <body class="bg-gray-50 min-h-screen pb-10 relative">
 
@@ -1639,17 +1639,49 @@
             if (cp.length !== 5) { out.innerHTML = '<p class="text-sm text-red-600 font-bold">Saisissez un code postal à 5 chiffres.</p>'; return; }
             const nb = +document.getElementById('itiNb').value, mode = document.getElementById('itiMode').value, sansHecg = document.getElementById('itiSansHecg').checked;
             const ordreSeul = document.getElementById('itiOrdreSeul').checked;
-            const cabs = _carteEnts.map((e, i) => ({ e, i, pos: [+e.lat, +e.lon] })).filter(c => c.e.cabinet && c.e.lat && c.e.lon && c.e.precise !== false && !(sansHecg && c.e.alternants > 0) && !(ordreSeul && !c.e.ordre));
-            if (!cabs.length) { out.innerHTML = '<p class="text-sm text-gray-500">Aucun cabinet comptable n\'est encore référencé sur la carte.</p>'; return; }
-            out.innerHTML = '<p class="text-sm text-gray-500">Calcul de l\'itinéraire…</p>';
+            out.innerHTML = '<p class="text-sm text-gray-500">Recherche des cabinets comptables autour de ' + cp + '…</p>';
             // Point de départ : géocodage du code postal (Géoplateforme IGN), sinon centre des cabinets de ce code postal
             let dep = null;
             try {
                 const j = await fetch('https://data.geopf.fr/geocodage/search?q=' + cp + '&postcode=' + cp + '&limit=1').then(r => r.json());
                 const f = j.features && j.features[0]; if (f && f.properties.postcode === cp) dep = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
             } catch (e) {}
-            if (!dep) { const memeCp = cabs.filter(c => String(c.e.cp) === cp); if (memeCp.length) dep = [memeCp.reduce((s, c) => s + c.pos[0], 0) / memeCp.length, memeCp.reduce((s, c) => s + c.pos[1], 0) / memeCp.length]; }
+            if (!dep) { const memeCp = _carteEnts.filter(e => String(e.cp) === cp && e.lat && e.lon); if (memeCp.length) dep = [memeCp.reduce((s, e) => s + +e.lat, 0) / memeCp.length, memeCp.reduce((s, e) => s + +e.lon, 0) / memeCp.length]; }
             if (!dep) { out.innerHTML = '<p class="text-sm text-red-600 font-bold">Code postal introuvable.</p>'; return; }
+            // Cabinets candidats : registre officiel SIRENE (code 69.20Z) autour du départ, interrogé en direct,
+            // + cabinets déjà dans la base HECG. Fusion par nom + code postal (pour reprendre les alternants HECG).
+            const rayMax = { walking: 3, transit: 8, driving: 15 }[mode];
+            const nrm = t => _carteNorm(t).replace(/\b(sarl|sas|sasu|eurl|selarl|selas|scp|cabinet|expertise|experts?|comptables?|et|de|du|des|la|le|les)\b/g, ' ').replace(/\s+/g, ' ').trim();
+            const base = {}; _carteEnts.forEach(e => { if (e.cp) base[nrm(e.nom) + '|' + e.cp] = e; });
+            const cand = {}, titre = t => String(t || '').toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+            _carteEnts.forEach(e => { if (e.cabinet && e.lat && e.lon && e.precise !== false) cand[nrm(e.nom) + '|' + e.cp] = e; });
+            const vus = new Set();
+            const assez = () => Object.values(cand).filter(e => (!ordreSeul || e.ordre) && !(sansHecg && e.alternants > 0) && _itiKm(dep, [+e.lat, +e.lon]) <= rayMax).length >= nb * 2;
+            try {
+              // Rayon élargi progressivement (le registre ne trie pas par distance) jusqu'à avoir assez de cabinets
+              for (const rayon of [0.5, 1, 2, 4, 8, 15].filter(r => r <= rayMax)) {
+                for (let page = 1, total = 1; page <= Math.min(total, 12); page++) {
+                    let j = null;
+                    for (let essai = 0; essai < 3 && !j; essai++) { const r = await fetch(`https://recherche-entreprises.api.gouv.fr/near_point?lat=${dep[0]}&long=${dep[1]}&radius=${rayon}&activite_principale=69.20Z&per_page=25&page=${page}`); if (r.ok) j = await r.json(); else await new Promise(o => setTimeout(o, 700)); }
+                    if (!j) break; total = j.total_pages || 1;
+                    (j.results || []).forEach(u => { if (u.etat_administratif !== 'A') return; (u.matching_etablissements || []).forEach(x => {
+                        if (x.etat_administratif !== 'A' || !x.latitude || vus.has(x.siret) || String(x.activite_principale || '').replace('.', '').slice(0, 4) !== '6920') return;
+                        vus.add(x.siret);
+                        const nom = titre((x.liste_enseignes || [])[0] || x.nom_commercial || u.nom_raison_sociale || u.nom_complet).replace(/\s*\(.*$/, '');
+                        const cpx = x.code_postal || '', brut = String(x.adresse || ''), k = nrm(nom) + '|' + cpx;
+                        const ordre = (x.liste_idcc || []).concat((u.complements || {}).liste_idcc || []).some(v => String(v).replace(/^0+/, '') === '787');
+                        const connu = base[k] || cand[k];
+                        cand[k] = Object.assign({ nom, adresse: titre(cpx && brut.indexOf(' ' + cpx) > 0 ? brut.slice(0, brut.lastIndexOf(' ' + cpx)) : brut), cp: cpx,
+                            ville: titre(x.libelle_commune), lat: +x.latitude, lon: +x.longitude, precise: true, alternants: 0, cabinet: true }, connu || {}, { ordre: ordre || !!(connu && connu.ordre) });
+                    }); });
+                    await new Promise(o => setTimeout(o, 120));
+                }
+                if (assez()) break;
+              }
+            } catch (e) { /* registre indisponible : on garde les cabinets de la base */ }
+            const cabs = Object.values(cand).map(e => ({ e, pos: [+e.lat, +e.lon] })).filter(c => c.e.lat && c.e.lon && !(sansHecg && c.e.alternants > 0) && !(ordreSeul && !c.e.ordre));
+            if (!cabs.length) { out.innerHTML = '<p class="text-sm text-gray-500">Aucun cabinet comptable trouvé autour de ' + cp + (ordreSeul ? ' parmi les cabinets inscrits à l\'Ordre' : '') + '. Essayez le mode « en voiture » (rayon plus large).</p>'; return; }
+            out.innerHTML = '<p class="text-sm text-gray-500">Calcul de l\'itinéraire…</p>';
             const poids = c => _itiKm(dep, c.pos) * (c.e.ordre ? 1 : 2);   // cabinets inscrits à l'Ordre privilégiés
             const proches = cabs.sort((a, b) => poids(a) - poids(b)).slice(0, nb);
             const { route, km } = _itiOrdre(dep, proches);
