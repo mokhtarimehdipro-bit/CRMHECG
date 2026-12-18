@@ -43,7 +43,7 @@
                         <p id="entDateCrea" class="text-xs text-gray-400 font-medium mt-1 hidden"></p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button onclick="window.close()" class="bg-gray-100 text-gray-600 px-4 py-2 rounded-xl font-bold hover:bg-gray-200">Fermer la fiche</button>
+                        <button onclick="fermerFichePartenaire()" class="bg-gray-100 text-gray-600 px-4 py-2 rounded-xl font-bold hover:bg-gray-200">Fermer la fiche</button>
                         <span id="btnDeleteEntDP"></span>
                     </div>
                 </div>
@@ -936,5 +936,12 @@
         .code-chip.sm .code-lbl { font-size:8px; padding:3px 5px; }
         .code-chip:empty { display:none; }
     </style>
+<script>
+// Fermer la fiche : ferme l'onglet s'il a été ouvert à part, sinon revient à l'accueil des partenaires
+function fermerFichePartenaire() {
+    if (window.opener && !window.opener.closed) { window.close(); }
+    setTimeout(function () { window.location.href = 'partenaires.html'; }, 150);
+}
+</script>
 </body>
 </html>
