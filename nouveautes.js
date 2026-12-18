@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-17', date: '18/12/2026', titre: 'Notes examens : répartition des notes par tranches',
+    points: [
+      'Vie scolaire › Notes examens officiels : en filtrant sur une UE, un tableau donne le nombre d\'étudiants et le pourcentage par tranche de notes (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16).',
+      'Il se met à jour selon les filtres année et classe.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-18-16', date: '18/12/2026', titre: 'Assistant IA : moteur Mistral gratuit',
     points: [
       'L\'assistant peut fonctionner avec Mistral AI, gratuitement : entreprise française, serveurs en Europe.',
