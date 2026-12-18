@@ -299,7 +299,14 @@ function handleAssistant(p, ss) {
     if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint (" + q.toLocaleString("fr-FR") + " jetons). Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
     if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
-    if (four === "gemini") return _assistQuestionGemini_(ss, sess, p, props, cle, texte, q);
+    if (four === "gemini") {
+      try { return _assistQuestionGemini_(ss, sess, p, props, cle, texte, q); }
+      catch (eG) {
+        var detail = String((eG && eG.message) || eG) + (eG && eG.stack ? " | " + String(eG.stack).split("\n").slice(0, 3).join(" / ") : "");
+        try { logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Gemini] plantage : " + detail.slice(0, 400)); } catch (eL2) {}
+        return createJsonResponse({ success: false, message: "Assistant indisponible (Gemini) : " + String((eG && eG.message) || eG) });
+      }
+    }
     // Historique renvoyé tel quel par le client (blocs de réflexion et d'outils inclus, sans modification)
     var messages = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "anthropic");
     if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
@@ -708,10 +715,11 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   if (contents.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
   contents.push({ role: "user", parts: [{ text: texte }] });
   logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Gemini] " + texte.slice(0, 300));
-  var entree = 0, sortie = 0, outilsUtilises = [], fin = "", parts = [];
+  var entree = 0, sortie = 0, outilsUtilises = [], fin = "", parts = [], t0 = Date.now();
   __ASSIST_FICHIERS__ = [];
   try {
     for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
+      if (Date.now() - t0 > 240000) { fin = "TEMPS"; break; }   // garde-fou : Apps Script coupe à 6 min
       var rep = _assistAppelGemini_(cle, modele, contents);
       var um = rep.usageMetadata || {};
       entree += Number(um.promptTokenCount) || 0;
@@ -745,7 +753,8 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   }
   _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
   var txt = parts.filter(function (x) { return typeof x.text === "string" && !x.thought; }).map(function (x) { return x.text; }).join("\n").trim();
-  if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
+  if (fin === "TEMPS") txt = (txt ? txt + "\n\n" : "") + "(La recherche a pris trop de temps : précisez la demande.)";
+  else if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
   else if (parts.some(function (x) { return x.functionCall; })) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
   else if (!txt) txt = "(pas de réponse)";
   logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));

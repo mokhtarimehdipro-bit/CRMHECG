@@ -151,7 +151,9 @@
       .replace(/\n/g, '<br>').replace(/<\/div><br>/g, '</div>');
   }
   function appel(corps) {
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'assistant', sessionToken: u.sessionToken }, corps)) }).then(function (r) { return r.json(); });
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'assistant', sessionToken: u.sessionToken }, corps)) })
+      .then(function (r) { return r.text(); })
+      .then(function (t) { try { return JSON.parse(t); } catch (e) { var m = (t.match(/<div[^>]*>([^<]{5,300})<\/div>/) || [])[1] || t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); throw new Error('Réponse inattendue du serveur : ' + m); } });
   }
   function monter() {
     if (document.getElementById('hecgAssistBtn') || window.HECG_DROITS && window.HECG_DROITS.assistant === 'aucun') return;
@@ -241,7 +243,7 @@
       if (r.success && r.incompris) { var gd = chercherGuides(q); if (gd) { r.texte = gd.texte; r.liens = gd.liens; r.aller = false; } }
       if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); if ((r.liens || []).length) { conv.affichage.push({ r: 'l', liens: r.liens }); if (r.aller && r.liens.length === 1) { var dest = r.liens[0].url; setTimeout(function () { sauver(); location.href = dest; }, 900); } } majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif, equipe: r.equipe }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
-    }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
+    }).catch(function (e) { conv.affichage.push({ r: 'e', t: (e && /Réponse inattendue/.test(e.message)) ? e.message : 'Connexion au serveur impossible (' + ((e && e.message) || 'réseau') + ').' }); })
       .then(function () { btn.disabled = false; sauver(); rendre(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(monter, 300); });
