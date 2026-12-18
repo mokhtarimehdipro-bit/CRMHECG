@@ -183,13 +183,14 @@
   function majQuota(r) {
     if (!r || !r.success) return;
     var el = document.getElementById('haQuota');
-    if (r.actif === false) { el.textContent = 'Mode gratuit : exports, comptages et activité de l\'équipe (tapez « aide »). Tout est tracé dans l\'Historique.'; return; }
+    if (r.actif === false) { el.textContent = 'Mode gratuit : navigation, exports, comptages et activité de l\'équipe (tapez « aide »). Tout est tracé dans l\'Historique.'; return; }
     el.textContent = 'Ce mois : ' + Math.round((r.utilises || 0) / 1000) + ' k / ' + Math.round((r.quota || 0) / 1000) + ' k jetons · tout est tracé dans l\'Historique';
   }
   function rendre(enCours) {
     var f = document.getElementById('haFil'); if (!f) return;
-    var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Demandez-moi par exemple « exporte les DSCG d\'Aix et de Marseille », « combien d\'inscrits sans alternance ? » ou « qui a été le plus actif cette semaine ? ». Tapez « aide » pour la liste.</div>';
+    var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Demandez-moi par exemple « amène-moi sur le dossier du partenaire Cabinet Clere », « exporte les DSCG d\'Aix et de Marseille », « combien d\'inscrits sans alternance ? » ou « qui a été le plus actif cette semaine ? ». Tapez « aide » pour la liste.</div>';
     conv.affichage.forEach(function (m) {
+      if (m.r === 'l') { h += '<div class="ha-m ha-a">' + (m.liens || []).map(function (l) { return '<a href="' + esc(l.url) + '" style="display:block;margin:3px 0;background:#1A4E8A;color:#fff;border-radius:8px;padding:6px 11px;font-weight:700;text-decoration:none">' + (l.type ? '<span style="opacity:.75;font-weight:600">' + esc(l.type) + ' · </span>' : '') + esc(l.nom) + '</a>'; }).join('') + '</div>'; return; }
       if (m.r === 'f') { h += '<div class="ha-m ha-a"><button data-f="' + esc(m.t) + '" onclick="hecgAssistDl(this.dataset.f)" style="background:#F26522;color:#fff;border:0;border-radius:8px;padding:6px 11px;font-weight:700;cursor:pointer">Télécharger ' + esc(m.t) + '</button><div style="font-size:11px;color:#64748b;margin-top:4px">' + (m.n || 0) + ' ligne(s) — s\'ouvre dans Excel</div></div>'; return; }
       h += '<div class="ha-m ' + (m.r === 'u' ? 'ha-u">' + esc(m.t).replace(/\n/g, '<br>') : (m.r === 'e' ? 'ha-err">' : 'ha-a">') + md(m.t)) + '</div>'; });
     if (enCours) h += '<div class="ha-m ha-a" style="color:#64748b">Recherche en cours…</div>';
@@ -207,7 +208,7 @@
     conv.affichage.push({ r: 'u', t: q }); rendre(true);
     var prec = conv.derniere || '';
     appel({ op: 'question', texte: q, messages: conv.messages, derniereQuestion: prec }).then(function (r) {
-      if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif }); }
+      if (r.success) { conv.derniere = q; conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); if ((r.liens || []).length) { conv.affichage.push({ r: 'l', liens: r.liens }); if (r.aller && r.liens.length === 1) { var dest = r.liens[0].url; setTimeout(function () { sauver(); location.href = dest; }, 900); } } majQuota({ success: true, utilises: r.utilises, quota: r.quota, actif: r.actif }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
     }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
       .then(function () { btn.disabled = false; sauver(); rendre(); });

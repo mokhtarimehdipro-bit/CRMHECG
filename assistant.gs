@@ -251,7 +251,7 @@ function handleAssistant(p, ss) {
     if (loc) {
       logAction(sess.nom, sess.role, "Action", "Assistant IA — Mode gratuit", "", loc.intention + " : " + tq.slice(0, 250));
       var cL = _assistConso_(ss, sess.ref);
-      return createJsonResponse({ success: true, gratuit: true, texte: loc.texte, messages: Array.isArray(p.messages) ? p.messages : [], jetons: 0,
+      return createJsonResponse({ success: true, gratuit: true, texte: loc.texte, liens: loc.liens || [], aller: !!loc.aller, messages: Array.isArray(p.messages) ? p.messages : [], jetons: 0,
         utilises: cL.entree + cL.sortie, quota: _assistQuotaDe_(sess.ref), fichiers: __ASSIST_FICHIERS__, actif: !!cle });
     }
     if (!cle) return createJsonResponse({ success: true, gratuit: true, messages: Array.isArray(p.messages) ? p.messages : [], fichiers: [], actif: false,
@@ -316,9 +316,71 @@ function handleAssistant(p, ss) {
    · « qui a été le plus actif cette semaine / aujourd'hui / ce mois » (administrateurs)
    · « aide » : ce que le mode gratuit sait faire. */
 var ASSIST_AIDE_GRATUIT = "Voici ce que je sais faire **gratuitement**, sans IA :\n" +
+  "- **Vous emmener** sur une fiche ou une page : « amène-moi sur le dossier du partenaire Cabinet Clere », « ouvre le dossier de Dupont », « va sur les offres »\n" +
   "- **Exports d'étudiants** : « exporte les DSCG d'Aix et de Marseille », « liste des BTS sans alternance », « export des prospects Bachelor »\n" +
   "- **Comptages** : « combien d'inscrits sans alternance ? », « combien de DSCG à Aix ? »\n" +
   "- **Activité de l'équipe** (administrateurs) : « qui a été le plus actif cette semaine ? », « activité d'aujourd'hui », « classement du mois dernier »";
+
+// ── Navigation : « amène-moi sur le dossier du partenaire X », « ouvre la fiche de l'étudiant Y », « va sur les offres »
+var ASSIST_PAGES = [
+  { re: /\b(offres?|annonces?|bourse)\b/, url: "offres.html", nom: "Offres" },
+  { re: /\b(alertes?|relances?)\b/, url: "alertes.html", nom: "Alertes" },
+  { re: /\b(statistiques?|stats?|chiffres|pilotage 360)\b/, url: "statistiques.html", nom: "Statistiques" },
+  { re: /\b(historique|journal)\b/, url: "historique.html", nom: "Historique" },
+  { re: /\b(parametres?|reglages?)\b/, url: "parametres.html", nom: "Paramètres" },
+  { re: /\b(campagnes?|communication|mailing)\b/, url: "campagnes.html", nom: "Communication" },
+  { re: /\b(taches?|missions?)\b/, url: "missions.html", nom: "Tâches" },
+  { re: /\b(vie scolaire)\b/, url: "vie_scolaire.html", nom: "Vie scolaire" },
+  { re: /\b(pilotage|workspace)\b/, url: "pilotage.html", nom: "Pilotage Workspace" },
+  { re: /\b(trophees?|badges?)\b/, url: "trophees.html", nom: "Trophées" },
+  { re: /\b(guides?|aide en ligne|mode d emploi)\b/, url: "guide.html", nom: "Guides" },
+  { re: /\b(prospects? entreprises?|vivier)\b/, url: "prospects.html", nom: "Vivier prospects" },
+  { re: /\b(cv|curriculum)\b/, url: "cv.html", nom: "CV" },
+  { re: /\b(partenaires|entreprises|accueil des partenaires)\b/, url: "partenaires.html", nom: "Entreprises" },
+  { re: /\b(etudiants|eleves|accueil|tableau de bord)\b/, url: "dashboard.html", nom: "Étudiants" }
+];
+var ASSIST_MOTS_VIDES = /^(amene|emmene|ramene|conduis|redirige|dirige|ouvre|ouvrir|affiche|montre|acceder|accede|aller|va|vas|allons|emmener|amener|rediriger|lien|moi|nous|me|m|sur|vers|au|aux|a|dans|le|la|les|l|du|de|des|d|un|une|dossier|fiche|page|profil|partenaire|entreprise|societe|etudiant|etudiante|eleve|stp|svp|merci|s|il|te|plait|vous|peux|tu|pourrais|est|ce|que|qui|son|sa|ses|mon|ma|mes|the|en|pour|direct|directement)$/;
+var ASSIST_MOTS_SOCIETE = /^(cabinet|societe|sas|sarl|sa|eurl|sasu|groupe|expertise|expert|experts|comptable|comptables|conseil|cie|et|associes)$/;
+
+function _assistNaviguer_(ss, qn) {
+  var veutEnt = /\b(partenaire|entreprise|societe|cabinet|employeur)\b/.test(qn);
+  var veutEtu = /\b(etudiante?|eleve|alternant|apprenti)\b/.test(qn);
+  var veutFiche = /\b(dossier|fiche|profil)\b/.test(qn) || veutEnt || veutEtu;
+  var mots = qn.replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(function (w) { return w && !ASSIST_MOTS_VIDES.test(w); });
+  // Page de l'application (sans nom propre derrière)
+  if (!veutFiche || !mots.length) {
+    for (var i = 0; i < ASSIST_PAGES.length; i++) if (ASSIST_PAGES[i].re.test(qn))
+      return { texte: "Je vous emmène sur la page **" + ASSIST_PAGES[i].nom + "**.", liens: [{ url: ASSIST_PAGES[i].url, nom: ASSIST_PAGES[i].nom }], aller: true };
+    if (!mots.length) return null;
+  }
+  var tous = mots, distinctifs = mots.filter(function (w) { return !ASSIST_MOTS_SOCIETE.test(w); });
+  function correspond(nom, liste) { if (!liste.length) return false; var n = " " + _assistNorm_(nom).replace(/[^a-z0-9]+/g, " ") + " "; return liste.every(function (w) { return n.indexOf(" " + w) !== -1; }); }
+  var res = [];
+  if (!veutEtu) {
+    var dp = getSheetSafe(ss, "Partenariat").getDataRange().getValues(), vus = {};
+    [tous, distinctifs].some(function (liste) {
+      for (var r = 1; r < dp.length; r++) {
+        var id = String(dp[r][1] || "").trim(), nom = String(dp[r][2] || "").trim();
+        if (!id || vus[id] || !correspond(nom, liste)) continue;
+        vus[id] = 1; res.push({ url: "dossier_partenaire.html?id=" + encodeURIComponent(id), nom: nom + (dp[r][12] ? " (" + String(dp[r][12]).trim() + ")" : ""), type: "Entreprise" });
+      }
+      return res.length > 0;
+    });
+  }
+  if (!veutEnt) {
+    var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    for (var k = 1; k < de.length; k++) {
+      var idE = String(de[k][0] || "").trim(); if (!idE) continue;
+      var nomE = String(de[k][3] || "").trim() + " " + String(de[k][2] || "").trim();
+      if (correspond(nomE, distinctifs.length ? distinctifs : tous)) res.push({ url: "dossier.html?id=" + encodeURIComponent(idE), nom: nomE.trim() + (de[k][14] ? " — " + String(de[k][14]).trim() : ""), type: "Étudiant" });
+    }
+  }
+  var cherche = (distinctifs.length ? distinctifs : tous).join(" ");
+  if (!res.length) return { texte: "Je n'ai trouvé aucun" + (veutEtu ? " étudiant" : veutEnt ? "e entreprise" : " dossier") + " correspondant à « " + cherche + " ». Vérifiez l'orthographe ou tapez seulement une partie du nom." };
+  if (res.length === 1) return { texte: "Je vous emmène sur le dossier **" + res[0].nom + "** (" + res[0].type.toLowerCase() + ").", liens: res, aller: true };
+  var max = 8;
+  return { texte: res.length + " dossiers correspondent à « " + cherche + " »" + (res.length > max ? " (les " + max + " premiers ci-dessous ; précisez le nom pour affiner)" : "") + ". Choisissez :", liens: res.slice(0, max) };
+}
 
 function _assistCriteresEtu_(ss, qn) {
   var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
@@ -384,6 +446,10 @@ function _assistLocal_(ss, sess, token, texte) {
   if (/^(aide|help|\?|que sais.tu faire|tu sais faire quoi)/.test(qn)) return { texte: ASSIST_AIDE_GRATUIT, intention: "aide" };
   if (/(plus actif|plus active|plus actifs|classement|qui a (le plus|fait le plus)|activite (de l equipe|d aujourd|de la semaine|du mois|cette|ce mois|hier))/.test(qn)) {
     var r = _assistActivite_(ss, sess, qn); r.intention = "activité"; return r;
+  }
+  if (/\b(amene|emmene|ramene|conduis|redirige|dirige|ouvre|ouvrir|affiche|montre|acceder|accede|aller|va|vas|allons|emmener|amener|rediriger|lien)\b/.test(qn) && !/(export|fichier|excel|csv|combien)/.test(qn)) {
+    var nav = _assistNaviguer_(ss, qn);
+    if (nav) { nav.intention = "navigation"; return nav; }
   }
   var etuCtx = /(etudiant|eleve|inscrit|prospect|alumni|sorti|classe|dscg|bts|bachelor|mcg|dcg|alternan|campus|aix|marseille)/.test(qn);
   if (/(export|liste|fichier|excel|csv|tableau)/.test(qn) && etuCtx) {
