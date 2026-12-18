@@ -70,7 +70,7 @@ const COMPTES_SYNC = ['m.mokhtari@hecg.fr', 'a.mhoudini@hecg.fr', 'n.mas@hecg.fr
 async function chargerLib(btn) {
   const fin = occupe(btn, 'Lecture…');
   const r = await api('pilotage', { op: 'libelles' }); fin();
-  S.lib = r.success ? r.vue : { erreur: r.message }; if (S.t === 'libelles') rendre();
+  S.lib = r.success ? r.vue : { erreur: r.message }; S.majs = r.success ? (r.majs || {}) : null; if (S.t === 'libelles') rendre();
 }
 async function chargerLibGmail(btn) {
   const compte = ($('libCompte') || {}).value || S.libCompte || COMPTES_SYNC[0]; S.libCompte = compte;
@@ -105,9 +105,18 @@ function vLib() {
     <p class="text-xs text-gray-500">Ces libellés viennent <b>directement du CRM</b> (ils n'ont aucun lien avec les groupes Google Workspace, qui restent à part pour la clarté du domaine).
     <b>${LIBT.diff[0]}</b> : HECG_&lt;classe&gt; (ex. HECG_DCG3A = adresses @hecg.fr des étudiants de DCG3A), FORM-&lt;classe&gt; (formateurs de la classe), HECG / HECG_AIX (campus) — une fiche par adresse @hecg.fr, au nom de la personne (aucune fiche « Liste »).
     <b>${LIBT.perso[0]}</b> : classe, statut, Formateurs, Encadrants, MA-… — uniquement les adresses personnelles.
-    Vos ajustements (➕ / ✖) s'ajoutent aux règles automatiques et sont conservés dans la feuille LIBELLES_AJUSTEMENTS ; ils arrivent dans Gmail à la prochaine mise à jour (bouton ⚡ ou synchro de 2 h). Chaque mise à jour fait d'abord une sauvegarde intégrale du compte (restaurable dans l'onglet Contacts).</p>${majTxt}</div>`;
+    Vos ajustements (➕ / ✖) s'ajoutent aux règles automatiques et sont conservés dans la feuille LIBELLES_AJUSTEMENTS ; ils arrivent dans Gmail à la prochaine mise à jour (bouton ⚡ ou synchro automatique chaque nuit à 2 h). Chaque mise à jour fait d'abord une sauvegarde intégrale du compte (restaurable dans l'onglet Contacts).</p>${majTxt}</div>`;
+  // Dernière mise à jour CRM → Google, compte par compte (écrite par la synchro elle-même)
+  const M = S.majs;
+  const fmtD = iso => { const d = new Date(iso); return d.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  const majsBloc = M ? `<div class="card"><div class="flex flex-wrap items-baseline gap-2 mb-2"><h3 class="font-black text-[#1A4E8A] flex-1">Dernière mise à jour du CRM vers Google Contacts</h3><span class="text-xs text-gray-500">Automatique chaque nuit à 2 h (les 8 comptes) · ou bouton « Mettre à jour maintenant »</span></div>
+    <table class="t"><thead><tr><th>Compte</th><th>Dernière mise à jour</th><th>Bilan</th></tr></thead><tbody>${COMPTES_SYNC.map(c => { const x = M[c] || {}; const vieux = x.date && (Date.now() - new Date(x.date).getTime() > 36 * 3600 * 1000);
+      return `<tr><td><b>${esc(c)}</b></td><td>${x.suspendu ? '<span class="pill" style="background:#fee2e2;color:#b91c1c">Synchro suspendue (restauration)</span> ' : ''}${x.date ? `<b style="color:${vieux ? '#b45309' : '#166534'}">${fmtD(x.date)}</b>${vieux ? ' <span class="text-xs text-amber-700">— plus de 36 h</span>' : ''}` : '<span class="text-gray-400">pas encore enregistrée (prochaine synchro)</span>'}</td>
+      <td class="text-xs text-gray-600">${x.date ? `${x.crees || 0} fiche(s) créée(s) · ${x.maj || 0} mise(s) à jour · ${x.retraits || 0} retrait(s) de libellé${x.complet === false ? ' · <b class="text-amber-700">interrompue (temps écoulé) — reprise au passage suivant</b>' : ''}` : ''}</td></tr>`; }).join('')}</tbody></table>
+    <p class="text-xs text-gray-500 mt-2">Depuis le 18/12/2026, chaque mise à jour <b>retire des libellés du CRM toute fiche que le CRM n'y place pas</b> (anciennes fiches, doublons avec adresse perso, ajouts faits à la main dans Gmail) : un libellé Gmail contient exactement les personnes affichées ici. Vos propres libellés (non issus du CRM) ne sont jamais touchés.</p></div>` : '';
   if (!V) return tete + '<div class="card text-gray-400">Lecture des libellés depuis le CRM…</div>';
   if (V.erreur) return tete + `<div class="card text-red-600 font-bold">${esc(V.erreur)}</div>`;
+  const tete2 = tete + majsBloc;
   const tous = V.diffusion.map(d => ({ t: 'diff', libelle: d.libelle, membres: d.membres })).concat(V.perso.map(d => ({ t: 'perso', libelle: d.libelle, membres: d.membres })));
   const G = S.libG, hd = V.horsDomaine || [], ga = G ? G.alertes : [];
   const nbEcarts = tous.filter(x => { const cl = libClasse(x, V); return cl && x.membres.length !== V.effectifs[cl].n; }).length;
@@ -158,7 +167,7 @@ function vLib() {
     ${aj.map(a => `<tr><td><b>${esc(a.libelle)}</b></td><td>${a.action === 'retirer' ? pill('retirer', '#b91c1c', '#fee2e2') : pill('ajouter', '#166534', '#dcfce7')}</td><td class="text-xs">${esc(a.adresse)}${a.note ? `<br><span class="text-gray-400">${esc(a.note)}</span>` : ''}</td>
       <td class="text-xs ${/refus|introuvable/.test(a.effet || '') ? 'text-red-700 font-bold' : ''}">${esc(a.effet || '—')}</td><td class="text-xs">${esc(a.par)}<br>${a.date ? new Date(a.date).toLocaleString('fr-FR') : ''}</td>
       <td><button class="btn" style="height:28px" onclick="annulerAjust(this,${a.ligne})">↩️ Annuler</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="text-xs text-gray-400">Aucun : tous les libellés suivent les règles automatiques du CRM.</p>'}</div>`;
-  return tete + alerte + ajC + `<div class="card">${dl}<div class="flex flex-wrap gap-2 items-center mb-3"><input class="i" style="max-width:320px" id="libF" placeholder="🔎 libellé, nom ou adresse…" value="${esc(S.libF)}" oninput="filtreLib(this.value)">
+  return tete2 + alerte + ajC + `<div class="card">${dl}<div class="flex flex-wrap gap-2 items-center mb-3"><input class="i" style="max-width:320px" id="libF" placeholder="🔎 libellé, nom ou adresse…" value="${esc(S.libF)}" oninput="filtreLib(this.value)">
     ${chip('tous', 'Tous (' + tous.length + ')')} ${chip('diff', LIBT.diff[0] + ' (' + V.diffusion.length + ')')} ${chip('perso', LIBT.perso[0] + ' (' + V.perso.length + ')')}</div>
     <div style="overflow-x:auto"><table class="t"><thead><tr><th>Libellé</th><th>Contenu</th><th>Nombre de contacts</th><th>Comparaison effectif / Gmail / alertes</th><th></th></tr></thead><tbody>${lignes || '<tr><td colspan="5" class="text-gray-400">Aucun libellé.</td></tr>'}</tbody></table></div>${nouveau}</div>`;
 }
@@ -189,7 +198,7 @@ async function majContacts(btn) {
     const r = await api('pilotage', { op: 'libellesMaj', compte: c });
     etat[c] = !r.success ? '❌ ' + r.message : r.suspendu ? '⏸️ synchro suspendue (restauration) — non traité' : (r.bilan && (r.bilan.erreurs || []).length ? '⚠️ terminé avec erreurs : ' + r.bilan.erreurs.join(' ; ') : '✅ à jour'); maj(); } };
   await Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
-  S.maj.fini = true; maj(); msg('Mise à jour des contacts terminée.');
+  S.maj.fini = true; maj(); msg('Mise à jour des contacts terminée.'); chargerLib();
 }
 
 /* ───────── 0. Groupes existants (état réel de Google Workspace) ───────── */

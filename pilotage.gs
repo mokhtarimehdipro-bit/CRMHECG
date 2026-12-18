@@ -389,7 +389,9 @@ function handlePilotage(p, ss) {
     if (op === "libelles") {
       var VL = sc2PersonnesCrm(ss, { vue: true }).vue;
       logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", "Vue des libellés", VL.diffusion.length + " libellé(s) @hecg.fr, " + VL.perso.length + " libellé(s) perso, " + VL.ajustements.length + " ajustement(s) manuel(s) actif(s)");
-      return createJsonResponse({ success: true, vue: VL });
+      var majs = {}, pr = PropertiesService.getScriptProperties();
+      SC2_TARGET_USERS.forEach(function (c) { try { var v = pr.getProperty('SC2_MAJ_' + c); majs[c] = v ? JSON.parse(v) : null; } catch (eJ) { majs[c] = null; } majs[c] = majs[c] || null; if (majs[c]) majs[c].suspendu = sc2SyncSuspendue_(c); else majs[c] = { suspendu: sc2SyncSuspendue_(c) }; });
+      return createJsonResponse({ success: true, vue: VL, majs: majs });
     }
     if (op === "libellesGmail") {
       var LG = sc2LibellesGmail_(String(p.compte || "m.mokhtari@hecg.fr"));

@@ -888,10 +888,81 @@ function sc2SyncUser(email, contactsValides, tousLibelles, deadline, dataDiffusi
     sc2SyncerDiffusion(token, dataDiffusion, existants, groupesMap, deadline);
   }
 
+  // 5ter. Libellés gérés par le CRM = reflet exact du CRM (règle direction 18/12/2026) : toute fiche Google qui
+  // porte un libellé du CRM sans que le CRM le justifie (ancienne fiche, doublon avec adresse perso, ajout manuel
+  // dans Gmail, étudiant sorti…) est retirée de ce libellé. Les libellés propres à l'utilisateur ne sont pas touchés.
+  let retraits = 0;
+  if (crm && (!deadline || Date.now() < deadline)) {
+    try { retraits = sc2PurgerMembresHorsCrm_(token, crm, groupesMap, tousLibelles); }
+    catch (eP) { Logger.log('  ⚠️ Purge des libellés : ' + eP.message); }
+  }
+
   // 6. Nettoyer les groupes obsolètes (rapide, sauté si le budget est déjà consommé)
   if (!deadline || Date.now() < deadline) {
     sc2NettoyerGroupesObsoletes(token, tousLibelles);
   }
+  // Trace de la dernière mise à jour CRM → Google de ce compte (affichée dans Pilotage › Libellés)
+  try {
+    PropertiesService.getScriptProperties().setProperty('SC2_MAJ_' + email, JSON.stringify({
+      date: new Date().toISOString(), crees: stats.created, maj: stats.updated, retraits: retraits,
+      complet: !deadline || Date.now() < deadline }));
+  } catch (eM) {}
+}
+
+// Retire des libellés gérés par le CRM les fiches que le CRM n'y place pas. Plafond de sécurité par passage
+// (le reste est traité au passage suivant) ; une sauvegarde intégrale du compte a été faite en début de synchro.
+var SC2_PURGE_MAX = 1500;
+function sc2PurgerMembresHorsCrm_(token, crm, groupesMap, tousLibelles) {
+  const frais = sc2LireContactsExistants(token);
+  if (!frais.length) return 0;
+  const gr = l => l && groupesMap[l];
+  const attendu = {};
+  const plan = sc2PlanUnicite(frais, crm);
+  plan.aff.forEach((f, pi) => {
+    const c = crm.personnes[pi];
+    attendu[f.resourceName] = new Set((c.labels || [c.label]).filter(gr).map(l => groupesMap[l]));
+  });
+  const parCle = {};
+  (crm.listes || []).forEach(L => { parCle[L.diffusionKey] = L; });
+  frais.forEach(f => {
+    if (!sc2EstContactDiffusion(f)) return;
+    const k = ((f.userDefined || []).filter(u => u.key === 'HECG_DIFFUSION_ID')[0] || {}).value || '';
+    const L = parCle[k];
+    attendu[f.resourceName] = new Set(L ? (L.labels || []).filter(gr).map(l => groupesMap[l]) : []);
+  });
+  const geres = new Set([...tousLibelles].filter(gr).map(l => groupesMap[l]));
+  const nomGroupe = {};
+  Object.keys(groupesMap).forEach(n => { nomGroupe[groupesMap[n]] = n; });
+  const parGroupe = {}, detail = [];
+  let total = 0;
+  frais.forEach(f => {
+    const exp = attendu[f.resourceName] || new Set();
+    (f.memberships || []).forEach(m => {
+      const rn = m.contactGroupMembership && m.contactGroupMembership.contactGroupResourceName;
+      if (!rn || !geres.has(rn) || exp.has(rn) || total >= SC2_PURGE_MAX) return;
+      (parGroupe[rn] = parGroupe[rn] || []).push(f.resourceName); total++;
+      const n = (f.names || [])[0] || {};
+      const mail = ((f.emailAddresses || [])[0] || {}).value || '';
+      if (detail.length < 60) detail.push(nomGroupe[rn] + ' ← ' + (((n.givenName || '') + ' ' + (n.familyName || '')).trim() || '(sans nom)') + (mail ? ' <' + mail + '>' : ''));
+    });
+  });
+  if (!total) { Logger.log('  ✔ Libellés CRM : aucune fiche en trop.'); return 0; }
+  let faits = 0;
+  Object.keys(parGroupe).forEach(rn => {
+    const membres = parGroupe[rn];
+    for (let i = 0; i < membres.length; i += 500) {
+      const r = sc2ApiCall('https://people.googleapis.com/v1/' + rn + '/members:modify', {
+        method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token),
+        payload: JSON.stringify({ resourceNamesToRemove: membres.slice(i, i + 500) })
+      });
+      if (r._parseError || r.error) Logger.log('  ⚠️ Retrait du libellé « ' + nomGroupe[rn] + ' » : ' + (r.error ? r.error.message : 'réponse non-JSON'));
+      else faits += Math.min(500, membres.length - i);
+      Utilities.sleep(300);
+    }
+  });
+  Logger.log('  🔻 Libellés CRM : ' + faits + ' fiche(s) retirée(s) de libellés où le CRM ne les place pas — ' + detail.join(' ; '));
+  try { logAction('Système', 'Auto', 'Modification', 'Pilotage Workspace — libellés Contacts', 'Alignement sur le CRM', faits + ' fiche(s) retirée(s) de libellés qu’elles ne devaient pas porter : ' + detail.slice(0, 30).join(' ; ') + (detail.length > 30 ? '…' : '')); } catch (eL) {}
+  return faits;
 }
 
 // ==========================================
