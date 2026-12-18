@@ -14,7 +14,7 @@ var ASSIST_FEUILLE = "ASSISTANT_CONSO", ASSIST_H = ["Mois", "Réf", "Nom", "Jeto
 
 var ASSIST_SYSTEME = [
   "Tu es l'assistant IA du CRM de HECG (Hautes Études de Comptabilité et de Gestion, école en alternance à Marseille et Aix-en-Provence : BTS CG, DCG, DSCG, Bachelor).",
-  "Tu aides les membres de l'équipe (commerciaux, pédagogie, vie scolaire, direction) : retrouver un étudiant, une entreprise, une offre, une alerte ou une tâche, résumer un dossier, rédiger un mail, et faire des actions simples dans le CRM.",
+  "Tu aides les membres de l'équipe (commerciaux, pédagogie, vie scolaire, direction) : retrouver un étudiant, une entreprise, une offre, une alerte ou une tâche, résumer un dossier, rédiger un mail, exporter une liste en fichier téléchargeable, et faire des actions simples dans le CRM.",
   "Règles :",
   "- Réponds en français, de façon brève et concrète. Utilise des listes courtes quand il y a plusieurs éléments.",
   "- Pour toute donnée du CRM, utilise les outils : n'invente jamais un nom, un chiffre, une date ou un identifiant. Si un outil ne renvoie rien, dis-le.",
@@ -27,6 +27,13 @@ var ASSIST_SYSTEME = [
 var ASSIST_OUTILS = [
   { name: "chercher_etudiants", description: "Cherche des étudiants par nom, prénom, classe, campus, statut, entreprise ou mail (texte libre, sans accents requis). Renvoie au plus 40 fiches résumées avec leur id.",
     input_schema: { type: "object", properties: { recherche: { type: "string", description: "Texte à chercher (ex. « Dupont », « BTS CG 1 Aix », « sans alternance »)" }, sans_alternance: { type: "boolean", description: "true pour ne garder que les étudiants sans alternance" } }, required: ["recherche"], additionalProperties: false } },
+  { name: "exporter_etudiants", description: "Exporte en fichier (CSV, s'ouvre dans Excel) la liste COMPLÈTE des étudiants correspondant aux critères, sans limite de nombre. À utiliser dès que l'utilisateur demande une liste, un export ou un fichier. Classes codées par ex. DSCG1A, DSCG2, AIX_DSCG1 ; campus : Marseille ou Aix-en-Provence. Par défaut seulement les INSCRIT.",
+    input_schema: { type: "object", properties: {
+      recherche: { type: "string", description: "Mots devant tous apparaître (classe, nom…), ex. « dscg ». Vide = tous." },
+      campus: { type: "array", items: { type: "string", enum: ["Marseille", "Aix-en-Provence"] }, description: "Vide = les deux campus" },
+      typologies: { type: "array", items: { type: "string", enum: ["INSCRIT", "PRÉINSCRIT", "PROSPECT", "SORTIE", "SORTIE ALUMNI"] }, description: "Défaut : INSCRIT" },
+      sans_alternance: { type: "boolean" },
+      titre: { type: "string", description: "Nom court du fichier, ex. « DSCG Aix et Marseille »" } }, required: ["recherche"], additionalProperties: false } },
   { name: "dossier_etudiant", description: "Dossier complet d'un étudiant (fiche, carnet de route, offres partagées, alternance) à partir de son id.",
     input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
   { name: "chercher_entreprises", description: "Cherche des entreprises partenaires par nom, ville ou contact. Renvoie au plus 30 entreprises avec id, ville, contacts, alternants.",
@@ -47,6 +54,9 @@ var ASSIST_OUTILS = [
     input_schema: { type: "object", properties: { id: { type: "string" }, texte: { type: "string" } }, required: ["id", "texte"], additionalProperties: false } }
 ];
 
+var __ASSIST_FICHIERS__ = [];
+function _assistCampus_(c) { c = String(c || "").toUpperCase(); return c === "HECG_AIX" ? "Aix-en-Provence" : (c === "HECG" ? "Marseille" : c); }
+function _assistCsv_(v) { v = String(v === null || v === undefined ? "" : v); return /[";\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function _assistNorm_(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim(); }
 function _assistMois_() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM"); }
 function _assistQuotas_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("ASSIST_QUOTAS") || "{}"); } catch (e) { return {}; } }
@@ -100,6 +110,30 @@ function _assistOutil_(ss, sess, token, nom, inp) {
         res.push({ id: d[i][0], nom: d[i][2], prenom: d[i][3], mail: d[i][4], classe: d[i][14], campus: d[i][22], statut: d[i][13], typologie: d[i][20], entreprise: d[i][21] });
       }
       return { nombre: res.length, etudiants: res };
+    }
+    case "exporter_etudiants": {
+      if ((r = refus("getDashboardData"))) return { erreur: "Accès refusé : " + r };
+      var typos = (inp.typologies && inp.typologies.length ? inp.typologies : ["INSCRIT"]).map(_assistNorm_);
+      var camps = (inp.campus || []).map(_assistNorm_);
+      var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), lignes = [];
+      for (var x = 1; x < de.length; x++) {
+        var e = de[x]; if (!e[0]) continue;
+        if (typos.indexOf(_assistNorm_(e[20])) === -1) continue;
+        var cp = _assistCampus_(e[22]);
+        if (camps.length && camps.indexOf(_assistNorm_(cp)) === -1) continue;
+        if (inp.sans_alternance && String(e[13] || "").toLowerCase().indexOf("alternance") !== -1) continue;
+        if (mots.length && !contient([e[0], e[2], e[3], e[4], e[13], e[14], e[20], e[21], cp, e[26]].join(" "))) continue;
+        lignes.push([cp, e[14], String(e[2] || "").toUpperCase(), e[3], e[4], e[26], e[5], e[13], e[21], e[20], e[0]]);
+      }
+      lignes.sort(function (a, b) { return (a[0] + a[1] + a[2] + a[3]).localeCompare(b[0] + b[1] + b[2] + b[3], "fr"); });
+      var csv = [["Campus", "Classe", "Nom", "Prénom", "Mail perso", "Mail HECG", "Téléphone", "Statut", "Entreprise", "Typologie", "Id CRM"]].concat(lignes)
+        .map(function (l) { return l.map(_assistCsv_).join(";"); }).join("\r\n");
+      var base = String(inp.titre || "export etudiants").replace(/[^\w\- À-ÿ]+/g, "").trim().replace(/\s+/g, "_") || "export";
+      var nomF = base + "_" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + ".csv";
+      __ASSIST_FICHIERS__.push({ nom: nomF, csv: csv, lignes: lignes.length });
+      logAction(sess.nom, sess.role, "Export", "Assistant IA — Export", "", nomF + " : " + lignes.length + " étudiant(s) (" + typos.join(", ") + (camps.length ? " ; " + camps.join(", ") : "") + (inp.recherche ? " ; « " + inp.recherche + " »" : "") + ")");
+      var repartition = {}; lignes.forEach(function (l) { var k = l[0] + " — " + l[1]; repartition[k] = (repartition[k] || 0) + 1; });
+      return { fichier: nomF, nombre: lignes.length, repartition: repartition, note: "Le fichier est proposé au téléchargement sous ta réponse : ne recopie pas la liste, donne le total et la répartition." };
     }
     case "dossier_etudiant":
       return _assistAction_(token, "getStudentDetails", { targetId: inp.id });
@@ -218,6 +252,7 @@ function handleAssistant(p, ss) {
     messages.push({ role: "user", content: [{ type: "text", text: texte }] });
     logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", texte.slice(0, 300));
     var entree = 0, sortie = 0, outilsUtilises = [], reponse = null;
+    __ASSIST_FICHIERS__ = [];
     try {
       for (var tour = 0; tour <= ASSIST_MAX_TOURS; tour++) {
         reponse = _assistAppelApi_(cle, messages);
@@ -254,7 +289,7 @@ function handleAssistant(p, ss) {
     else if (!txt) txt = "(pas de réponse)";
     logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
     var c2 = _assistConso_(ss, sess.ref);
-    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q });
+    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__ });
   }
   return createJsonResponse({ success: false, message: "Opération inconnue." });
 }

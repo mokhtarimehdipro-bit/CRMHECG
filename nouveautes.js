@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-3', date: '18/12/2026', titre: 'Assistant IA : export de listes',
+    points: ['Demandez une liste à l\'assistant (ex. « exporte la liste des DSCG d\'Aix et de Marseille ») : un bouton « Télécharger » donne le fichier, qui s\'ouvre dans Excel. Chaque export est tracé dans l\'Historique.'],
+    guides: ['assistant'] },
   { id: '2026-12-18-2', date: '18/12/2026', titre: 'Offres : les annonces republiées ne sont plus perdues',
     points: [
       'Quand une entreprise republie la même annonce (ex. Sonepar, « Apprenti Comptable », republiée le 17/12), elle est de nouveau collectée si l\'ancienne copie est obsolète ou pourvue.',

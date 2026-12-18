@@ -198,13 +198,14 @@ window.HECG_GUIDES = [
 },
 {
   id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '18/12/2026',
   resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
   sections: [
     { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
     { t: 'Ce que l\'on peut faire', l: [
       'Questions : « Quels étudiants de BTS CG 1 Aix sont sans alternance ? », « Résume le dossier de Léa Dupont », « Quelles offres de comptable à Marseille cette semaine ? ».',
       'Rédaction : « Rédige un mail de relance au tuteur de Paul Martin ».',
+      'Exports : « Exporte-moi la liste des DSCG d\'Aix et de Marseille » — un bouton « Télécharger » apparaît sous la réponse (fichier qui s\'ouvre dans Excel). Par défaut les inscrits ; précisez « prospects », « sortis » ou un campus si besoin.',
       'Actions (seulement si vous le demandez clairement) : ajouter une note au carnet de route, programmer une alerte, noter un échange sur une entreprise.',
       '« Nouvelle » : repartir d\'une conversation vide.'] },
     { t: 'Règles', l: [
@@ -212,7 +213,8 @@ window.HECG_GUIDES = [
       'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
       'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version de l\'assistant IA.'] }]
+  historique: [{ version: '1.1', date: '18/12/2026', changements: ['L\'assistant sait exporter une liste d\'étudiants en fichier téléchargeable (Excel / CSV).'] },
+    { version: '1.0', date: '18/12/2026', changements: ['Première version de l\'assistant IA.'] }]
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',

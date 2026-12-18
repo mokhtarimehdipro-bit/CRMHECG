@@ -189,17 +189,24 @@
   function rendre(enCours) {
     var f = document.getElementById('haFil'); if (!f) return;
     var h = conv.affichage.length ? '' : '<div class="ha-m ha-a">Bonjour ' + esc((u.nom || '').split(' ')[0]) + ' ! Je peux retrouver un étudiant, une entreprise, une offre ou une alerte, résumer un dossier, rédiger un mail, ou ajouter une note / une alerte sur demande.</div>';
-    conv.affichage.forEach(function (m) { h += '<div class="ha-m ' + (m.r === 'u' ? 'ha-u">' + esc(m.t).replace(/\n/g, '<br>') : (m.r === 'e' ? 'ha-err">' : 'ha-a">') + md(m.t)) + '</div>'; });
+    conv.affichage.forEach(function (m) {
+      if (m.r === 'f') { h += '<div class="ha-m ha-a"><button data-f="' + esc(m.t) + '" onclick="hecgAssistDl(this.dataset.f)" style="background:#F26522;color:#fff;border:0;border-radius:8px;padding:6px 11px;font-weight:700;cursor:pointer">Télécharger ' + esc(m.t) + '</button><div style="font-size:11px;color:#64748b;margin-top:4px">' + (m.n || 0) + ' ligne(s) — s\'ouvre dans Excel</div></div>'; return; }
+      h += '<div class="ha-m ' + (m.r === 'u' ? 'ha-u">' + esc(m.t).replace(/\n/g, '<br>') : (m.r === 'e' ? 'ha-err">' : 'ha-a">') + md(m.t)) + '</div>'; });
     if (enCours) h += '<div class="ha-m ha-a" style="color:#64748b">Recherche en cours…</div>';
     f.innerHTML = h; f.scrollTop = f.scrollHeight;
   }
+  var FICH = {};
+  window.hecgAssistDl = function (nom) {
+    var csv = FICH[nom]; if (!csv) { alert("Fichier expiré : redemandez l'export à l'assistant."); return; }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+  };
   function envoyer() {
     var t = document.getElementById('haTxt'), btn = document.getElementById('haEnv'), q = t.value.trim();
     if (!q || btn.disabled) return;
     t.value = ''; btn.disabled = true;
     conv.affichage.push({ r: 'u', t: q }); rendre(true);
     appel({ op: 'question', texte: q, messages: conv.messages }).then(function (r) {
-      if (r.success) { conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); majQuota({ success: true, utilises: r.utilises, quota: r.quota }); }
+      if (r.success) { conv.messages = r.messages || []; conv.affichage.push({ r: 'a', t: r.texte }); (r.fichiers || []).forEach(function (f) { FICH[f.nom] = f.csv; conv.affichage.push({ r: 'f', t: f.nom, n: f.lignes }); }); majQuota({ success: true, utilises: r.utilises, quota: r.quota }); }
       else conv.affichage.push({ r: 'e', t: r.message || 'Erreur' });
     }).catch(function () { conv.affichage.push({ r: 'e', t: 'Connexion au serveur impossible.' }); })
       .then(function () { btn.disabled = false; sauver(); rendre(); });
