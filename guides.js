@@ -217,12 +217,14 @@ window.HECG_GUIDES = [
 },
 {
   id: 'assistant', titre: 'Assistant IA', public: 'Toute l\'équipe', page: '',
-  version: '1.4', date: '18/12/2026',
+  version: '1.5', date: '18/12/2026',
   resume: 'Poser une question au CRM en langage naturel ou lui confier une action simple.',
   sections: [
     { t: 'À quoi ça sert', p: ['L\'assistant IA (bouton en bas à gauche de chaque page) interroge le CRM à votre place : il cherche des étudiants, des entreprises, des offres, lit un dossier, donne des chiffres, rédige un mail. Il agit avec vos droits : il ne voit que ce que vous pouvez voir.'] },
     { t: 'Ce que l\'on peut faire', l: [
       'Questions : « Quels étudiants de BTS CG 1 Aix sont sans alternance ? », « Résume le dossier de Léa Dupont », « Quelles offres de comptable à Marseille cette semaine ? ».',
+      'Renseignements (gratuit) : « Qui sont les formateurs en mathématiques ? », « formateurs de DSCG1A », « infos sur Cabinet Clere », « coordonnées de Dupont », « offres de comptable à Aix », « chiffres clés ».',
+      'Utilisation de l\'application (gratuit) : « comment partager une offre ? », « où trouver l\'historique ? » — la réponse est tirée de ces guides, avec le lien vers le guide et la page.',
       'Navigation (gratuit) : « Amène-moi sur le dossier du partenaire Cabinet Clere », « Ouvre le dossier de Dupont », « Va sur les offres ». Un seul résultat : l\'assistant vous y emmène ; plusieurs : il propose la liste à cliquer.',
       'Rédaction : « Rédige un mail de relance au tuteur de Paul Martin ».',
       'Exports : « Exporte-moi la liste des DSCG d\'Aix et de Marseille » — un bouton « Télécharger » apparaît sous la réponse (fichier qui s\'ouvre dans Excel). Par défaut les inscrits ; précisez « prospects », « sortis » ou un campus si besoin.',
@@ -233,7 +235,8 @@ window.HECG_GUIDES = [
       'Chacun dispose d\'un quota mensuel de jetons (affiché sous la zone de saisie), renouvelé le 1er du mois.',
       'Vérifiez toujours une information importante dans le dossier avant de la transmettre.'] }
   ],
-  historique: [{ version: '1.4', date: '18/12/2026', changements: ['Navigation gratuite : l\'assistant ouvre le dossier d\'une entreprise ou d\'un étudiant, ou une page de l\'application.'] },
+  historique: [{ version: '1.5', date: '18/12/2026', changements: ['Mode gratuit enrichi : formateurs par matière ou classe, fiche express d\'un étudiant, d\'une entreprise ou d\'un formateur, offres actives, chiffres clés, réponses tirées des guides.'] },
+    { version: '1.4', date: '18/12/2026', changements: ['Navigation gratuite : l\'assistant ouvre le dossier d\'une entreprise ou d\'un étudiant, ou une page de l\'application.'] },
     { version: '1.3', date: '18/12/2026', changements: ['Mode gratuit, sans IA : exports d\'étudiants (classe, campus, prospects, sans alternance), comptages (« combien de… ») et classement d\'activité de l\'équipe (« qui a été le plus actif cette semaine ? », administrateurs). Tapez « aide » pour la liste. Après un comptage, « exporte-les » donne le fichier.'] },
     { version: '1.2', date: '18/12/2026', changements: ['L\'assistant fonctionne désormais avec le modèle Claude Haiku : beaucoup moins coûteux, un peu moins fin sur les demandes complexes (reformulez ou découpez la demande si besoin).'] },
     { version: '1.1', date: '18/12/2026', changements: ['L\'assistant sait exporter une liste d\'étudiants en fichier téléchargeable (Excel / CSV).'] },
