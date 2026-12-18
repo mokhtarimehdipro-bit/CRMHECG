@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-18-9', date: '18/12/2026', titre: 'Dossier partenaire : retour à l\'accueil',
+    points: ['Le bouton « Fermer la fiche » d\'un dossier partenaire ramène maintenant à l\'accueil des partenaires.'],
+    guides: ['entreprises'] },
   { id: '2026-12-18-8', date: '18/12/2026', titre: 'Offres : tri, compteur, réinitialisation et export',
     points: [
       'Tri des offres par date (plus récentes ou plus anciennes d\'abord), par entreprise ou par ville.',
