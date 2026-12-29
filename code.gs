@@ -9601,11 +9601,25 @@ function _invalidatePersonnelExtCache_() {
 }
 
 function handleGetPersonnel_(p, ss) {
+  // Imputation des affectations faites dans Salles & Simulations : à la demande (bouton) ou une première fois
+  // si la colonne dédiée n'existe pas encore ; ensuite à chaque enregistrement d'une simulation.
+  var psimErr = "", psimNb = 0;
+  if (VIE_SC_ROLES_PERSONNEL.indexOf(p.vieScRole) !== -1) {
+    try {
+      var wsP = _getFormateursSheet_(ss);
+      if (p.actualiser || _psimColonne_(wsP.getRange(1, 1, 1, wsP.getLastColumn()).getValues()[0]) < 0) {
+        var lkP = LockService.getScriptLock(); lkP.waitLock(20000);
+        try { psimNb = _psimSynchroniser_(ss, p.nomAuteur || p.emailAuteur || "", p.vieScRole); SpreadsheetApp.flush(); } finally { lkP.releaseLock(); }
+        if (psimNb) bumpDataVersion_();
+      }
+    } catch (eP) { psimErr = String(eP); console.error("Imputation simulations : " + eP); }
+  }
+  if (p.actualiser) return createJsonResponse_(psimErr ? { success: false, message: psimErr } : { success: true, fiches: psimNb });
   // Mise en cache 20s : évite de relire toute la feuille Adultes/FORMATEURS à chaque ouverture.
   return getCachedJsonResponse_('personnel_ext_v1', 20, function() {
   try {
     var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch(e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
-    var data = ws.getDataRange().getValues(); var rows = [];
+    var data = ws.getDataRange().getValues(); var rows = [], colS = _psimColonne_(data[0]);
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
       var dateE = data[i][9]; var dateS = data[i][10];
@@ -9624,6 +9638,7 @@ function handleGetPersonnel_(p, ss) {
         tel:             String(data[i][11]||""),
         etatFormateur:   String(data[i][12]||"NON").trim().toUpperCase(),
         classes:         String(data[i][14]||"").split(",").map(function(c){ return c.trim(); }).filter(Boolean),
+        simul:           _psimLire_(colS < 0 ? "" : data[i][colS]),   // ajouts venant de Salles & Simulations
       });
     }
     return createJsonResponse_({ success: true, data: rows });
@@ -9654,6 +9669,8 @@ function handleSavePersonnel_(p, ss) {
         if (String(data[i][0])===String(p.id)) {
           ws.getRange(i+1,1,1,13).setValues([row]);
           ws.getRange(i+1,15).setValue(classesStr);
+          // la fiche garde les classes / matières affectées dans les simulations
+          try { SpreadsheetApp.flush(); var lkS = LockService.getScriptLock(); lkS.waitLock(15000); try { _psimSynchroniser_(ss, p.emailAuteur||"?", p.vieScRole); } finally { lkS.releaseLock(); } } catch (eS) { console.error("Imputation simulations : " + eS); }
           logAction_(p.emailAuteur||"?",p.vieScRole||"?","Modification","Vie scolaire",p.id,"Personnel: "+p.nom+" "+p.prenom);
           _invalidatePersonnelExtCache_();
           return createJsonResponse_({ success:true });

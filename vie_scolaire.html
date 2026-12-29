@@ -86,6 +86,7 @@
   </style>
     <link rel="stylesheet" href="hecg-theme.css?v=1">
 <script src="hecg-nav.js?v=13"></script>
+<style>.fSimBadge{font-size:0.7rem;background:#ffedd5;color:#9a3412;border:1px solid #fdba74;padding:0.05rem 0.4rem;border-radius:0.4rem;display:inline-block;margin:0.1rem}</style>
 </head>
 <body class="bg-gray-50 min-h-screen">
 
@@ -294,15 +295,17 @@
       <div class="flex justify-between items-center mb-6">
         <h1 class="text-2xl font-black text-[#1A4E8A]">Personnel encadrant</h1>
         <div class="flex gap-3">
+          <button id="btnSyncSimul" onclick="syncFormateursSimul()" class="btn-ghost hidden" title="Relire les formateurs affectés aux épreuves dans Salles & Simulations">🔄 Actualiser depuis les simulations</button>
           <button onclick="exportPersonnel()" class="btn-ghost">📥 Export CSV</button>
           <button id="btnAddFormateur" onclick="openFormateurModal(null)" class="btn-orange">+ Ajouter</button>
         </div>
       </div>
       <!-- Filtres -->
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-5">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
           <input type="text" id="filterFormateurNom" placeholder="Nom / prénom…" oninput="renderFormateurs()">
           <input type="text" id="filterFormateurMatiere" placeholder="Matière…" oninput="renderFormateurs()">
+          <input type="text" id="filterFormateurClasse" placeholder="Classe…" oninput="renderFormateurs()">
           <input type="text" id="filterFormateurVille" placeholder="Ville…" oninput="renderFormateurs()">
           <div class="flex flex-col gap-1 text-xs">
             <label class="flex items-center gap-1"><input type="checkbox" id="fltEnPoste" onchange="renderFormateurs()" style="width:auto"> En poste</label>
@@ -311,6 +314,7 @@
             <label class="flex items-center gap-1"><input type="checkbox" id="fltNonFormateur" onchange="renderFormateurs()" style="width:auto"> NON formateurs</label>
           </div>
         </div>
+        <p id="fSimLegende" class="text-xs text-gray-500 mt-3 hidden"><span class="fSimBadge">🧪 Orange</span> : classe ou matière reprise automatiquement des épreuves de Salles &amp; Simulations.</p>
       </div>
       <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <table>
@@ -1498,7 +1502,8 @@ function charlExporterCsv(){
       <div><label>Ville</label><input type="text" id="fVille"></div>
       <div><label>Date d'entrée</label><input type="date" id="fDateEntree"></div>
       <div><label>Date de sortie (laisser vide si en poste)</label><input type="date" id="fDateSortie"></div>
-      <div class="col-span-2 md:col-span-3"><label>Matières enseignées (séparées par virgule)</label><input type="text" id="fMatieres" placeholder="Comptabilité, Fiscalité, Droit…"></div>
+      <div id="fSimulBloc" class="col-span-2 md:col-span-3 hidden" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:0.75rem;padding:0.75rem 1rem"></div>
+      <div class="col-span-2 md:col-span-3"><label>Matières enseignées, saisies à la main (séparées par virgule)</label><input type="text" id="fMatieres" placeholder="Comptabilité, Fiscalité, Droit…"></div>
       <div class="col-span-2 md:col-span-3">
         <label>Classes où il/elle intervient</label>
         <div id="fClassesCheckboxes" style="max-height:180px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:0.75rem;padding:0.5rem 0.75rem;display:flex;flex-wrap:wrap;gap:0.35rem 1rem;background:#fff">
@@ -2441,7 +2446,7 @@ function showModule(m){
   if (document.getElementById('nav-'+m)?.closest('#vsAvance')) vsToggleAvance(true);
   if (m==='notes')       initNotes();
   if (m==='delegues')    loadDelegues();
-  if (m==='formateurs')  { renderFormateurs(); }
+  if (m==='formateurs')  { renderFormateurs(); rechargerFormateurs().catch(()=>{}); }
   if (m==='planning')    loadPlanning();
   if (m==='ged')         loadGed();
   if (m==='qualiopi')    loadQualiopi();
@@ -4557,7 +4562,27 @@ document.addEventListener('click', e=>{
 // ══════════════════════════════════════════════════════════════════
 // FORMATEURS / PERSONNEL ENCADRANT
 // ══════════════════════════════════════════════════════════════════
+// Classes / matières venant de Salles & Simulations : f.simul = {c:[classes], m:[matières], d:[{c, m, s:[sessions]}]}
+const _fCle = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const _fEsc = s => escTa(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _fSim = f => { const s=(f&&f.simul)||{}; return { c:s.c||[], m:s.m||[], d:s.d||[] }; };
+const _fMats = f => String((f&&f.matieres)||'').split(',').map(m=>m.trim()).filter(Boolean);
+async function rechargerFormateurs(){
+  const r = await api('getPersonnel',{}, {forceRefresh:true}); if (r.success){ allFormateurs=r.data; renderFormateurs(); } return r;
+}
+async function syncFormateursSimul(){
+  const b=document.getElementById('btnSyncSimul'); b.disabled=true; b.textContent='Actualisation…';
+  try {
+    const r = await api('getPersonnel',{actualiser:true},{forceRefresh:true});
+    if (!r.success){ toast('Erreur : '+(r.message||''),false); return; }
+    await rechargerFormateurs();
+    toast(r.fiches ? r.fiches+' fiche(s) mise(s) à jour ✓' : 'Fiches déjà à jour ✓');
+  } catch(e){ toast('Erreur réseau : '+e.message,false); }
+  finally { b.disabled=false; b.textContent='🔄 Actualiser depuis les simulations'; }
+}
 function renderFormateurs(){
+  const lien = allFormateurs.some(f=>f.simul); ['btnSyncSimul','fSimLegende'].forEach(i=>document.getElementById(i)?.classList.toggle('hidden', !lien));
+  const qc = _fCle(document.getElementById('filterFormateurClasse')?.value);
   const qn = (document.getElementById('filterFormateurNom').value||'').toLowerCase();
   const qm = (document.getElementById('filterFormateurMatiere').value||'').toLowerCase();
   const qv = (document.getElementById('filterFormateurVille').value||'').toLowerCase();
@@ -4573,6 +4598,7 @@ function renderFormateurs(){
       const fMats=(f.matieres||'').toLowerCase();
       if (!fMats.includes(qm)) return false;
     }
+    if (qc && !(f.classes||[]).some(c=>_fCle(c).includes(qc))) return false;
     if (qv && !(f.ville||'').toLowerCase().includes(qv)) return false;
     const sorti = !!(f.dateSortie && f.dateSortie.trim());
     if (anyStatus){
@@ -4595,9 +4621,14 @@ function renderFormateurs(){
     const typeBadge = isFormateur
       ? `<span style="background:#dbeafe;color:#1d4ed8;font-size:0.65rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:9999px">Formateur</span>`
       : `<span style="background:#fef9c3;color:#a16207;font-size:0.65rem;font-weight:700;padding:0.1rem 0.4rem;border-radius:9999px">Encadrant</span>`;
-    const matieresList = (f.matieres||'').split(',').map(m=>m.trim()).filter(Boolean);
-    const matieresBadges = matieresList.map(m=>`<span style="font-size:0.7rem;background:#f3f4f6;padding:0.1rem 0.4rem;border-radius:0.4rem;display:inline-block;margin:0.1rem">${m}</span>`).join('');
-    const classesBadges = (f.classes||[]).map(c=>`<span style="font-size:0.7rem;background:#dbeafe;color:#1d4ed8;padding:0.1rem 0.4rem;border-radius:0.4rem;display:inline-block;margin:0.1rem">${c}</span>`).join('');
+    const sim = _fSim(f), simM = new Set(sim.m.map(_fCle)), simC = new Set(sim.c.map(_fCle));
+    const matieresBadges = _fMats(f).map(m=>simM.has(_fCle(m)) ? `<span class="fSimBadge">🧪 ${_fEsc(m)}</span>` : `<span style="font-size:0.7rem;background:#f3f4f6;padding:0.1rem 0.4rem;border-radius:0.4rem;display:inline-block;margin:0.1rem">${_fEsc(m)}</span>`).join('');
+    // chaque classe, avec les matières que la personne y assure d'après les simulations
+    const classesBadges = (f.classes||[]).map(c=>{
+      const mats = sim.d.filter(x=>_fCle(x.c)===_fCle(c)).map(x=>x.m).filter(Boolean);
+      const b = simC.has(_fCle(c)) ? `<span class="fSimBadge">🧪 ${_fEsc(c)}</span>` : `<span style="font-size:0.7rem;background:#dbeafe;color:#1d4ed8;padding:0.1rem 0.4rem;border-radius:0.4rem;display:inline-block;margin:0.1rem">${_fEsc(c)}</span>`;
+      return mats.length ? `<div>${b} <span style="font-size:0.68rem;color:#6b7280">${_fEsc(mats.join(', '))}</span></div>` : b;
+    }).join('');
     return `<tr style="${rowBg}">
       <td>${statutHtml}<br>${typeBadge}</td>
       <td class="font-bold">${f.nom}</td><td>${f.prenom}</td>
@@ -4609,7 +4640,7 @@ function renderFormateurs(){
       <td class="text-xs">${f.dateEntree||'—'}</td>
       <td class="text-xs">${f.dateSortie||'—'}</td>
       <td class="flex gap-1">
-        <button onclick='openFormateurModal(${JSON.stringify(f).replace(/'/g,"&#39;")})' class="btn-ghost py-1 text-xs">✏</button>
+        <button onclick="openFormateurModal(allFormateurs.find(x=>x.id==='${_fEsc(f.id)}'))" class="btn-ghost py-1 text-xs">✏</button>
       </td>
     </tr>`;
   }).join('') || '<tr><td colspan="11" class="text-center text-gray-400 py-8">Aucun résultat.</td></tr>';
@@ -4632,26 +4663,31 @@ function openFormateurModal(f){
   function toInput(d){ if(!d||!d.trim()) return ''; const p=d.split('/'); return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:d; }
   document.getElementById('fDateEntree').value       = toInput(f?.dateEntree||'');
   document.getElementById('fDateSortie').value       = toInput(f?.dateSortie||'');
-  document.getElementById('fMatieres').value         = f?.matieres||'';
-  renderClassesCheckboxes(f?.classes||[]);
+  // Le champ ne montre que la saisie manuelle ; les ajouts des simulations sont affichés à part
+  const sim=_fSim(f), simM=new Set(sim.m.map(_fCle)), bloc=document.getElementById('fSimulBloc');
+  document.getElementById('fMatieres').value         = _fMats(f).filter(m=>!simM.has(_fCle(m))).join(', ');
+  bloc.classList.toggle('hidden', !sim.d.length);
+  bloc.innerHTML = sim.d.length ? `<div style="font-weight:800;color:#9a3412;font-size:0.8rem;margin-bottom:0.4rem">🧪 Repris de Salles &amp; Simulations</div>${sim.d.slice().sort((a,b)=>a.c.localeCompare(b.c,'fr')||a.m.localeCompare(b.m,'fr',{numeric:true})).map(x=>`<div style="font-size:0.78rem;margin:0.15rem 0"><b>${_fEsc(x.c||'Classe non précisée')}</b> · ${_fEsc(x.m||'matière non précisée')} <span style="color:#9ca3af">(${_fEsc((x.s||[]).join(', '))})</span></div>`).join('')}<p style="font-size:0.72rem;color:#9a3412;margin-top:0.4rem">Pour corriger une ligne, changez le formateur de l'épreuve dans la simulation.</p>` : '';
+  renderClassesCheckboxes(f?.classes||[], sim.c);
   const btnDel=document.getElementById('btnDeleteFormateur');
   if (f?.id) btnDel.classList.remove('hidden'); else btnDel.classList.add('hidden');
 }
 // Classes où intervient le formateur : mêmes noms que la feuille ETUDIANTS (allEtudiantsRoster),
 // jamais de nomenclature séparée.
-function renderClassesCheckboxes(selectedClasses){
+function renderClassesCheckboxes(selectedClasses, classesSimul=[]){
   const box = document.getElementById('fClassesCheckboxes');
-  const classes = [...new Set((allEtudiantsRoster||[]).map(e=>e.classe).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const auto = new Set(classesSimul);
+  const classes = [...new Set((allEtudiantsRoster||[]).map(e=>e.classe).filter(Boolean).concat(selectedClasses||[]))].sort((a,b)=>a.localeCompare(b,'fr'));
   if (!classes.length){ box.innerHTML = '<span class="text-xs text-gray-400 italic">Aucune classe trouvée (effectif étudiants vide).</span>'; return; }
   const selected = new Set(selectedClasses||[]);
   box.innerHTML = classes.map(c=>`
     <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
-      <input type="checkbox" value="${c}" class="fClasseCheckbox" ${selected.has(c)?'checked':''}>
-      ${c}
+      <input type="checkbox" value="${_fEsc(c)}" class="fClasseCheckbox" ${selected.has(c)?'checked':''} ${auto.has(c)?'disabled title="Affectée dans Salles & Simulations"':''}>
+      ${_fEsc(c)}${auto.has(c)?' 🧪':''}
     </label>`).join('');
 }
 function getCheckedClasses(){
-  return [...document.querySelectorAll('.fClasseCheckbox:checked')].map(el=>el.value);
+  return [...document.querySelectorAll('.fClasseCheckbox:checked:not(:disabled)')].map(el=>el.value);
 }
 function closeFormateurModal(){ document.getElementById('formateurModal').classList.add('hidden'); }
 async function saveFormateur(){
@@ -8674,7 +8710,7 @@ async function importSuiviData(){
 <script src="cube.js?v=2"></script>
 <script src="vs_modules.js?v=47"></script>
 <script src="salles_plan.js?v=1"></script>
-<script src="exsim.js?v=43"></script>
+<script src="exsim.js?v=45"></script>
 <script src="vs_qualite.js?v=12"></script>
 </body>
 </html>

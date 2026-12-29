@@ -164,8 +164,10 @@ function handleExsim_(p, ss) {
       d = ws.getDataRange().getValues();
       if (op === "supprimer") {
         for (var s = d.length - 1; s >= 1; s--) if (String(d[s][0]) === String(p.id)) {
+          var supprimee = _exsimLireLigne_(d[s]);
           ws.deleteRow(s + 1);
           logAction_(auteur, p.vieScRole || "", "Suppression", "Vie scolaire — Simulations d'examens", String(p.id), "Simulation « " + d[s][1] + " » supprimée");
+          _psimApres_(ss, supprimee, null, auteur, p.vieScRole || "");   // fiches du personnel encadrant (personnel_simul.gs)
           return createJsonResponse_({ success: true });
         }
         return createJsonResponse_({ success: false, message: "Simulation introuvable." });
@@ -198,9 +200,13 @@ function handleExsim_(p, ss) {
           + (S.optim && S.optim.groupes ? " — optimisation : " + S.optim.groupes.length + " salle(s)·créneau(x)" : "");
         var bkTxt = function (o) { var n = {}; ((o && o.backup) || []).forEach(function (b) { n[b.nom] = (n[b.nom] || 0) + 1; }); return Object.keys(n).sort().map(function (k) { return k + " (" + n[k] + " demi-j.)"; }).join(", "); };
         var bkA = bkTxt(avant), bkN = bkTxt(S);
+        var roTxt = function (o) { var n = {}; ((o && o.roles) || []).forEach(function (r) { var k = r.nom + " : " + r.role; n[k] = (n[k] || 0) + 1; }); return Object.keys(n).sort().map(function (k) { return k + " (" + n[k] + " demi-j.)"; }).join(", "); };
+        var roA = roTxt(avant), roN = roTxt(S);
+        if (roN || roA) det += " — rôles : " + (roN || "aucun") + (avant && roA !== roN ? " [avant : " + (roA || "aucun") + "]" : "");
         if (bkN || bkA) det += " — backup : " + (bkN || "aucun") + (avant && bkA !== bkN ? " [avant : " + (bkA || "aucun") + "]" : "");
         logAction_(auteur, p.vieScRole || "", ancienne ? "Modification" : "Création", "Vie scolaire — Simulations d'examens", id, det);
-        return createJsonResponse_({ success: true, id: id, version: version });
+        var imp = _psimApres_(ss, avant, S, auteur, p.vieScRole || "");   // classes / matières des formateurs (personnel_simul.gs)
+        return createJsonResponse_({ success: true, id: id, version: version, fichesFormateurs: imp.fiches || 0, erreurFormateurs: imp.erreur || "" });
       }
     } finally { try { lock.releaseLock(); } catch (eL) {} }
     return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });

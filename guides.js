@@ -248,14 +248,14 @@ window.HECG_GUIDES = [
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
-  version: '1.4', date: '29/12/2026',
+  version: '1.5', date: '29/12/2026',
   resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
     { t: 'Modules courants', l: [
       'Notes examens : saisie des notes par classe et matière (DSCG : UE 1 à 8, coefficients), statistiques et résultats.',
       'Délégués & PP : délégués de classe et professeurs principaux.',
-      'Personnel encadrant : formateurs et équipe.',
+      'Personnel encadrant : formateurs et équipe, avec un filtre par classe.',
       'GED : documents des étudiants et de l\'école sur le Drive.',
       'Qualiopi : les 33 indicateurs, preuves datées et alertes d\'obsolescence.',
       'Salles & Simulations : salles, plans de classe, simulations d\'examens blancs (salles, surveillants, PDF).',
@@ -266,6 +266,7 @@ window.HECG_GUIDES = [
       '« Surveillants × jours » : l\'emploi du temps à la semaine de chaque surveillant. La liste déroulante permet de n\'en afficher (et exporter) qu\'un seul.',
       '« Semaine × surveillants » : les surveillants présents chaque jour, matin et après-midi, et les salles sans surveillant.',
       'Couleurs : dans le bandeau « Couleurs », choisissez une couleur par surveillant ou cliquez sur « Attribuer automatiquement ». Elle est reprise toute la semaine et dans les exports.',
+      'Rôles : dans l\'onglet « Surveillants », colonne « Rôles », cliquez sur « + Rôle », choisissez le rôle (backup, responsable de session, accueil… ou rôle libre), puis les demi-journées.',
       'Backup : dans le cadre « Surveillants et personnes en backup », choisissez un surveillant libre dans une case, ou saisissez un nom puis le jour et la demi-journée. Possible aussi une fois la semaine terminée.',
       'Cliquez sur « Enregistrer » pour conserver les backups. Boutons Excel et PDF en haut à droite (PDF : une page par surveillant).'] },
     { t: 'Configuration avancée', l: ['Le bouton « Configuration avancée » ouvre les modules d\'administration : Planning équipes, Inscriptions, Mails, MMOK, Contrôle Charlemagne, Comparatif directeurs, Fiches de positionnement, Recruteurs & relances.'] },
@@ -274,7 +275,8 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
+  historique: [{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.'] },
+    { version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
     { version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },
     { version: '1.1', date: '18/12/2026', changements: ['Notes examens officiels : quand une UE est filtrée, répartition des notes par tranches (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16) en nombre d\'étudiants et en pourcentage, mise à jour selon les filtres (année, classe).'] },
