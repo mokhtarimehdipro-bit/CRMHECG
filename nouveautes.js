@@ -3,6 +3,13 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-1', date: '29/12/2026', titre: 'Simulations d\'examens : emplois du temps des surveillants et backup',
+    points: [
+      'Vue globale › « Surveillants × jours » : l\'emploi du temps de la semaine de chaque surveillant (horaires, salle, classe, épreuve, total d\'heures).',
+      'Vue globale › « Semaine × surveillants » : jour par jour, qui surveille, où et à quelle heure, avec les salles encore sans surveillant.',
+      'Désignez des personnes en backup par demi-journée (surveillants, personnel, formateurs ou personnes extérieures) ; l\'application signale celles qui sont indisponibles ou déjà en surveillance.',
+      'Les deux vues s\'exportent en Excel et en PDF (une page par surveillant).'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-18-20', date: '18/12/2026', titre: 'Historique beaucoup plus fluide',
     points: [
       'Affichage par lots de 150 lignes : la suite s\'ajoute automatiquement en descendant.',

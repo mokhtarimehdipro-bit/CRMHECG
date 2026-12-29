@@ -9,6 +9,7 @@
 //   surveillants:[{id, nom, source, dispo:{ "0":[["08:00","12:00"],…] | absent → toute la journée }}],
 //   classes:[{classe, effectif}], salles:[{id:"campus||num", campus, num, capacite}],
 //   epreuves:[{id, classe, jour, debut, fin, matiere, note, salles:[{id, surv:[idSurv…], cren?:{idSurv:["16:30","17:30"]} (relais)}]}],
+//   backup:[{id, nom, source, jour, demi:0|1}] (personnes mobilisables en cas d'absence, sans salle),
 //   optim:{ params, groupes:[…], placements… } }
 // Règles dures (rappelées ici et revérifiées pour passer au statut « terminée ») :
 //  - une salle peut réunir plusieurs classes / ½ groupes en même temps, même classe comprise (alerte si capacité dépassée) ;
@@ -195,6 +196,9 @@ function handleExsim(p, ss) {
           + (S.surveillants || []).length + " surveillant(s), " + (S.epreuves || []).length + " épreuve(s), statut " + (S.statut || "brouillon")
           + (avant ? " — avant : " + (avant.epreuves || []).length + " épreuve(s), statut " + (avant.statut || "brouillon") : "")
           + (S.optim && S.optim.groupes ? " — optimisation : " + S.optim.groupes.length + " salle(s)·créneau(x)" : "");
+        var bkTxt = function (o) { var n = {}; ((o && o.backup) || []).forEach(function (b) { n[b.nom] = (n[b.nom] || 0) + 1; }); return Object.keys(n).sort().map(function (k) { return k + " (" + n[k] + " demi-j.)"; }).join(", "); };
+        var bkA = bkTxt(avant), bkN = bkTxt(S);
+        if (bkN || bkA) det += " — backup : " + (bkN || "aucun") + (avant && bkA !== bkN ? " [avant : " + (bkA || "aucun") + "]" : "");
         logAction(auteur, p.vieScRole || "", ancienne ? "Modification" : "Création", "Vie scolaire — Simulations d'examens", id, det);
         return createJsonResponse({ success: true, id: id, version: version });
       }

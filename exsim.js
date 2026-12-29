@@ -128,7 +128,8 @@ function fen(sa, sid, e) {
   const a0 = h2m(e.debut), a1 = h2m(e.fin), c = sa.cren && sa.cren[sid];
   return c ? [Math.max(a0, h2m(c[0])), Math.min(a1, h2m(c[1]))] : [a0, a1];
 }
-const fenR = (r, sid) => { const c = r.cren && r.cren[sid]; return c ? [Math.max(r.a0, h2m(c[0])), Math.min(r.a1, h2m(c[1]))] : [r.a0, r.a1]; };
+const fenR = (r, sid) => { const c = r.cren && r.cren[sid]; if (c && r.groupe) return [h2m(c[0]), h2m(c[1])];   // groupe d'optimisation : le relais peut couvrir un tiers temps
+  return c ? [Math.max(r.a0, h2m(c[0])), Math.min(r.a1, h2m(c[1]))] : [r.a0, r.a1]; };
 function trous(sa, e) { // créneaux de l'épreuve où personne ne surveille la salle
   const a0 = h2m(e.debut), a1 = h2m(e.fin), out = []; let t = a0;
   sa.surv.map(sid => fen(sa, sid, e)).filter(w => w[1] > w[0]).sort((x, y) => x[0] - y[0])
@@ -374,6 +375,7 @@ function normaliser(o) {
   const s = Object.assign({ titre: '', lundi: lundiProchain(), nbJours: 5, hDebut: '08:00', hFin: '18:00', pas: 15, dureeDefaut: 120, statut: 'brouillon', surveillants: [], classes: [], salles: [], epreuves: [], optim: null }, o || {});
   s.epreuves.forEach(e => { e.salles = (e.salles || []).map(sa => Object.assign({ id: sa.id, surv: sa.surv || [] }, sa.cren && Object.keys(sa.cren).length ? { cren: sa.cren } : {}, sa.n != null && sa.n !== '' ? { n: +sa.n || 0 } : {})); e.jour = +e.jour || 0; });
   s.surveillants.forEach(v => { v.dispo = v.dispo || {}; });
+  s.backup = Array.isArray(s.backup) ? s.backup : [];
   return s;
 }
 async function nouveau() {
@@ -1266,7 +1268,7 @@ function affectations(version, optX) { // lignes {jour,a0,a1,salleId,parts:[{cla
     const pt = partage(e);
     e.salles.forEach(sa => R.push({ jour: e.jour, a0: h2m(e.debut), a1: h2m(e.fin), salleId: sa.id, parts: [{ classe: e.classe, matiere: e.matiere, n: pt[sa.id] || 0, epId: e.id, a0: h2m(e.debut), a1: h2m(e.fin) }], surv: sa.surv, cren: sa.cren, note: e.note }));
   });
-  if (opt) opt.forEach(g => R.push({ jour: g.jour, a0: g.a0, a1: g.a1, salleId: g.salleId, parts: g.parts, surv: g.surv, groupe: g.id }));
+  if (opt) opt.forEach(g => R.push({ jour: g.jour, a0: g.a0, a1: g.a1, salleId: g.salleId, parts: g.parts, surv: g.surv || [], cren: g.cren, groupe: g.id }));
   return R.sort((a, b) => a.jour - b.jour || a.a0 - b.a0);
 }
 /* ---------- grilles demi-journées (classes × jours / jours × classes) ---------- */
@@ -1341,6 +1343,7 @@ function grDrop(ev, classe, jour, demi) {
 }
 const LIBG = { cj: 'Classes par jour (matin - après-midi)', jc: 'Jours par classe (matin - après-midi)' };
 async function exportGrille(mode, format, audit) {
+  if (estVueSurv(mode)) return exportSurv(mode, format);
   const G = grille(mode, audit ? (S().optim || X.prop) : null), n = G.cols.length, titre = LIBG[mode];
   if (!n) { msg('Rien à exporter.', false); return; }
   const tete = [mode === 'cj' ? 'Demi-journée' : 'Jour', mode === 'cj' ? 'Classe' : 'Demi-journée'].concat(G.cols);
@@ -1410,12 +1413,161 @@ async function exportGrille(mode, format, audit) {
     }
   } catch (e) { msg('Export impossible : ' + e.message, false); }
 }
+/* ---------- surveillants × jours / semaine × surveillants + personnes en backup ----------
+   s.backup = [{ id, nom, source, jour, demi }] : personnes mobilisables en cas d'absence (surveillant de la simulation,
+   personnel, formateur ou personne extérieure). Modifiable même semaine terminée ; n'entre pas dans les contrôles de surveillance. */
+const estVueSurv = k => k === 'sj' || k === 'js';
+const zoneDemi = d => (d ? [Math.max(MIDI, h0()), h1()] : [h0(), Math.min(MIDI, h1())]);
+const backups = () => (S().backup || []).filter(b => b.jour < S().nbJours);
+const backupsDe = (jour, demi) => backups().filter(b => b.jour === jour && b.demi === demi).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+const rowsVue = () => affectations(S().optim ? X.etatVersion : 'init');
+// Créneaux d'un surveillant (relais compris) ; deux classes surveillées ensemble dans la même salle = un seul créneau
+function creneauxSurv(sid, R) {
+  const v = surv(sid), out = [];
+  R.filter(r => r.surv.includes(sid)).forEach(r => {
+    const w = fenR(r, sid), d = out.find(x => x.jour === r.jour && x.salleId === r.salleId && x.a0 === w[0] && x.a1 === w[1]);
+    if (d) d.parts = d.parts.concat(r.parts); else out.push({ sid, jour: r.jour, a0: w[0], a1: w[1], salleId: r.salleId, parts: r.parts.slice(), relais: !!(r.cren && r.cren[sid]), avec: r.surv.filter(x => x !== sid) });
+  });
+  out.forEach(c => { const o = out.find(x => x !== c && x.jour === c.jour && x.salleId !== c.salleId && ov(c.a0, c.a1, x.a0, x.a1));
+    c.pb = o ? 'Déjà en salle ' + salle(o.salleId).num + ' de ' + m2h(o.a0) + ' à ' + m2h(o.a1) : v && !dispoOk(v, c.jour, c.a0, c.a1) ? 'Hors de ses disponibilités (' + dispoTexte(v, c.jour) + ')' : ''; });
+  return out.sort((a, b) => a.jour - b.jour || a.a0 - b.a0);
+}
+function dureeSurv(L) { // minutes réellement surveillées (créneaux superposés comptés une fois)
+  let t = 0; [...new Set(L.map(c => c.jour))].forEach(j => { let fin = -1; L.filter(c => c.jour === j).sort((a, b) => a.a0 - b.a0).forEach(c => { t += Math.max(0, c.a1 - Math.max(c.a0, fin)); fin = Math.max(fin, c.a1); }); });
+  return t;
+}
+const demiC = c => (c.a0 < MIDI ? 0 : 1);
+const partsC = c => [...new Set(c.parts.map(p => p.classe + ' · ' + (p.matiere || 'Épreuve')))].join(' + ');
+const heureC = c => m2h(c.a0) + ' – ' + m2h(c.a1) + (c.relais ? ' (relais)' : '');
+// Une personne en backup est-elle vraiment mobilisable sur cette demi-journée ?
+function etatBackup(id, jour, demi, R) {
+  const z = zoneDemi(demi), v = surv(id); if (!(z[1] > z[0])) return { ok: false, txt: 'hors plage horaire' };
+  let L = [z]; const pl = v && v.dispo && v.dispo[String(jour)];
+  if (pl) L = interZ(L, pl.map(p => [h2m(p[0]), h2m(p[1])]));
+  if (!L.length) return { ok: false, txt: 'indisponible' };
+  R.filter(r => r.jour === jour && r.surv.includes(id)).forEach(r => { L = moinsZ(L, fenR(r, id)); });
+  L = L.filter(x => x[1] - x[0] >= 5);
+  if (!L.length) return { ok: false, txt: 'déjà en surveillance' };
+  return L.length === 1 && L[0][0] === z[0] && L[0][1] === z[1] ? { ok: true, txt: '' } : { ok: true, partiel: true, txt: 'libre ' + libZ(L) };
+}
+function personnesSurv() { // surveillants de la simulation, puis personnes uniquement en backup
+  const L = S().surveillants.map(v => ({ id: v.id, nom: v.nom }));
+  backups().forEach(b => { if (!L.some(x => x.id === b.id)) L.push({ id: b.id, nom: b.nom, seul: true }); });
+  return L;
+}
+function donneesSurv() {
+  const R = rowsVue(), P = personnesSurv().map(p => Object.assign(p, { L: creneauxSurv(p.id, R), bk: backups().filter(b => b.id === p.id) }));
+  if (X.svFiltre && !P.some(p => p.id === X.svFiltre)) X.svFiltre = '';
+  return { R, P, J: Array.from({ length: S().nbJours }, (_, j) => j) };
+}
+function carteC(c, tete) {
+  const k = couleur(c.parts[0].classe);
+  return `<div onclick="EXSIM.editer('${esc(c.parts[0].epId)}')" title="${esc((c.pb ? '⛔ ' + c.pb + '\n' : '') + 'Cliquer pour ouvrir l’épreuve')}" style="cursor:pointer;margin-bottom:4px;padding:5px 7px;border-radius:8px;background:${k}1a;border-left:3px solid ${k};${c.pb ? 'outline:2px solid #dc2626;' : ''}font-size:12px;line-height:1.35">${tete ? `<b>${esc(tete)}</b><br>` : ''}<b>${esc(heureC(c))}</b> · Salle ${esc(salle(c.salleId).num)}<br>${esc(partsC(c))}${c.avec.length && !tete ? `<br><span style="opacity:.7">avec ${esc(nomsSurv(c.avec))}</span>` : ''}${c.pb ? `<div style="font-size:10.5px;font-weight:700;color:#b91c1c">⛔ ${esc(c.pb)}</div>` : ''}</div>`;
+}
+const puceBk = (txt, t) => `<span style="display:inline-block;margin:0 4px 4px 0;padding:3px 8px;border-radius:8px;font-size:11.5px;font-weight:700;background:${t.ok ? '#ecfeff' : '#fee2e2'};color:${t.ok ? '#0e7490' : '#b91c1c'}">🛟 ${esc(txt)}${t.txt ? ` <span style="font-weight:600">(${esc(t.txt)})</span>` : ''}</span>`;
+function vSurvJours() { // un emploi du temps à la semaine par surveillant
+  const { R, P, J } = donneesSurv(), choisis = P.filter(p => !X.svFiltre || p.id === X.svFiltre);
+  if (!P.length) return '<div class="ex-card">Aucun surveillant : ajoutez-en dans l’onglet Surveillants.</div>';
+  const actifs = choisis.filter(p => X.svFiltre || p.L.length || p.bk.length), libresS = choisis.filter(p => !actifs.includes(p));
+  const corps = actifs.map(p => { const v = surv(p.id);
+    return `<tr><td colspan="${J.length + 1}" style="background:#1A4E8A;color:#fff;font-weight:800;font-size:13px;padding:8px 12px">👁 ${esc(p.nom)} <span style="font-weight:600;opacity:.85">— ${H1(dureeSurv(p.L))} de surveillance · ${p.L.length} créneau(x)${p.bk.length ? ' · ' + p.bk.length + ' demi-journée(s) en backup' : ''}${p.seul ? ' · backup uniquement' : ''}</span></td></tr>` +
+      DEMI.map((d, k) => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid #F26522">${d}</td>${J.map(j => {
+        const L = p.L.filter(c => c.jour === j && demiC(c) === k), b = p.bk.some(x => x.jour === j && x.demi === k), pl = v && v.dispo && v.dispo[String(j)];
+        const abs = !!pl && !interZ([zoneDemi(k)], pl.map(x => [h2m(x[0]), h2m(x[1])])).length;
+        return `<td style="vertical-align:top">${L.map(c => carteC(c)).join('')}${b ? puceBk('Backup', etatBackup(p.id, j, k, R)) : ''}${!L.length && !b ? `<span style="font-size:11.5px;color:#94a3b8">${abs ? 'indisponible' : '—'}</span>` : ''}</td>`; }).join('')}</tr>`).join(''); }).join('');
+  return `<div class="ex-card" style="overflow-x:auto">${corps ? `<table class="ex-tbl" style="min-width:${130 + J.length * 150}px"><thead><tr><th></th>${J.map(j => `<th style="min-width:140px;width:${Math.floor(90 / J.length)}%">${esc(libJour(j))}</th>`).join('')}</tr></thead><tbody>${corps}</tbody></table>` : '<p class="text-sm text-gray-400">Aucune surveillance affectée pour l’instant.</p>'}
+    ${libresS.length ? `<p class="text-xs text-gray-500 mt-2"><b>Sans surveillance cette semaine :</b> ${libresS.map(p => esc(p.nom)).join(', ')}</p>` : ''}</div>`;
+}
+function vSemaineSurv() { // la semaine en colonnes : qui surveille, jour par jour
+  const { R, P, J } = donneesSurv(), C = [].concat(...P.map(p => p.L.map(c => Object.assign({ nom: p.nom }, c))));
+  const tri = (a, b) => a.a0 - b.a0 || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'), vides = R.filter(r => !r.surv.length);
+  const ligne = k => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid #F26522">${DEMI[k]}</td>${J.map(j => { const L = C.filter(c => c.jour === j && demiC(c) === k).sort(tri), V = vides.filter(r => r.jour === j && demiC(r) === k);
+      return `<td style="vertical-align:top">${L.map(c => carteC(c, c.nom)).join('')}${V.map(r => `<div style="margin-bottom:4px;padding:5px 7px;border-radius:8px;background:#fffbeb;border-left:3px solid #f59e0b;font-size:12px;line-height:1.35;color:#b45309"><b>⚠ Sans surveillant</b><br>${m2h(r.a0)} – ${m2h(r.a1)} · Salle ${esc(salle(r.salleId).num)}</div>`).join('')}${L.length || V.length ? '' : '<span style="color:#94a3b8">—</span>'}</td>`; }).join('')}</tr>
+    <tr style="background:#f0fdff"><td style="font-weight:800;white-space:nowrap;border-left:4px solid #0891b2;color:#0e7490">🛟 Backup</td>${J.map(j => `<td style="vertical-align:top">${backupsDe(j, k).map(b => puceBk(b.nom, etatBackup(b.id, j, k, R))).join('') || '<span style="color:#94a3b8">—</span>'}</td>`).join('')}</tr>`;
+  return `<div class="ex-card" style="overflow-x:auto"><table class="ex-tbl" style="min-width:${130 + J.length * 170}px"><thead><tr><th></th>${J.map(j => { const n = new Set(C.filter(c => c.jour === j).map(c => c.sid)).size; return `<th style="min-width:160px;width:${Math.floor(90 / J.length)}%">${esc(libJour(j))}<br><span style="font-weight:600;text-transform:none;letter-spacing:0">${n} surveillant(s)</span></th>`; }).join('')}</tr></thead><tbody>${ligne(0)}${ligne(1)}</tbody></table>
+    <p class="text-xs text-gray-400 mt-2">Matin = surveillance qui commence avant 12 h. Cliquez sur un créneau pour ouvrir l’épreuve.</p></div>`;
+}
+/* ----- désignation des personnes en backup ----- */
+function vBackup() {
+  const J = Array.from({ length: S().nbJours }, (_, j) => j), R = rowsVue(), nb = backups().length, ouvert = X.bkOuv == null ? estVueSurv(X.gVue) : X.bkOuv;
+  const noms = new Set(), opts = S().surveillants.map(v => [v.nom, 'Surveillant de la simulation']).concat((X.ref && X.ref.personnes || []).map(p => [p.nom, p.source])).filter(o => { const k = norm(o[0]); if (noms.has(k)) return false; noms.add(k); return true; });
+  const cellule = (j, k) => { const B = backupsDe(j, k), pris = new Set(B.map(b => b.id));
+    const L = S().surveillants.filter(v => !pris.has(v.id)).map(v => ({ v, t: etatBackup(v.id, j, k, R) })).sort((a, b) => (a.t.ok ? a.t.partiel ? 1 : 0 : 2) - (b.t.ok ? b.t.partiel ? 1 : 0 : 2) || nomTri(a.v.nom).localeCompare(nomTri(b.v.nom), 'fr'));
+    return `<td style="vertical-align:top">${B.map(b => { const t = etatBackup(b.id, j, k, R); return `<span class="ex-chip ${t.ok ? '' : 'bad'}">🛟 ${esc(b.nom)}${t.txt ? ` <span style="font-weight:600">(${esc(t.txt)})</span>` : ''}${X.ecriture ? `<button title="Retirer du backup" onclick="EXSIM.bkDel('${esc(b.id)}',${j},${k})">×</button>` : ''}</span>`; }).join('') || (X.ecriture ? '' : '—')}
+      ${X.ecriture ? `<select style="height:28px;font-size:12px;width:100%;max-width:200px" onchange="if(this.value)EXSIM.bkAdd(this.value,${j},${k})"><option value="">+ Backup…</option>${L.map(({ v, t }) => `<option value="${esc(v.id)}" ${t.ok ? '' : 'disabled'}>${esc(v.nom)}${t.txt ? ' — ' + esc(t.txt) : ''}</option>`).join('')}</select>` : ''}</td>`; };
+  return `<details class="ex-card" ${ouvert ? 'open' : ''}><summary onclick="EXSIM._bkOuv(!this.parentNode.open)" style="cursor:pointer;font-weight:800;color:#0e7490">🛟 Surveillants et personnes en backup (${nb})</summary>
+    <p class="ex-aide" style="margin:12px 0">Personnes à appeler si un surveillant fait défaut. Choisissez un surveillant libre directement dans une case, ou désignez n’importe quelle personne ci-dessous. Une personne en backup n’est affectée à aucune salle.</p>
+    ${X.ecriture ? `<div class="flex gap-2 flex-wrap items-center mb-3"><input type="text" id="exBkNom" list="exBkList" placeholder="Surveillant, personnel, formateur ou autre personne…" style="width:320px;max-width:100%" onkeydown="if(event.key==='Enter')EXSIM.bkAjout()"><datalist id="exBkList">${opts.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('')}</datalist>
+      <select id="exBkJ" style="width:auto"><option value="">Toute la semaine</option>${J.map(j => `<option value="${j}">${esc(libJour(j))}</option>`).join('')}</select>
+      <select id="exBkD" style="width:auto"><option value="">Journée entière</option><option value="0">Matin</option><option value="1">Après-midi</option></select>
+      <button class="ex-b pri" onclick="EXSIM.bkAjout()">+ Désigner en backup</button></div>` : ''}
+    <div style="overflow-x:auto"><table class="ex-tbl" style="min-width:${110 + J.length * 150}px"><thead><tr><th></th>${J.map(j => `<th>${esc(libJour(j))}</th>`).join('')}</tr></thead><tbody>${DEMI.map((d, k) => `<tr><td style="font-weight:800;white-space:nowrap">${d}</td>${J.map(j => cellule(j, k)).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+function bkPose(p, jour, demi) {
+  const B = S().backup = S().backup || []; if (B.some(b => b.id === p.id && b.jour === jour && b.demi === demi)) return false;
+  B.push({ id: p.id, nom: p.nom, source: p.source || '', jour, demi }); return true;
+}
+function bkAdd(id, jour, demi) { const v = surv(id); if (!X.ecriture || !v) return; if (bkPose(v, jour, demi)) { modifie(); msg(`${v.nom} en backup ${libJour(jour)} ${demi ? 'après-midi' : 'matin'} — pensez à enregistrer`); } garderScroll(); }
+function bkDel(id, jour, demi) { if (!X.ecriture) return; S().backup = (S().backup || []).filter(b => !(b.id === id && b.jour === jour && b.demi === demi)); modifie(); garderScroll(); }
+function bkAjout() {
+  if (!X.ecriture) return;
+  const nom = String($('exBkNom').value || '').trim(), vj = $('exBkJ').value, vd = $('exBkD').value; if (!nom) { msg('Indiquez le nom de la personne à désigner en backup.', false); return; }
+  const meme = x => norm(x.nom) === norm(nom);
+  const p = S().surveillants.find(meme) || (X.ref.personnes || []).find(meme) || (S().backup || []).find(meme) || { id: 'X-' + norm(nom).replace(/[^A-Z0-9]+/g, '-'), nom, source: 'Ajout libre' };
+  const J = vj === '' ? Array.from({ length: S().nbJours }, (_, j) => j) : [+vj], D = vd === '' ? [0, 1] : [+vd], R = rowsVue(), non = []; let n = 0;
+  J.forEach(j => D.forEach(d => { const t = etatBackup(p.id, j, d, R); if (!t.ok) { non.push(`${libJour(j)} ${DEMI[d].toLowerCase()} (${t.txt})`); return; } if (bkPose(p, j, d)) n++; }));
+  if (n) modifie(); garderScroll();
+  if (non.length) msg(`${p.nom} : ${n} demi-journée(s) ajoutée(s) en backup. Non retenu : ${non.join(', ')}.`, false);
+  else msg(n ? `${p.nom} en backup sur ${n} demi-journée(s) — pensez à enregistrer` : `${p.nom} est déjà en backup sur ces demi-journées.`);
+}
+/* ----- exports des deux vues surveillants ----- */
+const txtBk = (nom, t) => nom + (t.txt ? ' (' + t.txt + ')' : '');
+function blocsSurvJours() {
+  const { R, P, J } = donneesSurv();
+  return P.filter(p => X.svFiltre ? p.id === X.svFiltre : p.L.length || p.bk.length).map(p => ({ titre: p.nom, sous: `${H1(dureeSurv(p.L))} de surveillance · ${p.L.length} créneau(x)${p.bk.length ? ' · ' + p.bk.length + ' demi-journée(s) en backup' : ''}`,
+    cols: [''].concat(J.map(libJour)), couleurs: ['#F26522', '#1A4E8A'],
+    rows: DEMI.map((d, k) => [d].concat(J.map(j => p.L.filter(c => c.jour === j && demiC(c) === k).map(c => `${heureC(c)}\nSalle ${salle(c.salleId).num}\n${partsC(c)}`)
+      .concat(p.bk.some(b => b.jour === j && b.demi === k) ? [txtBk('BACKUP', etatBackup(p.id, j, k, R))] : []).join('\n\n')))) }));
+}
+function blocsSemaineSurv() {
+  const { R, P, J } = donneesSurv(), C = [].concat(...P.map(p => p.L.map(c => Object.assign({ nom: p.nom }, c))));
+  return DEMI.map((d, k) => {
+    const col = J.map(j => C.filter(c => c.jour === j && demiC(c) === k).sort((a, b) => a.a0 - b.a0 || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr')).map(c => `${c.nom}\n${heureC(c)} · Salle ${salle(c.salleId).num}\n${partsC(c)}`)
+      .concat(R.filter(r => !r.surv.length && r.jour === j && demiC(r) === k).map(r => `SANS SURVEILLANT\n${m2h(r.a0)} – ${m2h(r.a1)} · Salle ${salle(r.salleId).num}`)));
+    const n = Math.max(0, ...col.map(L => L.length)), rows = Array.from({ length: n }, (_, i) => [i ? '' : 'Surveillance'].concat(col.map(L => L[i] || '')));
+    const bk = J.map(j => backupsDe(j, k).map(b => txtBk(b.nom, etatBackup(b.id, j, k, R))).join('\n')); if (bk.some(Boolean)) rows.push(['Backup'].concat(bk));
+    return { titre: d + ' - surveillants par jour', sous: k ? 'Surveillances qui commencent à partir de 12 h' : 'Surveillances qui commencent avant 12 h', coul: k ? '#1A4E8A' : '#F26522', cols: [''].concat(J.map(libJour)), rows,
+      couleurs: rows.map(r => (r[0] === 'Backup' ? '#0891b2' : '#F26522')), vide: 'Aucune surveillance sur cette demi-journée.' };
+  });
+}
+async function exportSurv(mode, format) {
+  const B = mode === 'sj' ? blocsSurvJours() : blocsSemaineSurv(), qui = mode === 'sj' && X.svFiltre && B[0] ? ' - ' + B[0].titre : '';
+  const titre = (mode === 'sj' ? 'Emplois du temps des surveillants' : 'Surveillants par jour') + qui, nj = S().nbJours;
+  if (!B.length || !B.some(b => b.rows.some(r => r.slice(1).some(Boolean)))) { msg('Rien à exporter : aucune surveillance ni backup.', false); return; }
+  try {
+    if (format === 'xlsx') {
+      msg('Préparation du fichier Excel…'); await libExcel();
+      const wb = XS.utils.book_new(); XS.utils.book_append_sheet(wb, feuille(titre, B, [15].concat(Array.from({ length: nj }, () => 30))), mode === 'sj' ? 'Surveillants x jours' : 'Semaine x surveillants');
+      XS.writeFile(wb, nomFichier(titre, 'xlsx')); msg('Fichier Excel téléchargé ✓');
+      return;
+    }
+    const { doc, lg } = await pdfNouveau(), Jp = window.jspdf.jsPDF, cw = (PW - 2 * MX - 27) / nj;
+    const dessiner = (D, b, fs) => { pdfSection(D, TOP + 4, b, { rowPageBreak: 'avoid', styles: { font: 'helvetica', fontSize: fs, cellPadding: Math.max(0.6, fs * 0.22), lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
+      columnStyles: Object.assign({ 0: { cellWidth: 27, fontStyle: 'bold' } }, ...Array.from({ length: nj }, (_, i) => ({ [i + 1]: { cellWidth: cw } }))) }); return D.getNumberOfPages(); };
+    B.forEach((b, i) => { // une page par surveillant (sj) ou par demi-journée (js) : police réduite si besoin, sinon suite sur la page suivante
+      let fs = 5; for (let f = 10; f >= 5; f -= 0.5) if (dessiner(new Jp({ orientation: 'landscape', unit: 'mm', format: 'a4' }), b, f) === 1) { fs = f; break; }
+      if (i) doc.addPage(); dessiner(doc, b, fs);
+    });
+    pdfHabiller(doc, lg, titre); doc.save(nomFichier(titre, 'pdf')); msg('PDF téléchargé ✓' + (mode === 'sj' ? ' — une page par surveillant' : ' — matin / après-midi'));
+  } catch (e) { msg('Export impossible : ' + e.message, false); }
+}
 function vGlobale() {
   const s = S();
-  const choix = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Vue</span>${[['chrono', 'Chronologie salles / surveillants'], ['cj', 'Classes × jours'], ['jc', 'Jours × classes']].map(([k, l]) => `<button class="ex-b sm ${X.gVue === k ? 'pri' : ''}" onclick="EXSIM.gVue('${k}')">${l}</button>`).join('')}
+  const choix = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Vue</span>${[['chrono', 'Chronologie salles / surveillants'], ['cj', 'Classes × jours'], ['jc', 'Jours × classes'], ['sj', 'Surveillants × jours'], ['js', 'Semaine × surveillants']].map(([k, l]) => `<button class="ex-b sm ${X.gVue === k ? 'pri' : ''}" onclick="EXSIM.gVue('${k}')">${l}</button>`).join('')}
+    ${X.gVue === 'sj' && s.surveillants.length ? `<select style="width:auto;max-width:240px;height:32px;font-size:12px" onchange="EXSIM.svFiltre(this.value)"><option value="">Tous les surveillants</option>${personnesSurv().map(p => `<option value="${esc(p.id)}" ${X.svFiltre === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select>` : ''}
     ${X.gVue !== 'chrono' ? `<span style="flex:1"></span>${s.optim ? `<button class="ex-b sm ${X.etatVersion === 'init' ? 'pri' : ''}" onclick="EXSIM.version('init')">Avant optimisation</button><button class="ex-b sm ${X.etatVersion === 'optim' ? 'vio' : ''}" onclick="EXSIM.version('optim')">Après optimisation</button>` : ''}
       <button class="ex-b sm" onclick="EXSIM.exportGrille('${X.gVue}','xlsx')">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${X.gVue}','pdf')">⬇ PDF</button>` : ''}</div>`;
-  return choix + (X.gVue === 'chrono' ? vChrono() : vGrille(X.gVue));
+  return choix + (X.gVue === 'chrono' ? vBackup() + vChrono() : (X.gVue === 'sj' ? vSurvJours() : X.gVue === 'js' ? vSemaineSurv() : vGrille(X.gVue)) + vBackup());
 }
 function vChrono() {
   const s = S(), an = analyse(), D0 = h0(), D1 = h1(), span = D1 - D0, pct = m => ((m - D0) / span * 100).toFixed(3) + '%';
@@ -2782,7 +2934,7 @@ async function pdfEmargement(k) {
 window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X }, liste, nouveau, ouvrir, dupliquer, supprimer, fermer: () => fermerUI(false), onglet, enregistrer, terminer, rouvrir,
   set, setLundi, setJours, ajoutSurv, retirerSurv, dispoEdit, dispoMode, dispoSauver, dCren, dSugg, oVue, dPlage, dPlageAjout, dPlageSuppr, filtreClasse, classe, toutesClasses, salle: salleCoche, campus,
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
-  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, version: v => { X.etatVersion = v; rendreCorps(); },
+  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
   prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
