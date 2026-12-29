@@ -62,7 +62,7 @@ function _typeContratAspire_(cls) {
 
 /** Contrôle (éditeur Apps Script) : répartition des offres actuelles par catégorie. */
 function controlerContratsOffres() {
-  var d = getSheetSafe(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), "OFFRES").getDataRange().getValues();
+  var d = getSheetSafe_(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), "OFFRES").getDataRange().getValues();
   var tot = {}, ex = {};
   for (var i = 1; i < d.length; i++) {
     if (!d[i][0]) continue;

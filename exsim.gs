@@ -91,7 +91,7 @@ function _exsimConflits_(S) {
 function _exsimRef_(ss) {
   var parClasse = _splanEtudiantsParClasse_(ss);
   var classes = Object.keys(parClasse).sort().map(function (c) { return { classe: c, effectif: parClasse[c].length }; });
-  var salles = [], d = _getSallesSheet(ss).getDataRange().getValues();
+  var salles = [], d = _getSallesSheet_(ss).getDataRange().getValues();
   for (var i = 1; i < d.length; i++) {
     var campus = String(d[i][0] || "").trim(), num = String(d[i][1] || "").trim();
     if (!campus && !num) continue;
@@ -108,13 +108,13 @@ function _exsimRef_(ss) {
     for (var a = 1; a < pd.length; a++) if (pd[a][0] && !_persoRevoque_(pd, a)) personnes.push({ id: "P-" + pd[a][0], nom: (String(pd[a][2] || "") + " " + String(pd[a][1] || "")).trim(), source: "Personnel" + (pd[a][5] ? " · " + pd[a][5] : "") });
   } catch (e) {}
   try {
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e1) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e1) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var fd = ws.getDataRange().getValues();
     for (var f = 1; f < fd.length; f++) if (fd[f][0] && !fd[f][10]) personnes.push({ id: "F-" + fd[f][0], nom: (String(fd[f][2] || "") + " " + String(fd[f][1] || "")).trim(), source: "Formateur" });
   } catch (e) {}
   var exb = {};
   try {
-    var ed = _getSuiviEXBSheet(ss).getDataRange().getValues();
+    var ed = _getSuiviEXBSheet_(ss).getDataRange().getValues();
     for (var e = 1; e < ed.length; e++) {
       var cl = String(ed[e][1] || "").trim(), mt = String(ed[e][2] || "").trim();
       if (cl && mt) { exb[cl] = exb[cl] || []; if (exb[cl].indexOf(mt) === -1) exb[cl].push(mt); }
@@ -126,16 +126,16 @@ function _exsimRef_(ss) {
   return { classes: classes, etudiants: parClasse, salles: salles, plans: plans, personnes: personnes, matieresExb: exb, formateurs: formateurs };
 }
 
-function handleExsim(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleExsim_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var op = String(p.op || "");
   var auteur = p.nomAuteur || p.emailAuteur || "";
   try {
-    if (op === "ref") { var R = _exsimRef_(ss); R.success = true; return createJsonResponse(R); }
+    if (op === "ref") { var R = _exsimRef_(ss); R.success = true; return createJsonResponse_(R); }
     if (["suivi", "docDeposer", "docRetirer", "imprime", "valider", "relancer"].indexOf(op) !== -1) {   // suivi des sujets (exsim_suivi.gs)
-      if (op === "suivi") return createJsonResponse(_exsuiviOp_(p, ss, op, auteur));
+      if (op === "suivi") return createJsonResponse_(_exsuiviOp_(p, ss, op, auteur));
       var lk = LockService.getScriptLock(); lk.waitLock(20000);
-      try { return createJsonResponse(_exsuiviOp_(p, ss, op, auteur)); } finally { try { lk.releaseLock(); } catch (eL2) {} }
+      try { return createJsonResponse_(_exsuiviOp_(p, ss, op, auteur)); } finally { try { lk.releaseLock(); } catch (eL2) {} }
     }
 
     var ws = _exsimSheet_(ss), d = ws.getDataRange().getValues();
@@ -150,40 +150,40 @@ function handleExsim(p, ss) {
           nbSurv: (o.surveillants || []).length, nbEpreuves: (o.epreuves || []).length, optim: !!(o.optim && o.optim.groupes) });
       }
       L.reverse();
-      return createJsonResponse({ success: true, data: L, ecriture: _exsimPeutEcrire_(p) });
+      return createJsonResponse_({ success: true, data: L, ecriture: _exsimPeutEcrire_(p) });
     }
     if (op === "get") {
       for (var g = 1; g < d.length; g++) if (String(d[g][0]) === String(p.id))
-        return createJsonResponse({ success: true, id: String(d[g][0]), version: String(d[g][6] || ""), sim: _exsimLireLigne_(d[g]), ecriture: _exsimPeutEcrire_(p) });
-      return createJsonResponse({ success: false, message: "Simulation introuvable." });
+        return createJsonResponse_({ success: true, id: String(d[g][0]), version: String(d[g][6] || ""), sim: _exsimLireLigne_(d[g]), ecriture: _exsimPeutEcrire_(p) });
+      return createJsonResponse_({ success: false, message: "Simulation introuvable." });
     }
 
-    if (!_exsimPeutEcrire_(p)) return createJsonResponse({ success: false, message: "Accès refusé (réservé au personnel)." });
+    if (!_exsimPeutEcrire_(p)) return createJsonResponse_({ success: false, message: "Accès refusé (réservé au personnel)." });
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
       d = ws.getDataRange().getValues();
       if (op === "supprimer") {
         for (var s = d.length - 1; s >= 1; s--) if (String(d[s][0]) === String(p.id)) {
           ws.deleteRow(s + 1);
-          logAction(auteur, p.vieScRole || "", "Suppression", "Vie scolaire — Simulations d'examens", String(p.id), "Simulation « " + d[s][1] + " » supprimée");
-          return createJsonResponse({ success: true });
+          logAction_(auteur, p.vieScRole || "", "Suppression", "Vie scolaire — Simulations d'examens", String(p.id), "Simulation « " + d[s][1] + " » supprimée");
+          return createJsonResponse_({ success: true });
         }
-        return createJsonResponse({ success: false, message: "Simulation introuvable." });
+        return createJsonResponse_({ success: false, message: "Simulation introuvable." });
       }
       if (op === "enregistrer") {
         var S = typeof p.sim === "string" ? JSON.parse(p.sim) : (p.sim || {});
-        if (!String(S.titre || "").trim()) return createJsonResponse({ success: false, message: "Titre obligatoire." });
+        if (!String(S.titre || "").trim()) return createJsonResponse_({ success: false, message: "Titre obligatoire." });
         if (S.statut === "terminee") {
           var cf = _exsimConflits_(S);
-          if (cf.length) return createJsonResponse({ success: false, message: "Impossible de terminer la semaine : " + cf.length + " conflit(s). " + cf.slice(0, 5).join(" ; "), conflits: cf });
+          if (cf.length) return createJsonResponse_({ success: false, message: "Impossible de terminer la semaine : " + cf.length + " conflit(s). " + cf.slice(0, 5).join(" ; "), conflits: cf });
         }
         var json = JSON.stringify(S);
         var tranches = []; for (var t = 0; t < json.length; t += EXSIM_TRANCHE) tranches.push(json.slice(t, t + EXSIM_TRANCHE));
-        if (tranches.length > 40) return createJsonResponse({ success: false, message: "Simulation trop volumineuse." });
+        if (tranches.length > 40) return createJsonResponse_({ success: false, message: "Simulation trop volumineuse." });
         var id = String(p.id || ""), ligne = -1, ancienne = null;
         if (id) for (var x = 1; x < d.length; x++) if (String(d[x][0]) === id) { ligne = x + 1; ancienne = d[x]; break; }
         if (ligne > 0 && String(p.version || "") !== String(ancienne[6] || ""))
-          return createJsonResponse({ success: false, conflitVersion: true, message: "Cette simulation a été modifiée entre-temps par " + (ancienne[5] || "un autre utilisateur") + ". Rechargez-la avant d'enregistrer." });
+          return createJsonResponse_({ success: false, conflitVersion: true, message: "Cette simulation a été modifiée entre-temps par " + (ancienne[5] || "un autre utilisateur") + ". Rechargez-la avant d'enregistrer." });
         if (ligne < 0) { id = "EXS-" + Date.now(); ligne = ws.getLastRow() + 1; }
         var version = String(Date.now());
         var row = [id, S.titre, S.lundi || "", S.statut || "brouillon", new Date(), auteur, version].concat(tranches);
@@ -199,10 +199,10 @@ function handleExsim(p, ss) {
         var bkTxt = function (o) { var n = {}; ((o && o.backup) || []).forEach(function (b) { n[b.nom] = (n[b.nom] || 0) + 1; }); return Object.keys(n).sort().map(function (k) { return k + " (" + n[k] + " demi-j.)"; }).join(", "); };
         var bkA = bkTxt(avant), bkN = bkTxt(S);
         if (bkN || bkA) det += " — backup : " + (bkN || "aucun") + (avant && bkA !== bkN ? " [avant : " + (bkA || "aucun") + "]" : "");
-        logAction(auteur, p.vieScRole || "", ancienne ? "Modification" : "Création", "Vie scolaire — Simulations d'examens", id, det);
-        return createJsonResponse({ success: true, id: id, version: version });
+        logAction_(auteur, p.vieScRole || "", ancienne ? "Modification" : "Création", "Vie scolaire — Simulations d'examens", id, det);
+        return createJsonResponse_({ success: true, id: id, version: version });
       }
     } finally { try { lock.releaseLock(); } catch (eL) {} }
-    return createJsonResponse({ success: false, message: "Opération inconnue : " + op });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }

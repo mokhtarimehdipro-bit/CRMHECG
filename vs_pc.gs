@@ -158,14 +158,14 @@ function _pcImporterCharl_(ss, lignes, par) {
   Object.keys(modifs).forEach(function (r) { var x = modifs[r]; x.majDate = now; x.par = x.manuel ? x.par : "Import Charlemagne"; ws.getRange(+r, 1, 1, PC_HEADERS.length).setValues([_pcVersLigne_(x)]); });
   if (ajouts.length) ws.getRange(ws.getLastRow() + 1, 1, ajouts.length, PC_HEADERS.length).setValues(ajouts.map(function (x) { x.majDate = now; return _pcVersLigne_(x); }));
   S.aVerifier = exist.filter(function (x) { return x.verifier; }).length;
-  logAction(par || "Import Charlemagne", "", "Action", PC_CAT, "PC_SUIVI",
+  logAction_(par || "Import Charlemagne", "", "Action", PC_CAT, "PC_SUIVI",
     "Import Charlemagne : " + S.etudiants + " étudiant(s) avec un PC — " + S.crees + " PC créé(s), " + S.maj + " mis à jour, " + S.restitues + " restitué(s), " + S.donnes + " donné(s), "
     + S.nonRapproches + " hors CRM, " + S.manuelsPreserves + " saisie(s) manuelle(s) conservée(s)");
   return S;
 }
 
-function handleGetPc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetPc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var etus = _vsuEtudiants_(ss), byId = {}; etus.forEach(function (e) { byId[e.id] = e; });
     var pcs = _pcLire_(ss), avec = {}, out = [];
@@ -187,13 +187,13 @@ function handleGetPc(p, ss) {
         recupAuto: false, recupForce: "", recupMotif: "", recup: false });
     });
     var dern = ""; try { var ci = ss.getSheetByName("CHARLEMAGNE_IMPORT"); if (ci) dern = String(ci.getRange(1, 1).getValue() || ""); } catch (eC) {}
-    return createJsonResponse({ success: true, lignes: out, statuts: PC_STATUTS, annees: _pcAnnees_(), dernierImport: dern, inventaire: _pcInvAutorise_(p) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, lignes: out, statuts: PC_STATUTS, annees: _pcAnnees_(), dernierImport: dern, inventaire: _pcInvAutorise_(p) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Crée / modifie un ou plusieurs PC. items : [{pcId?, etuId, champs:{serie, modele, statut, annee, dateRestit, commentaire}}] */
-function handleSavePc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSavePc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -231,42 +231,42 @@ function handleSavePc(p, ss) {
       res.push({ pcId: x.pcId, etuId: x.etuId });
     });
     if (ajouts.length) ws.getRange(ws.getLastRow() + 1, 1, ajouts.length, PC_HEADERS.length).setValues(ajouts.map(_pcVersLigne_));
-    if (noms.length) logAction(par, p.vieScRole || "", ajouts.length ? "Création" : "Modification", PC_CAT, items.length === 1 ? String(items[0].pcId || items[0].etuId || "") : "PC_SUIVI",
+    if (noms.length) logAction_(par, p.vieScRole || "", ajouts.length ? "Création" : "Modification", PC_CAT, items.length === 1 ? String(items[0].pcId || items[0].etuId || "") : "PC_SUIVI",
       (noms.length > 8 ? noms.length + " PC mis à jour : " + noms.slice(0, 8).join(", ") + "…" : noms.join(" · ")));
-    return createJsonResponse({ success: true, maj: res });
-  } catch (err) { return createJsonResponse({ success: false, message: err.message || err.toString() }); }
+    return createJsonResponse_({ success: true, maj: res });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.message || err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
-function handleDeletePc(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleDeletePc_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     var x = _pcLire_(ss).filter(function (y) { return y.pcId === String(p.pcId || ""); })[0];
-    if (!x) return createJsonResponse({ success: false, message: "PC introuvable." });
+    if (!x) return createJsonResponse_({ success: false, message: "PC introuvable." });
     ss.getSheetByName("PC_SUIVI").deleteRow(x.row);
     try { var pS = PropertiesService.getScriptProperties(), sup = JSON.parse(pS.getProperty("PC_SUPPRIMES") || "[]"), kS = (x.etuId || ("CH:" + x.idEleve)) + "|" + (x.serie || "");
       if (sup.indexOf(kS) === -1) { sup.push(kS); pS.setProperty("PC_SUPPRIMES", JSON.stringify(sup.slice(-2000))); } } catch (eS) {}
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", PC_CAT, x.pcId, "Ligne PC supprimée : " + (x.prenom + " " + x.nom).trim() + " — n° " + (x.serie || "—") + " — " + x.statut);
-    return createJsonResponse({ success: true });
-  } catch (err) { return createJsonResponse({ success: false, message: err.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", PC_CAT, x.pcId, "Ligne PC supprimée : " + (x.prenom + " " + x.nom).trim() + " — n° " + (x.serie || "—") + " — " + x.statut);
+    return createJsonResponse_({ success: true });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
-function handleSavePcAnnee(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSavePcAnnee_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var a = String(p.annee || "").trim();
-  if (!/^\d{4}-\d{4}$/.test(a) || +a.slice(5) !== +a.slice(0, 4) + 1) return createJsonResponse({ success: false, message: "Format attendu : 2028-2029" });
+  if (!/^\d{4}-\d{4}$/.test(a) || +a.slice(5) !== +a.slice(0, 4) + 1) return createJsonResponse_({ success: false, message: "Format attendu : 2028-2029" });
   var props = PropertiesService.getScriptProperties(), l = [];
   try { l = JSON.parse(props.getProperty("PC_ANNEES") || "[]") || []; } catch (e) {}
-  if (l.indexOf(a) === -1 && PC_ANNEES_DEFAUT.indexOf(a) === -1) { l.push(a); props.setProperty("PC_ANNEES", JSON.stringify(l)); logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Création", PC_CAT, "PC_ANNEES", "Année scolaire ajoutée : " + a); }
-  return createJsonResponse({ success: true, annees: _pcAnnees_() });
+  if (l.indexOf(a) === -1 && PC_ANNEES_DEFAUT.indexOf(a) === -1) { l.push(a); props.setProperty("PC_ANNEES", JSON.stringify(l)); logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Création", PC_CAT, "PC_ANNEES", "Année scolaire ajoutée : " + a); }
+  return createJsonResponse_({ success: true, annees: _pcAnnees_() });
 }
 
 /** Import direct depuis la page « Suivi des PC » (lignes lues dans le navigateur), ou reprise du dernier import Charlemagne. */
-function handleImporterPc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleImporterPc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(30000);
@@ -274,17 +274,17 @@ function handleImporterPc(p, ss) {
     if (p.lignes) { try { lignes = typeof p.lignes === "string" ? JSON.parse(p.lignes) : p.lignes; } catch (e) { lignes = []; } }
     else {
       var ws = ss.getSheetByName("CHARLEMAGNE_IMPORT");
-      if (!ws || ws.getLastRow() < 3) return createJsonResponse({ success: false, message: "Aucun import Charlemagne enregistré : importez le fichier." });
+      if (!ws || ws.getLastRow() < 3) return createJsonResponse_({ success: false, message: "Aucun import Charlemagne enregistré : importez le fichier." });
       var d = ws.getDataRange().getValues(), h = d[1].map(String);
-      if (h.indexOf("pc") === -1) return createJsonResponse({ success: false, message: "Le dernier import Charlemagne ne contient pas les colonnes PC : importez à nouveau le fichier." });
+      if (h.indexOf("pc") === -1) return createJsonResponse_({ success: false, message: "Le dernier import Charlemagne ne contient pas les colonnes PC : importez à nouveau le fichier." });
       lignes = d.slice(2).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = String(r[i] == null ? "" : r[i]); }); return o; });
     }
     var champs = ["idEleve", "nom", "prenom", "email", "mailPerso", "classe", "entree", "motif", "pc", "pcCom"];
     lignes = (lignes || []).filter(function (l) { return l && (l.nom || l.idEleve); }).map(function (l) { var o = {}; champs.forEach(function (c) { o[c] = l[c] == null ? "" : String(l[c]).trim(); }); return o; });
     lignes = _pcFusionner_(lignes);
     var S = _pcImporterCharl_(ss, lignes, String(p.nomAuteur || p.emailAuteur || ""));
-    return createJsonResponse({ success: true, stats: S });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, stats: S });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 // L'export répète l'élève sur plusieurs lignes : une entrée par identifiant, n° et commentaires cumulés
@@ -321,8 +321,8 @@ function _pcInvLire_(ss) {
 }
 function _pcNormSerie_(s) { return String(s || "").replace(/\s+/g, "").toUpperCase(); }
 
-function handleGetPcInventaire(p, ss) {
-  if (!_pcInvAutorise_(p)) return createJsonResponse({ success: false, message: "Inventaire réservé à la direction." });
+function handleGetPcInventaire_(p, ss) {
+  if (!_pcInvAutorise_(p)) return createJsonResponse_({ success: false, message: "Inventaire réservé à la direction." });
   try {
     var etus = {}; _vsuEtudiants_(ss).forEach(function (e) { etus[e.id] = e; });
     var parSerie = {};
@@ -343,13 +343,13 @@ function handleGetPcInventaire(p, ss) {
     var restitues = Object.keys(parSerie).filter(function (k) { return parSerie[k].statut === "PC restitué" && !dansInv[k]; }).map(function (k) {
       var s = parSerie[k]; return { serie: k, modele: _pcModele_(k), etudiant: s.etudiant, classe: s.classe, dateRestit: s.dateRestit };
     });
-    return createJsonResponse({ success: true, items: items, restitues: restitues });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, items: items, restitues: restitues });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** ajouts : [{serie, modele, emplacement, commentaire}] (n° déjà présent = mise à jour), maj : [{id, champs}], suppr : [id] */
-function handleSavePcInventaire(p, ss) {
-  if (!_pcInvAutorise_(p)) return createJsonResponse({ success: false, message: "Inventaire réservé à la direction." });
+function handleSavePcInventaire_(p, ss) {
+  if (!_pcInvAutorise_(p)) return createJsonResponse_({ success: false, message: "Inventaire réservé à la direction." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -372,9 +372,9 @@ function handleSavePcInventaire(p, ss) {
     var sup = (Array.isArray(p.suppr) ? p.suppr : []).map(function (id) { return byId[String(id)]; }).filter(Boolean).sort(function (a, b) { return b.row - a.row; });
     sup.forEach(function (x) { ws.deleteRow(x.row); nSup++; det.push(x.serie + " supprimé"); });
     if (nouv.length) ws.getRange(ws.getLastRow() + 1, 1, nouv.length, PCINV_HEADERS.length).setValues(nouv);
-    if (nAj || nMaj || nSup) logAction(par, p.vieScRole || "", nSup ? "Suppression" : nAj ? "Création" : "Modification", PC_CAT + " — Inventaire", "PC_INVENTAIRE",
+    if (nAj || nMaj || nSup) logAction_(par, p.vieScRole || "", nSup ? "Suppression" : nAj ? "Création" : "Modification", PC_CAT + " — Inventaire", "PC_INVENTAIRE",
       nAj + " PC ajouté(s)" + (nouv.length ? " (" + nouv.slice(0, 10).map(function (r) { return r[1] + (r[3] ? " → " + r[3] : ""); }).join(", ") + (nouv.length > 10 ? "…" : "") + ")" : "") + ", " + nMaj + " modifié(s), " + nSup + " supprimé(s)" + (det.length ? " — " + det.slice(0, 10).join(" ; ") : ""));
-    return createJsonResponse({ success: true, ajoutes: nAj, modifies: nMaj, supprimes: nSup });
-  } catch (err) { return createJsonResponse({ success: false, message: err.message || err.toString() }); }
+    return createJsonResponse_({ success: true, ajoutes: nAj, modifies: nMaj, supprimes: nSup });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.message || err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }

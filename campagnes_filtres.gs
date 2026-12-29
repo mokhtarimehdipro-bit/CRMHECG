@@ -92,13 +92,13 @@ function _campCiblerContacts_(ss, cnf, filtres) {
   var dE = null;
 
   if (wantEtu) {
-    dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     var colCrea = (dE[0] || []).findIndex(function(h) { return String(h || "").trim().toLowerCase() === DATE_CREATION_HEADER.toLowerCase(); });
     var colEvts = _campColEvenements_(dE[0]);
     var dernierEch = null;
     if (f.echange) {
       dernierEch = {};
-      var dC = getSheetSafe(ss, "Carnet_route").getDataRange().getValues();
+      var dC = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues();
       for (var c = 1; c < dC.length; c++) {
         var idC = String(dC[c][0] || "").trim(); if (!idC) continue;
         var t = new Date(dC[c][2]).getTime(); if (isNaN(t)) continue;
@@ -169,8 +169,8 @@ function _campCiblerContacts_(ss, cnf, filtres) {
 
   if (wantEnt) {
     // Onglet Partenariat : A id_contact | B id_entreprise | C nom entreprise | D nom | E prénom | G email | I email 2 | O maître d'apprentissage
-    var dP = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
-    if (!dE) dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var dP = getSheetSafe_(ss, "Partenariat").getDataRange().getValues();
+    if (!dE) dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     // Entreprise « avec alternants » = au moins un étudiant au statut alternance/apprenti (même règle que la base entreprises)
     var avecAlt = {};
     for (var e = 1; e < dE.length; e++) {
@@ -228,9 +228,9 @@ function _campColEvenements_(entete) {
 }
 
 // Options des listes de filtres (classes, référents, campus présents dans la base)
-function handleCampagneFiltresOptions(p, ss) {
+function handleCampagneFiltresOptions_(p, ss) {
   try {
-    var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     var classes = {}, refs = {}, campus = {}, evts = {}, colEvts = _campColEvenements_(dE[0]);
     for (var i = 1; i < dE.length; i++) {
       var typo = String(dE[i][20] || "").toLowerCase();
@@ -244,8 +244,8 @@ function handleCampagneFiltresOptions(p, ss) {
     if (wsV) wsV.getDataRange().getValues().slice(1).forEach(function(r) { var s = String(r[5] || "").trim(); if (s && String(r[3] || "").indexOf("@") !== -1) sources[s] = (sources[s] || 0) + 1; });
     function compte(o) { return tri(o).map(function(k) { return { v: k, n: o[k] }; }); }
     function tri(o) { return Object.keys(o).sort(function(a, b) { return a.localeCompare(b, "fr"); }); }
-    return createJsonResponse({ success: true, classes: tri(classes), referents: tri(refs), campus: tri(campus), evenements: compte(evts), vivierSources: compte(sources) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, classes: tri(classes), referents: tri(refs), campus: tri(campus), evenements: compte(evts), vivierSources: compte(sources) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // En-tête de la colonne L « Filtres » (posé une fois, si absent)

@@ -43,23 +43,23 @@ function _msgEcrireCol_(sh, rows, col, val) {
   }
 }
 
-function handleGetMessagerie(p, ss) {
+function handleGetMessagerie_(p, ss) {
   try {
     var s = __TRACE_SESSION__ || {};
-    if (!s.email || s.role === "Etudiant") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!s.email || s.role === "Etudiant") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var moi = String(s.email).toLowerCase(), op = String(p.op || "boite");
     var sh = _msgSheet_(ss), now = new Date();
 
     if (op === "envoyer") {
       var a = String(p.a || "").trim().toLowerCase(), texte = String(p.texte || "").trim().slice(0, 2000);
-      if (!a || a.indexOf("@") < 1 || a === moi) return createJsonResponse({ success: false, message: "Destinataire invalide." });
-      if (!texte) return createJsonResponse({ success: false, message: "Message vide." });
+      if (!a || a.indexOf("@") < 1 || a === moi) return createJsonResponse_({ success: false, message: "Destinataire invalide." });
+      if (!texte) return createJsonResponse_({ success: false, message: "Message vide." });
       var lock = LockService.getScriptLock(); lock.waitLock(15000);
       try {
         var row = ["M" + now.getTime() + Math.floor(Math.random() * 1000), _msgConv_(moi, a), moi, s.nom || moi, a, String(p.aNom || a).slice(0, 80), texte, now.toISOString(), "", "", ""];
         sh.appendRow(row);
-        try { logAction(s.nom || moi, s.role || "", "Message envoyé", "Messagerie — Envoi", a, "Message instantané à " + (p.aNom || a) + " (contenu non tracé)"); } catch (eL) {}
-        return createJsonResponse({ success: true, message: _msgPub_(row, moi) });
+        try { logAction_(s.nom || moi, s.role || "", "Message envoyé", "Messagerie — Envoi", a, "Message instantané à " + (p.aNom || a) + " (contenu non tracé)"); } catch (eL) {}
+        return createJsonResponse_({ success: true, message: _msgPub_(row, moi) });
       } finally { lock.releaseLock(); }
     }
 
@@ -77,7 +77,7 @@ function handleGetMessagerie(p, ss) {
         _msgEcrireCol_(sh, aVoir.map(function (r) { return r.__row; }), 10, iso);
         aVoir.forEach(function (r) { if (!r[8]) r[8] = iso; r[9] = iso; });
       }
-      return createJsonResponse({ success: true, messages: fil.slice(-400).map(function (r) { return _msgPub_(r, moi); }) });
+      return createJsonResponse_({ success: true, messages: fil.slice(-400).map(function (r) { return _msgPub_(r, moi); }) });
     }
 
     // op « boite » : conversations + non lus ; marque « remis » les nouveaux messages reçus
@@ -96,8 +96,8 @@ function handleGetMessagerie(p, ss) {
     var liste = Object.keys(convs).map(function (k) { return convs[k]; })
       .sort(function (x, y) { return String(y.dernier.quand).localeCompare(String(x.dernier.quand)); });
     var total = liste.reduce(function (t, c) { return t + c.nonLus; }, 0);
-    return createJsonResponse({ success: true, conversations: liste.slice(0, 40), nonLus: total, nouveaux: nouveaux.slice(-10) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, conversations: liste.slice(0, 40), nonLus: total, nouveaux: nouveaux.slice(-10) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Relance mail : messages non vus depuis plus de 10 min (une fois par message, regroupés par destinataire)

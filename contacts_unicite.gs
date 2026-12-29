@@ -6,18 +6,18 @@
 // dans le CRM. Plusieurs fiches au même nom, ou plusieurs numéros sur une fiche, font
 // que le téléphone / WhatsApp mélange les identités.
 //
-// 1. sc2PersonnesCrm      : liste CRM consolidée (une entrée par personne réelle : lignes
+// 1. sc2PersonnesCrm_      : liste CRM consolidée (une entrée par personne réelle : lignes
 //                           ETUDIANTS en double, MA saisi 2 fois, ex-étudiant devenu MA…),
 //                           et un numéro ne peut appartenir qu'à UNE personne.
-// 2. sc2PlanUnicite       : compare les fiches Google d'un compte à cette liste →
+// 2. sc2PlanUnicite_       : compare les fiches Google d'un compte à cette liste →
 //                           fiche retenue par personne, doublons, numéros à corriger,
 //                           numéros CRM qui traînent sur d'autres fiches.
-// 3. sc2AppliquerUnicite  : met le plan en œuvre (doublons → corbeille Google Contacts,
+// 3. sc2AppliquerUnicite_  : met le plan en œuvre (doublons → corbeille Google Contacts,
 //                           récupérables 30 jours ; PATCH limité au champ téléphone).
 // La synchro de 2 h (synchroniserTousLesContacts2) applique ce plan avant chaque compte,
 // puis réécrit la fiche retenue (nom, prénom, entreprise, tuteur, libellés…).
 // Les fiches de diffusion HECG_* / FORM-* (mail @hecg.fr seul, jamais de téléphone) sont
-// tenues à part — voir sc2ExtractGroupesDiffusion.
+// tenues à part — voir sc2ExtractGroupesDiffusion_.
 
 var SC2_SUPPR_MAX_AUTO = 300;
 var SC2_CHAMPS_RESTAURES = ['names', 'nicknames', 'phoneNumbers', 'emailAddresses', 'organizations', 'addresses', 'memberships', 'userDefined', 'relations', 'biographies', 'birthdays', 'urls', 'events', 'imClients', 'occupations'];
@@ -25,7 +25,7 @@ var SC2_CHAMPS_LECTURE = SC2_CHAMPS_RESTAURES.join(',');
 var SC2_DERNIER_BILAN = null;   // au-delà, la synchro de nuit n'efface rien (contrôle manuel dans Pilotage Workspace)
 
 function sc2NomF_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
-function sc2CleTel_(v) { return sc2PhoneKey(sc2FormatPhone(v) || v); }   // « 06 12… » = « +33 6 12… »
+function sc2CleTel_(v) { return sc2PhoneKey_(sc2FormatPhone_(v) || v); }   // « 06 12… » = « +33 6 12… »
 function sc2Tel1_(c) { var p = (c.phones || (c.phone ? [c.phone] : [])).filter(Boolean); return p.length ? sc2CleTel_(p[0]) : ''; }
 function sc2TelVal_(c) { var p = (c.phones || (c.phone ? [c.phone] : [])).filter(Boolean); return p.length ? p[0] : ''; }
 function sc2Mails_(c) { return (c.emails || []).map(function (e) { return String(e).trim().toLowerCase(); }).filter(Boolean); }
@@ -75,20 +75,20 @@ function sc2Fusionner_(g) {
 }
 
 // Liste CRM consolidée + rapport (fusions, numéros partagés). Remplit SC2_TELS_CRM.
-function sc2PersonnesCrm(ss, opts) {
+function sc2PersonnesCrm_(ss, opts) {
   opts = opts || {};
   ss = ss || SpreadsheetApp.getActiveSpreadsheet();
   var tous = [];
-  sc2ExtractEtudiants(ss).forEach(function (c, i) { c._cat = 'etu'; c._rang = i; tous.push(c); });
-  sc2ExtractPartenaires(ss).forEach(function (c, i) { c._cat = 'part'; c._rang = i; tous.push(c); });
-  sc2ExtractPersonnel(ss).forEach(function (c, i) { c._cat = 'perso'; c._rang = i; tous.push(c); });
+  sc2ExtractEtudiants_(ss).forEach(function (c, i) { c._cat = 'etu'; c._rang = i; tous.push(c); });
+  sc2ExtractPartenaires_(ss).forEach(function (c, i) { c._cat = 'part'; c._rang = i; tous.push(c); });
+  sc2ExtractPersonnel_(ss).forEach(function (c, i) { c._cat = 'perso'; c._rang = i; tous.push(c); });
   tous = tous.filter(function (c) { return sc2Tel1_(c) || c.entreprise || c.nom || c.prenom; });
 
   var parent = new Map();
   tous.forEach(function (c) { parent.set(c, c); });
   function racine(c) { while (parent.get(c) !== c) c = parent.get(c); return c; }
   var parNk = {};
-  tous.forEach(function (c) { var k = sc2NameKey(c.nom, c.prenom); if (k && sc2NomF_(c.nom) && sc2NomF_(c.prenom)) (parNk[k] = parNk[k] || []).push(c); });
+  tous.forEach(function (c) { var k = sc2NameKey_(c.nom, c.prenom); if (k && sc2NomF_(c.nom) && sc2NomF_(c.prenom)) (parNk[k] = parNk[k] || []).push(c); });
   Object.keys(parNk).forEach(function (k) {
     var g = parNk[k];
     for (var i = 0; i < g.length; i++) for (var j = i + 1; j < g.length; j++) {
@@ -110,7 +110,7 @@ function sc2PersonnesCrm(ss, opts) {
   // fiche « 📧 Liste <libellé> » qui ne contient que les adresses @hecg.fr (demande direction 2026-11-27).
   var parId = {};
   personnes.forEach(function (c) { (c._ids || []).forEach(function (k) { parId[k] = c; }); });
-  var diff = sc2ExtractGroupesDiffusion(ss).concat(sc2ExtractGroupesFormateursParClasse(ss)), sansFiche = 0, listes = {}, mailHecgEtu = {}, horsDomaine = [];
+  var diff = sc2ExtractGroupesDiffusion_(ss).concat(sc2ExtractGroupesFormateursParClasse_(ss)), sansFiche = 0, listes = {}, mailHecgEtu = {}, horsDomaine = [];
   var parMail = {}, nomDe = {}, pnDe = {}, horsDomLib = {};   // adresse (perso ou @hecg.fr) → personne / nom : ajustements manuels et vue « Libellés »
   personnes.forEach(function (c) { (c.emails || (c.email ? [c.email] : [])).forEach(function (e) { e = String(e || '').trim().toLowerCase(); if (e && !parMail[e]) parMail[e] = c; }); });
   function ajouterListe_(L, e, qui) {
@@ -231,7 +231,7 @@ function sc2PersonnesCrm(ss, opts) {
     if (proprio[k]) { conflits.push({ tel: sc2TelVal_(c), garde: sc2NomAff_(proprio[k]) + ' — ' + sc2Cat_(proprio[k]), retire: sc2NomAff_(c) + ' — ' + sc2Cat_(c) }); c.phones = []; c._telRetire = true; }
     else proprio[k] = c;
   });
-  sc2IndexerTelephones(personnes);
+  sc2IndexerTelephones_(personnes);
   return { personnes: personnes, fusions: fusions, conflits: conflits, proprio: proprio, listes: fichesListes, horsDomaine: horsDomaine, sansMailPerso: sansMailPerso, vue: vue };
 }
 
@@ -239,14 +239,14 @@ function sc2PersonnesCrm(ss, opts) {
 function sc2DuContact_(arr) { return (arr || []).filter(function (x) { var src = x && x.metadata && x.metadata.source; return !src || src.type === 'CONTACT'; }); }
 function sc2PhonesContact_(f) { return sc2DuContact_(f.phoneNumbers); }
 
-// Plan pour UN compte Google (existants = sc2LireContactsExistants).
-function sc2PlanUnicite(existants, crm) {
+// Plan pour UN compte Google (existants = sc2LireContactsExistants_).
+function sc2PlanUnicite_(existants, crm) {
   var personnes = crm.personnes, proprio = crm.proprio;
-  var fiches = existants.filter(function (e) { return !sc2EstContactDiffusion(e); });
+  var fiches = existants.filter(function (e) { return !sc2EstContactDiffusion_(e); });
   var nbDiffusion = existants.length - fiches.length;
   var idxNk = {}, idxMail = {}, idxTel = {};
   fiches.forEach(function (f) {
-    var n = (f.names || [])[0] || {}, k = sc2NameKey(n.familyName, n.givenName);
+    var n = (f.names || [])[0] || {}, k = sc2NameKey_(n.familyName, n.givenName);
     if (k) (idxNk[k] = idxNk[k] || []).push(f);
     (f.emailAddresses || []).forEach(function (e) { var m = String(e.value || '').trim().toLowerCase(); if (m) (idxMail[m] = idxMail[m] || []).push(f); });
     sc2PhonesContact_(f).forEach(function (p) { var t = sc2CleTel_(p.value); if (t) (idxTel[t] = idxTel[t] || []).push(f); });
@@ -258,7 +258,7 @@ function sc2PlanUnicite(existants, crm) {
   personnes.forEach(function (c, pi) {
     var sc = new Map(), tel = sc2Tel1_(c), fam = sc2NomF_(c.nom);
     function plus(f, s) { sc.set(f, (sc.get(f) || 0) + s); }
-    (idxNk[sc2NameKey(c.nom, c.prenom)] || []).forEach(function (f) { plus(f, 4); (nkDe[f.resourceName] = nkDe[f.resourceName] || []).push(pi); });
+    (idxNk[sc2NameKey_(c.nom, c.prenom)] || []).forEach(function (f) { plus(f, 4); (nkDe[f.resourceName] = nkDe[f.resourceName] || []).push(pi); });
     sc2Mails_(c).forEach(function (m) { (idxMail[m] || []).forEach(function (f) { plus(f, 2); }); });
     if (tel) (idxTel[tel] || []).forEach(function (f) { if (sc2NomF_(((f.names || [])[0] || {}).familyName) === fam) plus(f, 3); });
     sc.forEach(function (s, f) {
@@ -276,7 +276,7 @@ function sc2PlanUnicite(existants, crm) {
   // de diffusion individuelles (ETU_/FORM_/FORMCLASSE_), les listes obsolètes et les doublons de liste sont supprimés.
   var listesOk = {}, listesVues = {};
   (crm.listes || []).forEach(function (L) { listesOk[L.diffusionKey] = 1; });
-  var diffusionSuppr = existants.filter(sc2EstContactDiffusion).filter(function (e) {
+  var diffusionSuppr = existants.filter(sc2EstContactDiffusion_).filter(function (e) {
     var k = ((e.userDefined || []).filter(function (u) { return u.key === 'HECG_DIFFUSION_ID'; })[0] || {}).value || '';
     if (!listesOk[k] || listesVues[k]) return true;
     listesVues[k] = 1; return false;
@@ -304,8 +304,8 @@ function sc2PlanUnicite(existants, crm) {
     var cible = '';
     if (tel) cible = sc2TelVal_(c);
     else {
-      var libre = avant.filter(function (v) { var k = sc2CleTel_(v); return k && !utilises[k] && !sc2NumeroAutrui(c, v); })[0];
-      if (libre) { cible = sc2FormatPhone(libre) || libre; utilises[sc2CleTel_(libre)] = 1; }
+      var libre = avant.filter(function (v) { var k = sc2CleTel_(v); return k && !utilises[k] && !sc2NumeroAutrui_(c, v); })[0];
+      if (libre) { cible = sc2FormatPhone_(libre) || libre; utilises[sc2CleTel_(libre)] = 1; }
     }
     var ok = cible ? (avant.length === 1 && sc2CleTel_(avant[0]) === sc2CleTel_(cible)) : !avant.length;
     if (!ok) plan.telFix.push({ rn: f.resourceName, etag: f.etag, nom: sc2NomAff_(c), cat: sc2Cat_(c), avant: avant, apres: cible,
@@ -330,21 +330,21 @@ function sc2PlanUnicite(existants, crm) {
 }
 
 // Applique le plan. opts.supprimer=false → n'efface aucun doublon. Retourne un bilan.
-function sc2AppliquerUnicite(token, plan, opts) {
+function sc2AppliquerUnicite_(token, plan, opts) {
   opts = opts || {};
   var bilan = { supprimes: 0, diffusionSupprimees: 0, telCorriges: 0, telRetires: 0, erreurs: [] };
   var rd = plan.diffusionSuppr || [];   // anciennes fiches de diffusion : leur contenu est désormais sur la fiche unique
   for (var q = 0; q < rd.length; q += 400) {
-    var rr = sc2ApiCall('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json',
-      headers: sc2AuthHeader(token), payload: JSON.stringify({ resourceNames: rd.slice(q, q + 400) }) });
+    var rr = sc2ApiCall_('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json',
+      headers: sc2AuthHeader_(token), payload: JSON.stringify({ resourceNames: rd.slice(q, q + 400) }) });
     if (rr.error || rr._parseError) bilan.erreurs.push('Suppression fiches de diffusion : ' + (rr.error ? rr.error.message : 'réponse non-JSON'));
     else bilan.diffusionSupprimees += Math.min(400, rd.length - q);
   }
   if (opts.supprimer !== false && plan.doublons.length) {
     var rns = plan.doublons.map(function (d) { return d.rn; });
     for (var i = 0; i < rns.length; i += 400) {
-      var r = sc2ApiCall('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json',
-        headers: sc2AuthHeader(token), payload: JSON.stringify({ resourceNames: rns.slice(i, i + 400) }) });
+      var r = sc2ApiCall_('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json',
+        headers: sc2AuthHeader_(token), payload: JSON.stringify({ resourceNames: rns.slice(i, i + 400) }) });
       if (r.error || r._parseError) bilan.erreurs.push('Suppression doublons : ' + (r.error ? r.error.message : 'réponse non-JSON'));
       else bilan.supprimes += Math.min(400, rns.length - i);
     }
@@ -356,13 +356,13 @@ function sc2AppliquerUnicite(token, plan, opts) {
     for (var essai = 0; essai < 2; essai++) {
       var contacts = {};
       lot.forEach(function (u) { contacts[u.rn] = { etag: (etags && etags[u.rn]) || u.etag, phoneNumbers: u.phones.map(function (v, k) { return { value: v, type: k ? 'other' : 'mobile' }; }) }; });
-      var res = sc2ApiCall('https://people.googleapis.com/v1/people:batchUpdateContacts', { method: 'post', contentType: 'application/json',
-        headers: sc2AuthHeader(token), payload: JSON.stringify({ contacts: contacts, updateMask: 'phoneNumbers', readMask: 'names' }) });
+      var res = sc2ApiCall_('https://people.googleapis.com/v1/people:batchUpdateContacts', { method: 'post', contentType: 'application/json',
+        headers: sc2AuthHeader_(token), payload: JSON.stringify({ contacts: contacts, updateMask: 'phoneNumbers', readMask: 'names' }) });
       if (!res.error && !res._parseError) {
         lot.forEach(function (u) { if (u.fix) bilan.telCorriges++; else bilan.telRetires++; });
         break;
       }
-      if (essai === 0 && res.error && /etag|FAILED_PRECONDITION/i.test(String(res.error.message || '') + res.error.status)) { etags = sc2RafraichirEtags(token, lot.map(function (u) { return u.rn; })); continue; }
+      if (essai === 0 && res.error && /etag|FAILED_PRECONDITION/i.test(String(res.error.message || '') + res.error.status)) { etags = sc2RafraichirEtags_(token, lot.map(function (u) { return u.rn; })); continue; }
       bilan.erreurs.push('Numéros (lot ' + (Math.floor(j / 150) + 1) + ') : ' + (res.error ? res.error.message : 'réponse non-JSON'));
       break;
     }
@@ -388,16 +388,16 @@ function sc2ResumePlan_(compte, plan, max) {
 function _pilContactsAudit_(ss, compte, appliquer) {
   var comptes = compte ? [compte] : SC2_TARGET_USERS.slice();
   comptes.forEach(function (c) { if (SC2_TARGET_USERS.indexOf(c) === -1) throw new Error('Compte non synchronisé : ' + c); });
-  var crm = sc2PersonnesCrm(ss), out = [];
+  var crm = sc2PersonnesCrm_(ss), out = [];
   comptes.forEach(function (c) {
     try {
-      var token = sc2GetToken(c), bilan = null;
+      var token = sc2GetToken_(c), bilan = null;
       if (appliquer) {
         SC2_DERNIER_BILAN = null;
         sc2SyncCompteComplet_(c, crm, Date.now() + 270000);
         bilan = SC2_DERNIER_BILAN || { supprimes: 0, diffusionSupprimees: 0, telCorriges: 0, telRetires: 0, erreurs: [] };
       }
-      var existants = sc2LireContactsExistants(token), plan = sc2PlanUnicite(existants, crm);
+      var existants = sc2LireContactsExistants_(token), plan = sc2PlanUnicite_(existants, crm);
       var r = sc2ResumePlan_(c, plan, compte ? 400 : 40);
       if (bilan) r.bilan = bilan;
       out.push(r);
@@ -408,7 +408,7 @@ function _pilContactsAudit_(ss, compte, appliquer) {
 }
 
 // Éditeur : vérification à blanc de tous les comptes (journal d'exécution)
-function verifierUniciteContacts() {
+function verifierUniciteContacts_() {
   var R = _pilContactsAudit_(SpreadsheetApp.getActiveSpreadsheet(), '', false);
   Logger.log('CRM : ' + R.nbPersonnes + ' personnes (' + R.nbFusions + ' fusion(s) de lignes en double, ' + R.nbConflits + ' numéro(s) partagé(s), ' + R.sansTel + ' sans numéro).');
   R.comptes.forEach(function (c) {
@@ -420,13 +420,13 @@ function verifierUniciteContacts() {
 }
 
 // Éditeur : inspecte toutes les fiches d'un compte dont le nom contient `motif` (diagnostic).
-function inspecterContactLambot() { return inspecterContact_('lambot', 'm.mokhtari@hecg.fr'); }
+function inspecterContactLambot_() { return inspecterContact_('lambot', 'm.mokhtari@hecg.fr'); }
 function inspecterContact_(motif, compte) {
-  var token = sc2GetToken(compte), m = sc2NomF_(motif);
+  var token = sc2GetToken_(compte), m = sc2NomF_(motif);
   var url = 'https://people.googleapis.com/v1/people/me/connections?pageSize=1000&personFields=names,phoneNumbers,emailAddresses,organizations,memberships,userDefined,metadata', page = null, n = 0, grp = {};
-  sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: sc2AuthHeader(token) }).contactGroups.forEach(function (g) { grp[g.resourceName] = g.name; });
+  sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: sc2AuthHeader_(token) }).contactGroups.forEach(function (g) { grp[g.resourceName] = g.name; });
   do {
-    var d = sc2ApiCall(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader(token) });
+    var d = sc2ApiCall_(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader_(token) });
     (d.connections || []).forEach(function (c) {
       var nm = (c.names || []).map(function (x) { return x.displayName; }).join(' / ');
       if (sc2NomF_(nm).indexOf(m) === -1) return; n++;
@@ -437,7 +437,7 @@ function inspecterContact_(motif, compte) {
     });
     page = d.nextPageToken;
   } while (page);
-  var crm = sc2PersonnesCrm(SpreadsheetApp.getActiveSpreadsheet());
+  var crm = sc2PersonnesCrm_(SpreadsheetApp.getActiveSpreadsheet());
   crm.personnes.filter(function (p) { return sc2NomF_(p.nom + ' ' + p.prenom).indexOf(m) >= 0; }).forEach(function (p) {
     Logger.log('CRM : ' + JSON.stringify({ nom: p.nom, prenom: p.prenom, cat: p._cat, tel: p.phones, mails: p.emails, labels: p.labels, ent: p.entreprise, fusion: p._fusion }));
   });
@@ -449,7 +449,7 @@ function sc2SyncCompteComplet_(email, crm, deadline) {
   var valides = crm.personnes.filter(function (c) { return sc2Tel1_(c) || c.entreprise || c.nom || c.prenom; });
   var libelles = new Set();
   valides.concat(crm.listes || []).forEach(function (c) { (c.labels || [c.label]).forEach(function (l) { if (l) libelles.add(l); }); });
-  sc2SyncUser(email, valides, libelles, deadline, crm.listes || [], crm);
+  sc2SyncUser_(email, valides, libelles, deadline, crm.listes || [], crm);
 }
 
 // ═════════════ SAUVEGARDES & RESTAURATION (« bouton de repentir ») ═════════════
@@ -472,7 +472,7 @@ function sc2SauvFeuille_() { return _pilFeuille_(SpreadsheetApp.getActiveSpreads
 function sc2Groupes_(token) {
   var m = {}, page = null;
   do {
-    var d = sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader(token) });
+    var d = sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader_(token) });
     if (d.error || d._parseError) throw new Error('Lecture des libellés impossible : ' + (d.error ? d.error.message : 'réponse non-JSON'));
     (d.contactGroups || []).forEach(function (g) { m[g.resourceName] = g.name; });
     page = d.nextPageToken;
@@ -548,19 +548,19 @@ function sc2RestaurerSauvegarde_(fileId, par) {
       catch (e) { bilan.erreurs.push(x.email + ' : ' + String(e.message || e).slice(0, 120)); }
     });
   } else {
-    var compte = S.compte, token = sc2GetToken(compte);
+    var compte = S.compte, token = sc2GetToken_(compte);
     PropertiesService.getScriptProperties().setProperty('SC2_PAUSE_' + compte, new Date().toISOString());   // la synchro de nuit ne refait pas les changements
     var nomDuGroupe = S.groupes || {}, actuels = sc2Groupes_(token), rnParNom = {};
     Object.keys(actuels).forEach(function (rn) { rnParNom[actuels[rn]] = rn; });
     Object.keys(nomDuGroupe).forEach(function (rn) {   // libellés supprimés depuis → recréés
       var nom = nomDuGroupe[rn];
       if (rnParNom[nom] || SC2_GROUPES_SYSTEME.indexOf(String(rn).split('/')[1]) >= 0) return;
-      var cg = sc2ApiCall('https://people.googleapis.com/v1/contactGroups', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token),
+      var cg = sc2ApiCall_('https://people.googleapis.com/v1/contactGroups', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader_(token),
         payload: JSON.stringify({ contactGroup: { name: nom } }) });
       if (cg.resourceName) rnParNom[nom] = cg.resourceName;
       Utilities.sleep(400);
     });
-    var maintenant = sc2LireContactsExistants(token), parRn = {};
+    var maintenant = sc2LireContactsExistants_(token), parRn = {};
     maintenant.forEach(function (c) { parRn[c.resourceName] = c; });
     var sauves = {};
     S.contacts.forEach(function (c) { sauves[c.resourceName] = 1; });
@@ -569,14 +569,14 @@ function sc2RestaurerSauvegarde_(fileId, par) {
     for (var i = 0; i < aMaj.length; i += 150) {
       var lot = {};
       aMaj.slice(i, i + 150).forEach(function (c) { var p = sc2PersonneRestauree_(c, nomDuGroupe, rnParNom); p.etag = parRn[c.resourceName].etag; lot[c.resourceName] = p; });
-      var r = sc2ApiCall('https://people.googleapis.com/v1/people:batchUpdateContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token),
+      var r = sc2ApiCall_('https://people.googleapis.com/v1/people:batchUpdateContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader_(token),
         payload: JSON.stringify({ contacts: lot, updateMask: SC2_CHAMPS_LECTURE, readMask: 'names' }) });
       if (r.error || r._parseError) bilan.erreurs.push('Restauration lot ' + (i / 150 + 1) + ' : ' + (r.error ? r.error.message : 'réponse non-JSON'));
       else bilan.restaurees += Object.keys(lot).length;
     }
     for (var j = 0; j < aCreer.length; j += 150) {
       var cr = aCreer.slice(j, j + 150).map(function (c) { return { contactPerson: sc2PersonneRestauree_(c, nomDuGroupe, rnParNom) }; });
-      var r2 = sc2ApiCall('https://people.googleapis.com/v1/people:batchCreateContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token),
+      var r2 = sc2ApiCall_('https://people.googleapis.com/v1/people:batchCreateContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader_(token),
         payload: JSON.stringify({ contacts: cr, readMask: 'names' }) });
       if (r2.error || r2._parseError) bilan.erreurs.push('Recréation lot ' + (j / 150 + 1) + ' : ' + (r2.error ? r2.error.message : 'réponse non-JSON'));
       else bilan.recreees += cr.length;
@@ -590,7 +590,7 @@ function sc2RestaurerSauvegarde_(fileId, par) {
       });
     }).map(function (c) { return c.resourceName; });
     for (var k = 0; k < aRetirer.length; k += 400) {
-      var r3 = sc2ApiCall('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token),
+      var r3 = sc2ApiCall_('https://people.googleapis.com/v1/people:batchDeleteContacts', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader_(token),
         payload: JSON.stringify({ resourceNames: aRetirer.slice(k, k + 400) }) });
       if (r3.error || r3._parseError) bilan.erreurs.push('Retrait fiches créées depuis : ' + (r3.error ? r3.error.message : 'réponse non-JSON'));
       else bilan.retirees += Math.min(400, aRetirer.length - k);
@@ -613,7 +613,7 @@ function sc2SauvegarderAnnuaire_(entrees) {
 // 1. Annuaire Workspace : un seul numéro (celui de l'étudiant) sur chaque profil @hecg.fr — sauvegardé avant.
 // 2. Les 8 comptes : sauvegarde intégrale → une fiche par personne (fiches de diffusion fusionnées,
 //    doublons à la corbeille) → un numéro par fiche → tous les libellés sur la fiche unique.
-function remiseAPlatContacts() {
+function remiseAPlatContacts_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var ec = _pilAnnuaireTel_(ss);
   if (ec.length) {
@@ -632,12 +632,12 @@ function remiseAPlatContactsSuite() {
   var compte = SC2_TARGET_USERS[idx], ss = SpreadsheetApp.getActiveSpreadsheet();
   props.setProperty('SC2_REMISE_IDX', String(idx + 1));
   if (idx + 1 < SC2_TARGET_USERS.length) { try { ScriptApp.newTrigger('remiseAPlatContactsSuite').timeBased().after(60 * 1000).create(); } catch (eT) { Logger.log('(enchaînement automatique impossible : relancer remiseAPlatContactsSuite pour le compte suivant)'); } }
-  var crm = sc2PersonnesCrm(ss);
+  var crm = sc2PersonnesCrm_(ss);
   SC2_DERNIER_BILAN = null;
   Logger.log('➡️ Remise à plat ' + compte + ' (' + (idx + 1) + '/' + SC2_TARGET_USERS.length + ')');
   sc2SyncCompteComplet_(compte, crm, Date.now() + 290000);
   var b = SC2_DERNIER_BILAN || {};
-  try { logAction('Remise à plat contacts', '', 'Modification', 'Pilotage Workspace — contacts Google', compte, 'Sauvegarde intégrale puis : ' + (b.diffusionSupprimees || 0) + ' fiche(s) de diffusion fusionnée(s), ' + (b.supprimes || 0) + ' doublon(s) à la corbeille, ' + (b.telCorriges || 0) + ' fiche(s) ramenée(s) à 1 numéro, ' + (b.telRetires || 0) + ' n° CRM retiré(s) d’autres fiches' + ((b.erreurs || []).length ? ' — erreurs : ' + b.erreurs.join(' ; ') : '')); } catch (e) {}
+  try { logAction_('Remise à plat contacts', '', 'Modification', 'Pilotage Workspace — contacts Google', compte, 'Sauvegarde intégrale puis : ' + (b.diffusionSupprimees || 0) + ' fiche(s) de diffusion fusionnée(s), ' + (b.supprimes || 0) + ' doublon(s) à la corbeille, ' + (b.telCorriges || 0) + ' fiche(s) ramenée(s) à 1 numéro, ' + (b.telRetires || 0) + ' n° CRM retiré(s) d’autres fiches' + ((b.erreurs || []).length ? ' — erreurs : ' + b.erreurs.join(' ; ') : '')); } catch (e) {}
 }
 
 // ═════════════ Listes de diffusion @hecg.fr (demande direction 2026-11-27) ═════════════
@@ -646,23 +646,23 @@ function remiseAPlatContactsSuite() {
 function listesDiffusionDemarrer() {
   PropertiesService.getScriptProperties().setProperty('SC2_REMISE_IDX', '0');
   remiseAPlatContactsSuite();
-  inspecterListesDiffusion();
+  inspecterListesDiffusion_();
 }
 // Contrôle d'un compte : fiches liste (adresses, téléphones visibles y compris issus des profils) et
 // fiches personnes portant encore un libellé de diffusion.
-function inspecterListesDiffusion(compte) {
+function inspecterListesDiffusion_(compte) {
   compte = compte || 'm.mokhtari@hecg.fr';
-  var token = sc2GetToken(compte), grp = {}, listes = 0, avecTel = 0, persoAvecLib = 0, persoEtHecg = 0, exemples = [];
-  sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: sc2AuthHeader(token) }).contactGroups.forEach(function (g) { grp[g.resourceName] = g.name; });
+  var token = sc2GetToken_(compte), grp = {}, listes = 0, avecTel = 0, persoAvecLib = 0, persoEtHecg = 0, exemples = [];
+  sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: sc2AuthHeader_(token) }).contactGroups.forEach(function (g) { grp[g.resourceName] = g.name; });
   var url = 'https://people.googleapis.com/v1/people/me/connections?pageSize=1000&personFields=names,phoneNumbers,emailAddresses,memberships,userDefined', page = null;
   do {
-    var d = sc2ApiCall(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader(token) });
+    var d = sc2ApiCall_(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader_(token) });
     (d.connections || []).forEach(function (c) {
       var libs = (c.memberships || []).map(function (x) { var r = x.contactGroupMembership && x.contactGroupMembership.contactGroupResourceName; return grp[r] || ''; }).filter(Boolean);
       var nom = ((c.names || [])[0] || {}).displayName || '';
       var mails = sc2DuContact_(c.emailAddresses).map(function (e) { return e.value; });
-      if (!sc2EstContactDiffusion(c) && mails.some(function (m) { return /@hecg\.fr$/i.test(m); }) && mails.some(function (m) { return !/@hecg\.fr$/i.test(m); })) persoEtHecg++;
-      if (sc2EstContactDiffusion(c)) {
+      if (!sc2EstContactDiffusion_(c) && mails.some(function (m) { return /@hecg\.fr$/i.test(m); }) && mails.some(function (m) { return !/@hecg\.fr$/i.test(m); })) persoEtHecg++;
+      if (sc2EstContactDiffusion_(c)) {
         listes++;
         var tels = (c.phoneNumbers || []).map(function (p) { return p.value + ' [' + ((p.metadata && p.metadata.source && p.metadata.source.type) || '?') + ']'; });
         if (tels.length) avecTel++;
@@ -679,14 +679,14 @@ function inspecterListesDiffusion(compte) {
 // « HECG_Formateurs » perturbait Gmail (suggestion « 📧 Liste HECG_Formateurs ») : plus de fiche Contacts,
 // plus de libellé, plus de groupe Workspace liste-hecg-formateurs@hecg.fr. La synchro ne les recrée plus.
 var SC2_LISTES_MASQUEES = ['HECG_Formateurs'];
-function retirerListesMasquees() {
+function retirerListesMasquees_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), bilan = [];
   SC2_TARGET_USERS.forEach(function (compte) {
     try {
-      var h = sc2AuthHeader(sc2GetToken(compte)), suppr = [], grpSuppr = 0, page = null;
+      var h = sc2AuthHeader_(sc2GetToken_(compte)), suppr = [], grpSuppr = 0, page = null;
       var url = 'https://people.googleapis.com/v1/people/me/connections?pageSize=1000&personFields=names,userDefined';
       do {
-        var d = sc2ApiCall(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: h });
+        var d = sc2ApiCall_(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: h });
         (d.connections || []).forEach(function (c) {
           var k = ((c.userDefined || []).filter(function (u) { return u.key === 'HECG_DIFFUSION_ID'; })[0] || {}).value || '';
           var nom = ((c.names || [])[0] || {}).displayName || '';
@@ -694,10 +694,10 @@ function retirerListesMasquees() {
         });
         page = d.nextPageToken;
       } while (page);
-      suppr.forEach(function (rn) { sc2ApiCall('https://people.googleapis.com/v1/' + rn + ':deleteContact', { method: 'delete', headers: h }); });
-      (sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: h }).contactGroups || []).forEach(function (g) {
+      suppr.forEach(function (rn) { sc2ApiCall_('https://people.googleapis.com/v1/' + rn + ':deleteContact', { method: 'delete', headers: h }); });
+      (sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: h }).contactGroups || []).forEach(function (g) {
         if (g.groupType === 'USER_CONTACT_GROUP' && SC2_LISTES_MASQUEES.indexOf(g.name) !== -1) {
-          sc2ApiCall('https://people.googleapis.com/v1/' + g.resourceName + '?deleteContacts=false', { method: 'delete', headers: h }); grpSuppr++;
+          sc2ApiCall_('https://people.googleapis.com/v1/' + g.resourceName + '?deleteContacts=false', { method: 'delete', headers: h }); grpSuppr++;
         }
       });
       bilan.push(compte + ' : ' + suppr.length + ' fiche(s) liste supprimée(s), ' + grpSuppr + ' libellé(s) supprimé(s)');
@@ -711,29 +711,29 @@ function retirerListesMasquees() {
   });
   bilan.push('Groupes Workspace : ' + gr.map(function (r) { return r.groupe + ' ' + (r.ok ? r.detail : 'ÉCHEC ' + r.detail); }).join(' ; '));
   Logger.log(bilan.join(String.fromCharCode(10)));
-  try { logAction('Direction', '', 'Suppression', 'Contacts — listes de diffusion', SC2_LISTES_MASQUEES.join(', '), 'Liste supprimée de Gmail (fiches, libellés, groupe Workspace) — ' + bilan.join(' | ')); } catch (eL) {}
+  try { logAction_('Direction', '', 'Suppression', 'Contacts — listes de diffusion', SC2_LISTES_MASQUEES.join(', '), 'Liste supprimée de Gmail (fiches, libellés, groupe Workspace) — ' + bilan.join(' | ')); } catch (eL) {}
 }
 
 // Contrôle (lecture seule) : libellés d'un compte, nombre de fiches et d'adresses @hecg.fr / perso par libellé.
-function etatLibellesContacts(compte) {
+function etatLibellesContacts_(compte) {
   compte = compte || 'm.mokhtari@hecg.fr';
-  var h = sc2AuthHeader(sc2GetToken(compte)), grp = {}, st = {}, page = null, nl = String.fromCharCode(10);
-  (sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: h }).contactGroups || []).forEach(function (g) { if (g.groupType === 'USER_CONTACT_GROUP') { grp[g.resourceName] = g.name; st[g.name] = { fiches: 0, hecg: 0, perso: 0, ex: [] }; } });
+  var h = sc2AuthHeader_(sc2GetToken_(compte)), grp = {}, st = {}, page = null, nl = String.fromCharCode(10);
+  (sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000', { headers: h }).contactGroups || []).forEach(function (g) { if (g.groupType === 'USER_CONTACT_GROUP') { grp[g.resourceName] = g.name; st[g.name] = { fiches: 0, hecg: 0, perso: 0, ex: [] }; } });
   var url = 'https://people.googleapis.com/v1/people/me/connections?pageSize=1000&personFields=names,emailAddresses,memberships,userDefined';
   do {
-    var d = sc2ApiCall(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: h });
+    var d = sc2ApiCall_(url + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: h });
     (d.connections || []).forEach(function (c) {
       var mails = sc2DuContact_(c.emailAddresses).map(function (e) { return String(e.value || '').toLowerCase(); });
       (c.memberships || []).forEach(function (m) {
         var n = grp[(m.contactGroupMembership || {}).contactGroupResourceName]; if (!n) return;
         var s = st[n]; s.fiches++;
-        mails.forEach(function (x) { if (/@hecg\.fr$/.test(x)) { s.hecg++; if (s.ex.length < 3 && !sc2EstContactDiffusion(c)) s.ex.push(x); } else s.perso++; });
+        mails.forEach(function (x) { if (/@hecg\.fr$/.test(x)) { s.hecg++; if (s.ex.length < 3 && !sc2EstContactDiffusion_(c)) s.ex.push(x); } else s.perso++; });
       });
     });
     page = d.nextPageToken;
   } while (page);
   Logger.log(compte + ' — ' + Object.keys(st).length + ' libellé(s)' + nl + Object.keys(st).sort().map(function (n) { var s = st[n]; return n + ' : ' + s.fiches + ' fiche(s), ' + s.perso + ' adresse(s) perso, ' + s.hecg + ' @hecg.fr' + (s.ex.length ? ' ex. ' + s.ex.join(', ') : ''); }).join(nl));
-  var P = sc2PersonnesCrm(SpreadsheetApp.getActiveSpreadsheet(), {});
+  var P = sc2PersonnesCrm_(SpreadsheetApp.getActiveSpreadsheet(), {});
   Logger.log('Après la nouvelle règle : ' + P.sansMailPerso.length + ' fiche(s) personne sans aucune adresse perso :' + nl + P.sansMailPerso.join(nl));
 }
 
@@ -761,18 +761,18 @@ function sc2AjusterLibelle_(ss, libelle, adresse, action, note, par) {
     if (String(r[2]).trim() === libelle && String(r[3]).trim().toLowerCase() === adresse && String(r[6]).toUpperCase() !== 'NON') ws.getRange(i + 2, 7).setValue('NON');
   });
   ws.appendRow([new Date(), par, libelle, adresse, action, note || '', 'OUI']);
-  try { logAction(par, '', 'Modification', 'Pilotage Workspace — libellés Contacts', libelle, (action === 'retirer' ? 'Retrait manuel de ' : 'Ajout manuel de ') + adresse + (note ? ' (' + note + ')' : '') + ' — appliqué aux 8 comptes à la prochaine mise à jour des contacts'); } catch (e) {}
+  try { logAction_(par, '', 'Modification', 'Pilotage Workspace — libellés Contacts', libelle, (action === 'retirer' ? 'Retrait manuel de ' : 'Ajout manuel de ') + adresse + (note ? ' (' + note + ')' : '') + ' — appliqué aux 8 comptes à la prochaine mise à jour des contacts'); } catch (e) {}
 }
 function sc2AnnulerAjustement_(ss, ligne, par) {
   var ws = ss.getSheetByName(SC2_AJ_FEUILLE); ligne = parseInt(ligne, 10);
   if (!ws || !(ligne >= 2) || ligne > ws.getLastRow()) throw new Error('Ajustement introuvable.');
   var r = ws.getRange(ligne, 1, 1, SC2_AJ_H.length).getValues()[0];
   ws.getRange(ligne, 7).setValue('NON');
-  try { logAction(par, '', 'Modification', 'Pilotage Workspace — libellés Contacts', String(r[2]), 'Ajustement annulé (retour à la règle automatique) : ' + r[4] + ' ' + r[3]); } catch (e) {}
+  try { logAction_(par, '', 'Modification', 'Pilotage Workspace — libellés Contacts', String(r[2]), 'Ajustement annulé (retour à la règle automatique) : ' + r[4] + ' ' + r[3]); } catch (e) {}
 }
 // Éditeur : mise à jour immédiate des contacts des 8 comptes (sans attendre 2 h)
 function majContactsMaintenant() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), crm = sc2PersonnesCrm(ss), fin = Date.now() + 25 * 60000;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), crm = sc2PersonnesCrm_(ss), fin = Date.now() + 25 * 60000;
   SC2_TARGET_USERS.forEach(function (c) {
     if (Date.now() > fin - 60000) { Logger.log('⏰ ' + c + ' : temps écoulé, relancer'); return; }
     if (sc2SyncSuspendue_(c)) { Logger.log('⏸️ ' + c + ' : synchro suspendue'); return; }
@@ -787,11 +787,11 @@ function majContactsMaintenant() {
 // Effectif de chaque classe dans le CRM (étudiants inscrits / préinscrits / alternants, hors sortis, alumni et prospects),
 // avec l'adresse @hecg.fr de chacun : sert à comparer HECG_<classe> et <classe> à l'effectif réel.
 function sc2EffectifsClasses_(ss) {
-  var d = getSheetSafe(ss, 'ETUDIANTS').getDataRange().getValues(), out = {};
+  var d = getSheetSafe_(ss, 'ETUDIANTS').getDataRange().getValues(), out = {};
   for (var i = 1; i < d.length; i++) {
-    var classe = sc2NormLabel(d[i][14]), nom = (String(d[i][3] || '').trim() + ' ' + String(d[i][2] || '').trim()).trim();
+    var classe = sc2NormLabel_(d[i][14]), nom = (String(d[i][3] || '').trim() + ' ' + String(d[i][2] || '').trim()).trim();
     if (!classe || !nom) continue;
-    var lab = sc2ClassifierTypoEtudiant(String(d[i][20] || '').toLowerCase());
+    var lab = sc2ClassifierTypoEtudiant_(String(d[i][20] || '').toLowerCase());
     if (lab === 'Prospect' || lab === 'Étudiant Sorti' || lab === 'Alumni') continue;
     var E = out[classe] = out[classe] || { n: 0, etudiants: [] };
     E.n++;
@@ -804,14 +804,14 @@ function sc2EffectifsClasses_(ss) {
 // par @hecg.fr sur une fiche portant un libellé HECG… / FORM-… (alerte).
 function sc2LibellesGmail_(compte) {
   if (SC2_TARGET_USERS.indexOf(compte) === -1) throw new Error('Compte non synchronisé : ' + compte);
-  var token = sc2GetToken(compte), grp = {}, page = null;
+  var token = sc2GetToken_(compte), grp = {}, page = null;
   do {
-    var g = sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader(token) });
+    var g = sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: sc2AuthHeader_(token) });
     (g.contactGroups || []).forEach(function (x) { if (x.groupType === 'USER_CONTACT_GROUP') grp[x.resourceName] = x.name; });
     page = g.nextPageToken || null;
   } while (page);
   var libs = {}, alertes = [];
-  sc2LireContactsExistants(token).forEach(function (c) {
+  sc2LireContactsExistants_(token).forEach(function (c) {
     var noms = (c.memberships || []).map(function (m) { return m.contactGroupMembership && grp[m.contactGroupMembership.contactGroupResourceName]; }).filter(Boolean);
     if (!noms.length) return;
     var nom = ((c.names || [])[0] || {}).displayName || '';

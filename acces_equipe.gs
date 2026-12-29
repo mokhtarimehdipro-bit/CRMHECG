@@ -13,7 +13,7 @@ var PARAM_ROLES_CRM = ["Administrateur", "Superviseur", "Communication", "Commer
 var PARAM_ROLES_VS = ["", "Super-admin", "Pédagogie", "Administratif"];
 
 function _paramIsMaster_(ss, p) {
-  const sess = _validateSession(ss, p.sessionToken);
+  const sess = _validateSession_(ss, p.sessionToken);
   return !!sess && PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1 ? sess : null;
 }
 
@@ -27,7 +27,7 @@ function _paramColIdx_(header, nom) {
 
 // Garantit les colonnes ajoutées ; renvoie { ws, data, idx:{acces, last, maj} }
 function _paramPersonnel_(ss) {
-  const ws = getSheetSafe(ss, "Personnel");
+  const ws = getSheetSafe_(ss, "Personnel");
   let lastCol = Math.max(ws.getLastColumn(), 11);
   let header = ws.getRange(1, 1, 1, lastCol).getValues()[0];
   [PARAM_COL_ACCES, PARAM_COL_LASTLOGIN, PARAM_COL_MAJ].forEach(function(h) {
@@ -47,7 +47,7 @@ function _paramInvalidatePersonnel_() {
   try { _invalidatePersonnelExtCache_(); } catch (e2) {}
 }
 
-/** Utilisé par handleLogin et par le repli d'authentification de doPost. */
+/** Utilisé par handleLogin_ et par le repli d'authentification de doPost. */
 function _persoRevoque_(dPerso, i) {
   const c = _paramColIdx_(dPerso[0] || [], PARAM_COL_ACCES);
   return c !== -1 && _paramNorm_(dPerso[i][c]) === "revoque";
@@ -63,7 +63,7 @@ function _paramNoteConnexion_(ss, ref) {
 
 // Supprime les sessions d'un membre (Sessions + cache des jetons)
 function _paramFermerSessions_(ss, ref) {
-  const ws = _getSessionSheet(ss);
+  const ws = _getSessionSheet_(ss);
   const d = ws.getDataRange().getValues();
   const cache = CacheService.getScriptCache();
   let n = 0;
@@ -82,16 +82,16 @@ function _paramMembre_(row, idx, tz) {
     revoque: _paramNorm_(row[idx.acces]) === "revoque", derniereConnexion: fmt(row[idx.last]), accesModifie: fmt(row[idx.maj]) };
 }
 
-function handleGetAccesEquipe(p, ss) {
-  if (!_paramIsMaster_(ss, p)) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+function handleGetAccesEquipe_(p, ss) {
+  if (!_paramIsMaster_(ss, p)) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   try {
     const P = _paramPersonnel_(ss), tz = Session.getScriptTimeZone();
     const list = [];
     for (let i = 1; i < P.data.length; i++) if (P.data[i][0]) list.push(_paramMembre_(P.data[i], P.idx, tz));
     const roles = PARAM_ROLES_CRM.slice();
     list.forEach(function(m) { if (m.role && roles.indexOf(m.role) === -1) roles.push(m.role); });
-    return createJsonResponse({ success: true, data: list, rolesCrm: roles, rolesVs: PARAM_ROLES_VS, masters: PARAM_MASTER_EMAILS });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list, rolesCrm: roles, rolesVs: PARAM_ROLES_VS, masters: PARAM_MASTER_EMAILS });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 function _paramGenMdp_() {
@@ -114,21 +114,21 @@ function _paramMailMdp_(m, mdp, auteur) {
  * Création (p.membre.ref vide) ou modification d'un membre.
  * Champs : nom, prenom, fonction, email, role, vieScRole, mdp (création : obligatoire ou généré).
  */
-function handleSaveAccesMembre(p, ss) {
+function handleSaveAccesMembre_(p, ss) {
   const sess = _paramIsMaster_(ss, p);
-  if (!sess) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+  if (!sess) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     const m = p.membre || {};
     const nom = String(m.nom || "").trim().toUpperCase(), prenom = String(m.prenom || "").trim();
     const email = String(m.email || "").trim().toLowerCase();
-    if (!nom || !prenom) return createJsonResponse({ success: false, message: "Nom et prénom obligatoires." });
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return createJsonResponse({ success: false, message: "Mail invalide." });
+    if (!nom || !prenom) return createJsonResponse_({ success: false, message: "Nom et prénom obligatoires." });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return createJsonResponse_({ success: false, message: "Mail invalide." });
     const P = _paramPersonnel_(ss), tz = Session.getScriptTimeZone(), now = new Date();
     for (let i = 1; i < P.data.length; i++) {
       if (email && String(P.data[i][6] || "").trim().toLowerCase() === email && String(P.data[i][0]) !== String(m.ref || ""))
-        return createJsonResponse({ success: false, message: "Ce mail est déjà utilisé par " + P.data[i][2] + " " + P.data[i][1] + "." });
+        return createJsonResponse_({ success: false, message: "Ce mail est déjà utilisé par " + P.data[i][2] + " " + P.data[i][1] + "." });
     }
     const auteur = sess.nom || sess.email;
     if (!m.ref) {
@@ -144,62 +144,62 @@ function handleSaveAccesMembre(p, ss) {
       _paramInvalidatePersonnel_();
       let mailEnvoye = false;
       if (m.envoyerMail && email) { try { _paramMailMdp_({ prenom: prenom, email: email, ref: ref }, mdp, auteur); mailEnvoye = true; } catch (eM) { Logger.log(eM); } }
-      logAction(auteur, sess.role, "Création", "Paramètres — Accès", ref, "Accès créé pour " + prenom + " " + nom + " (rôle CRM : " + (m.role || "—") + ", Vie scolaire : " + (m.vieScRole || "aucun") + ")" + (mailEnvoye ? " — identifiants envoyés par mail" : ""));
-      return createJsonResponse({ success: true, ref: ref, mdp: mailEnvoye ? "" : mdp, mailEnvoye: mailEnvoye });
+      logAction_(auteur, sess.role, "Création", "Paramètres — Accès", ref, "Accès créé pour " + prenom + " " + nom + " (rôle CRM : " + (m.role || "—") + ", Vie scolaire : " + (m.vieScRole || "aucun") + ")" + (mailEnvoye ? " — identifiants envoyés par mail" : ""));
+      return createJsonResponse_({ success: true, ref: ref, mdp: mailEnvoye ? "" : mdp, mailEnvoye: mailEnvoye });
     }
     for (let i = 1; i < P.data.length; i++) {
       if (String(P.data[i][0]) !== String(m.ref)) continue;
       const old = P.data[i];
       if (PARAM_MASTER_EMAILS.indexOf(String(old[6] || "").toLowerCase()) !== -1 && String(m.role || old[5]) !== "Administrateur")
-        return createJsonResponse({ success: false, message: "Le compte maître doit rester Administrateur." });
+        return createJsonResponse_({ success: false, message: "Le compte maître doit rester Administrateur." });
       const changes = [];
       const set = function(col, val, lib) { if (String(old[col] || "") !== String(val)) { changes.push(lib + " : " + (old[col] || "—") + " → " + (val || "—")); P.ws.getRange(i + 1, col + 1).setValue(val); } };
       set(1, nom, "Nom"); set(2, prenom, "Prénom"); set(3, String(m.fonction || ""), "Fonction"); set(5, String(m.role || ""), "Rôle CRM");
       set(6, email, "Mail"); set(7, String(m.vieScRole || ""), "Rôle Vie scolaire");
-      if (!changes.length) return createJsonResponse({ success: true, inchange: true });
+      if (!changes.length) return createJsonResponse_({ success: true, inchange: true });
       P.ws.getRange(i + 1, P.idx.maj + 1).setValue(now);
       _paramInvalidatePersonnel_();
       // Un changement de rôle doit s'appliquer tout de suite : on ferme les sessions ouvertes
       const roleChange = changes.some(function(c) { return c.indexOf("Rôle") === 0 || c.indexOf("Mail") === 0; });
       if (roleChange) _paramFermerSessions_(ss, m.ref);
-      logAction(auteur, sess.role, "Modification", "Paramètres — Accès", m.ref, prenom + " " + nom + " — " + changes.join(" | ") + (roleChange ? " (reconnexion demandée)" : ""));
-      return createJsonResponse({ success: true, reconnexion: roleChange });
+      logAction_(auteur, sess.role, "Modification", "Paramètres — Accès", m.ref, prenom + " " + nom + " — " + changes.join(" | ") + (roleChange ? " (reconnexion demandée)" : ""));
+      return createJsonResponse_({ success: true, reconnexion: roleChange });
     }
-    return createJsonResponse({ success: false, message: "Membre introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Membre introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 /** Révoquer (p.revoquer = true) ou rétablir l'accès d'un membre. */
-function handleSetAccesMembre(p, ss) {
+function handleSetAccesMembre_(p, ss) {
   const sess = _paramIsMaster_(ss, p);
-  if (!sess) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+  if (!sess) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   try {
     const P = _paramPersonnel_(ss);
     for (let i = 1; i < P.data.length; i++) {
       if (String(P.data[i][0]) !== String(p.ref)) continue;
-      if (PARAM_MASTER_EMAILS.indexOf(String(P.data[i][6] || "").toLowerCase()) !== -1) return createJsonResponse({ success: false, message: "Impossible de révoquer le compte maître." });
+      if (PARAM_MASTER_EMAILS.indexOf(String(P.data[i][6] || "").toLowerCase()) !== -1) return createJsonResponse_({ success: false, message: "Impossible de révoquer le compte maître." });
       const revoquer = p.revoquer === true;
       P.ws.getRange(i + 1, P.idx.acces + 1).setValue(revoquer ? "Révoqué" : "");
       P.ws.getRange(i + 1, P.idx.maj + 1).setValue(new Date());
       _paramInvalidatePersonnel_();
       const n = revoquer ? _paramFermerSessions_(ss, p.ref) : 0;
       const qui = P.data[i][2] + " " + P.data[i][1];
-      logAction(sess.nom || sess.email, sess.role, revoquer ? "Suppression" : "Modification", "Paramètres — Accès", p.ref,
+      logAction_(sess.nom || sess.email, sess.role, revoquer ? "Suppression" : "Modification", "Paramètres — Accès", p.ref,
         (revoquer ? "Accès RÉVOQUÉ pour " + qui + " (" + n + " session(s) fermée(s))" : "Accès rétabli pour " + qui) + (p.motif ? " — Motif : " + p.motif : ""));
-      return createJsonResponse({ success: true, sessionsFermees: n });
+      return createJsonResponse_({ success: true, sessionsFermees: n });
     }
-    return createJsonResponse({ success: false, message: "Membre introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Membre introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Change le mot de passe : p.mdp saisi, sinon généré ; p.envoyerMail pour l'envoyer au membre. */
-function handleResetMdpMembre(p, ss) {
+function handleResetMdpMembre_(p, ss) {
   const sess = _paramIsMaster_(ss, p);
-  if (!sess) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+  if (!sess) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   try {
     const mdp = String(p.mdp || "").trim() || _paramGenMdp_();
-    if (mdp.length < 6) return createJsonResponse({ success: false, message: "6 caractères minimum." });
+    if (mdp.length < 6) return createJsonResponse_({ success: false, message: "6 caractères minimum." });
     const P = _paramPersonnel_(ss);
     for (let i = 1; i < P.data.length; i++) {
       if (String(P.data[i][0]) !== String(p.ref)) continue;
@@ -210,11 +210,11 @@ function handleResetMdpMembre(p, ss) {
       const m = { prenom: String(P.data[i][2] || ""), email: String(P.data[i][6] || "").trim(), ref: String(P.data[i][0]) };
       let mailEnvoye = false;
       if (p.envoyerMail && m.email) { try { _paramMailMdp_(m, mdp, sess.nom || sess.email); mailEnvoye = true; } catch (eM) { Logger.log(eM); } }
-      logAction(sess.nom || sess.email, sess.role, "Modification", "Paramètres — Accès", p.ref, "Mot de passe changé pour " + m.prenom + " " + P.data[i][1] + (mailEnvoye ? " — envoyé par mail" : "") + " (" + n + " session(s) fermée(s))");
-      return createJsonResponse({ success: true, mdp: mailEnvoye ? "" : mdp, mailEnvoye: mailEnvoye });
+      logAction_(sess.nom || sess.email, sess.role, "Modification", "Paramètres — Accès", p.ref, "Mot de passe changé pour " + m.prenom + " " + P.data[i][1] + (mailEnvoye ? " — envoyé par mail" : "") + " (" + n + " session(s) fermée(s))");
+      return createJsonResponse_({ success: true, mdp: mailEnvoye ? "" : mdp, mailEnvoye: mailEnvoye });
     }
-    return createJsonResponse({ success: false, message: "Membre introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Membre introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── SÉCURITÉ : périmètre d'un compte étudiant ─────────────────────────────────
@@ -247,7 +247,7 @@ function _controleAccesEtudiant_(ss, action, params, p, session) {
 function _dossierDansGedEtudiant_(ss, idEtu, folderId) {
   if (!folderId) return false;
   try {
-    const d = getOrCreateGedEtuSheet(ss).getDataRange().getValues();
+    const d = getOrCreateGedEtuSheet_(ss).getDataRange().getValues();
     let racine = "";
     for (let i = 1; i < d.length; i++) if (String(d[i][0]).trim().toUpperCase() === idEtu.toUpperCase()) { racine = String(d[i][2] || "").trim(); break; }
     if (!racine) return false;

@@ -24,7 +24,7 @@ function _siretValide_(s) {
 
 // Écrit le SIRET sur toutes les lignes (contacts) des entreprises données : map { ID_ENT (majuscules) : siret }
 function _siretEcrire_(ss, map) {
-  var ws = getSheetSafe(ss, "PARTENARIAT");
+  var ws = getSheetSafe_(ss, "PARTENARIAT");
   var C = _adrCols_(ws);
   var n = ws.getLastRow();
   if (n < 2) return 0;
@@ -43,20 +43,20 @@ function _siretEcrire_(ss, map) {
 }
 
 /** Fiche partenaire : enregistre (ou efface) le SIRET d'une entreprise. */
-function handleSaveSiretEntreprise(p, ss) {
+function handleSaveSiretEntreprise_(p, ss) {
   try {
     var id = String(p.id_entreprise || "").trim().toUpperCase();
-    if (!id) return createJsonResponse({ success: false, message: "Entreprise manquante." });
+    if (!id) return createJsonResponse_({ success: false, message: "Entreprise manquante." });
     var siret = _siretNettoyer_(p.siret);
-    if (siret && !_siretValide_(siret)) return createJsonResponse({ success: false, message: "SIRET invalide : il doit comporter 14 chiffres (clé de contrôle incorrecte)." });
+    if (siret && !_siretValide_(siret)) return createJsonResponse_({ success: false, message: "SIRET invalide : il doit comporter 14 chiffres (clé de contrôle incorrecte)." });
     var m = {}; m[id] = siret;
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try { _siretEcrire_(ss, m); } finally { lock.releaseLock(); }
-    logAction(p.nomAuteur || p.idAuteur || "", p.roleAuteur || "", "Modification", "Entreprises — SIRET", id,
+    logAction_(p.nomAuteur || p.idAuteur || "", p.roleAuteur || "", "Modification", "Entreprises — SIRET", id,
       siret ? "SIRET " + siret + " enregistré" + (p.source ? " (" + p.source + ")" : "") : "SIRET effacé");
     try { _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(id); } catch (eC) {}
-    return createJsonResponse({ success: true, siret: siret });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, siret: siret });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Choisit l'établissement SIRENE correspondant à une entreprise du CRM. */
@@ -88,18 +88,18 @@ function _siretChoisir_(ent, resultats) {
 }
 
 /** Complétion en lot : resultats = { ID_ENT : [résultats SIRENE] } (fournis par la page). */
-function handleCompleterSirets(p, ss) {
+function handleCompleterSirets_(p, ss) {
   var isAdmin = String(p.roleAuteur || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
-  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  if (!isAdmin) return createJsonResponse_({ success: false, message: "Réservé aux administrateurs." });
   var res = {};
   try { res = typeof p.resultats === "string" ? JSON.parse(p.resultats) : (p.resultats || {}); } catch (e) { res = {}; }
   var ids = Object.keys(res).map(function (k) { return String(k).trim().toUpperCase(); });
-  if (!ids.length) return createJsonResponse({ success: false, message: "Aucune entreprise transmise." });
+  if (!ids.length) return createJsonResponse_({ success: false, message: "Aucune entreprise transmise." });
   Object.keys(res).forEach(function (k) { var K = String(k).trim().toUpperCase(); if (K !== k) res[K] = res[k]; });
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return createJsonResponse({ success: false, message: "Une autre mise à jour des entreprises est en cours, réessayez." });
+  if (!lock.tryLock(30000)) return createJsonResponse_({ success: false, message: "Une autre mise à jour des entreprises est en cours, réessayez." });
   try {
-    var ws = getSheetSafe(ss, "PARTENARIAT");
+    var ws = getSheetSafe_(ss, "PARTENARIAT");
     var d = ws.getDataRange().getValues();
     var C = _adrColsLecture_(d[0]);
     var ents = {};
@@ -125,12 +125,12 @@ function handleCompleterSirets(p, ss) {
     var modifs = Object.keys(ecrire).length ? _siretEcrire_(ss, ecrire) : 0;
     _siretRapport_(ss, ecrits, incertains, p.nomAuteur || p.emailAuteur || "");
     var resume = ids.length + " entreprises sans SIRET recherchées — " + ecrits.length + " SIRET importés (nom + adresse), " + incertains.length + " à vérifier à la main";
-    logAction(p.nomAuteur || p.idAuteur || "Administrateur", p.roleAuteur || "", "Modification", "Entreprises — SIRET", "PARTENARIAT",
+    logAction_(p.nomAuteur || p.idAuteur || "Administrateur", p.roleAuteur || "", "Modification", "Entreprises — SIRET", "PARTENARIAT",
       resume + (ecrits.length ? " | " + ecrits.slice(0, 40).map(function (x) { return x.nom + " → " + x.siret; }).join(" ; ") : ""));
     try { _invalidatePartnersCache_(); } catch (eC) {}
-    return createJsonResponse({ success: true, resume: resume, lignesModifiees: modifs, ecrits: ecrits, incertains: incertains });
+    return createJsonResponse_({ success: true, resume: resume, lignesModifiees: modifs, ecrits: ecrits, incertains: incertains });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   } finally { lock.releaseLock(); }
 }
 
@@ -157,7 +157,7 @@ function _siretRapport_(ss, ecrits, incertains, par) {
 //  Lancée une fois automatiquement (propriété SIRET_REPARE_V1) et à la demande (action reparerSirets).
 // =============================================================================
 function _siretReparer_(ss) {
-  var ws = getSheetSafe(ss, "PARTENARIAT");
+  var ws = getSheetSafe_(ss, "PARTENARIAT");
   var C = _adrCols_(ws);
   var n = ws.getLastRow();
   if (n < 2) return { lignes: 0, zeros: 0, propages: 0, entreprises: 0 };
@@ -198,20 +198,20 @@ function _siretReparerAuto_() {
   try {
     var r = _siretReparer_(ss);
     props.setProperty("SIRET_REPARE_V1", new Date().toISOString());
-    logAction("Système", "Administrateur", "Modification", "Entreprises — SIRET",
+    logAction_("Système", "Administrateur", "Modification", "Entreprises — SIRET",
       "PARTENARIAT", "Réparation des SIRET : " + r.entreprises + " entreprises avec SIRET, " + r.zeros + " zéro(s) initial(aux) restauré(s), " + r.propages + " contact(s) complété(s) avec le SIRET de leur entreprise");
   } finally { lock.releaseLock(); }
 }
 
 /** Action admin : relance la réparation à la demande. */
-function handleReparerSirets(p, ss) {
+function handleReparerSirets_(p, ss) {
   var isAdmin = String(p.roleAuteur || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
-  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  if (!isAdmin) return createJsonResponse_({ success: false, message: "Réservé aux administrateurs." });
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     var r = _siretReparer_(ss);
-    logAction(p.nomAuteur || p.idAuteur || "", p.roleAuteur || "", "Modification", "Entreprises — SIRET", "PARTENARIAT",
+    logAction_(p.nomAuteur || p.idAuteur || "", p.roleAuteur || "", "Modification", "Entreprises — SIRET", "PARTENARIAT",
       "Réparation des SIRET : " + r.zeros + " zéro(s) restauré(s), " + r.propages + " contact(s) complété(s)");
-    return createJsonResponse({ success: true, resultat: r });
+    return createJsonResponse_({ success: true, resultat: r });
   } finally { lock.releaseLock(); }
 }

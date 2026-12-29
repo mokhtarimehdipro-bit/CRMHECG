@@ -18,7 +18,7 @@ function _vsxCampusLib_(c) { return c === "HECG_AIX" ? "Aix-en-Provence" : (c ==
 
 // Référentiel étudiants actifs + personnel (formateurs) — partagé par les deux modules
 function _vsxRef_(ss) {
-  const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   const etudiants = [];
   for (let i = 1; i < dE.length; i++) {
     const id = String(dE[i][0] || "").trim(); if (!id) continue;
@@ -35,7 +35,7 @@ function _vsxRef_(ss) {
   // Formateurs actifs : feuille « Adultes » (ou FORMATEURS), état formateur = OUI, pas sorti
   const formateurs = [];
   try {
-    let wa; try { wa = getSheetSafe(ss, "Adultes"); } catch (eA) { wa = getSheetSafe(ss, "FORMATEURS"); }
+    let wa; try { wa = getSheetSafe_(ss, "Adultes"); } catch (eA) { wa = getSheetSafe_(ss, "FORMATEURS"); }
     const dA = wa.getDataRange().getValues();
     const now = new Date();
     for (let r = 1; r < dA.length; r++) {
@@ -62,7 +62,7 @@ function _memSheet_(ss) {
 }
 // Référentiel entreprises (feuille Partenariat : col. B = ID entreprise, col. C = nom)
 function _memEntreprises_(ss) {
-  const d = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
+  const d = getSheetSafe_(ss, "Partenariat").getDataRange().getValues();
   const vu = {}, out = [];
   for (let i = 1; i < d.length; i++) {
     const id = String(d[i][1] || "").trim(), nom = String(d[i][2] || "").trim();
@@ -72,8 +72,8 @@ function _memEntreprises_(ss) {
   return out.sort(function(a, b) { return a.nom.localeCompare(b.nom); });
 }
 
-function handleGetMemoires(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetMemoires_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   return getCachedJsonResponse_('memoires_v1', 120, function() {
     try {
       const ref = _vsxRef_(ss);
@@ -103,17 +103,17 @@ function handleGetMemoires(p, ss) {
       const ech = _memEchangesByMemoire_(ss);
       list.forEach(function(m) { m.docs = docs[m.id] || []; m.echanges = ech[m.id] || []; });
       let entreprises = []; try { entreprises = _memEntreprises_(ss); } catch (eE) { Logger.log("Entreprises mémoires : " + eE); }
-      return createJsonResponse({ success: true, data: list, etudiants: ref.etudiants.filter(function(e) { return !e.sortie; }), personnel: ref.personnel, formateurs: ref.formateurs, motsClesRef: motsClesRef, entreprises: entreprises });
-    } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+      return createJsonResponse_({ success: true, data: list, etudiants: ref.etudiants.filter(function(e) { return !e.sortie; }), personnel: ref.personnel, formateurs: ref.formateurs, motsClesRef: motsClesRef, entreprises: entreprises });
+    } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
-function handleSaveMemoire(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveMemoire_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const ws = _memSheet_(ss);
     const m = p.memoire || {};
-    if (!m.etuId) return createJsonResponse({ success: false, message: "Choisissez un étudiant." });
+    if (!m.etuId) return createJsonResponse_({ success: false, message: "Choisissez un étudiant." });
     const ref = _vsxRef_(ss);
     const e = ref.etudiants.filter(function(x) { return x.id === String(m.etuId); })[0] || {};
     const f = ref.formateurs.concat(ref.personnel).filter(function(x) { return x.ref === String(m.formateurRef); })[0] || {};
@@ -128,15 +128,15 @@ function handleSaveMemoire(p, ss) {
         rowVals[11] = d[i][11]; rowVals[12] = d[i][12];
         if (m.archiver) { rowVals[14] = "Oui"; rowVals[15] = d[i][15] || ""; rowVals[16] = d[i][16] || ""; }
         ws.getRange(i + 1, 1, 1, MEM_HEADERS.length).setValues([rowVals]);
-        logAction(p.nomAuteur || p.emailAuteur, p.vieScRole || "", m.archiver ? "Suppression" : "Modification", "Vie scolaire", m.id, (m.archiver ? "Mémoire retiré : " : "Mémoire modifié : ") + rowVals[2]);
-        return createJsonResponse({ success: true, id: m.id });
+        logAction_(p.nomAuteur || p.emailAuteur, p.vieScRole || "", m.archiver ? "Suppression" : "Modification", "Vie scolaire", m.id, (m.archiver ? "Mémoire retiré : " : "Mémoire modifié : ") + rowVals[2]);
+        return createJsonResponse_({ success: true, id: m.id });
       }
-      return createJsonResponse({ success: false, message: "Mémoire introuvable." });
+      return createJsonResponse_({ success: false, message: "Mémoire introuvable." });
     }
     ws.appendRow(rowVals);
-    logAction(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire", rowVals[0], "Suivi de mémoire : " + rowVals[2] + " — " + String(m.sujet || "").substring(0, 60));
-    return createJsonResponse({ success: true, id: rowVals[0] });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire", rowVals[0], "Suivi de mémoire : " + rowVals[2] + " — " + String(m.sujet || "").substring(0, 60));
+    return createJsonResponse_({ success: true, id: rowVals[0] });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ═══════════════════════════ FRISES CHRONOLOGIQUES ═══════════════════════════
@@ -153,8 +153,8 @@ function _friseVisible_(p, row) {
   return String(row[7] || "").toLowerCase() === me || String(row[4] || "").toLowerCase().split(/[,;\s]+/).indexOf(me) !== -1;
 }
 
-function handleGetFrises(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetFrises_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const tz = Session.getScriptTimeZone();
     const fd = _vsxSheet_(ss, "FRISES", FRISE_HEADERS).getDataRange().getValues();
@@ -182,12 +182,12 @@ function handleGetFrises(p, ss) {
     ref.etudiants.forEach(function(e) { if (!e.sortie && e.mail.indexOf("@") > 0) personnes.push({ t: "etu", id: e.id, nom: (e.prenom + " " + e.nom).trim(), info: e.classe, email: e.mail.toLowerCase() }); });
     ref.personnel.forEach(function(x) { if (x.email.indexOf("@") > 0) personnes.push({ t: "equipe", id: x.ref, nom: x.nom, info: x.role, email: x.email }); });
     ref.formateurs.forEach(function(x) { if (x.email.indexOf("@") > 0) personnes.push({ t: "form", id: x.ref, nom: x.nom, info: x.matieres, email: x.email.toLowerCase() }); });
-    return createJsonResponse({ success: true, data: list, personnes: personnes });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list, personnes: personnes });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveFrise(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveFrise_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -205,16 +205,16 @@ function handleSaveFrise(p, ss) {
     if (id) {
       const d = fws.getDataRange().getValues(); let found = false;
       for (let i = 1; i < d.length; i++) if (String(d[i][0]) === String(id)) {
-        if (!_vsxIsSuper_(p) && String(d[i][7]).toLowerCase() !== me) return createJsonResponse({ success: false, message: "Seul le créateur peut modifier cette frise." });
+        if (!_vsxIsSuper_(p) && String(d[i][7]).toLowerCase() !== me) return createJsonResponse_({ success: false, message: "Seul le créateur peut modifier cette frise." });
         fws.getRange(i + 1, 2, 1, 5).setValues([[String(f.titre || ""), String(f.description || ""), String(f.couleur || "#1A4E8A"), dest, rappels]]);
         if (f.dossier !== undefined) { _friseColDossier_(fws); fws.getRange(i + 1, 12).setValue(_friseDossierNom_(f.dossier)); }
         if (f.archiver) fws.getRange(i + 1, 10).setValue("Oui");
         else if (f.participants !== undefined) fws.getRange(i + 1, 11).setValue(partsJson);
         found = true; break;
       }
-      if (!found) return createJsonResponse({ success: false, message: "Frise introuvable." });
+      if (!found) return createJsonResponse_({ success: false, message: "Frise introuvable." });
     } else {
-      if (!String(f.titre || "").trim()) return createJsonResponse({ success: false, message: "Donnez un titre à la frise." });
+      if (!String(f.titre || "").trim()) return createJsonResponse_({ success: false, message: "Donnez un titre à la frise." });
       id = "FR" + now.getTime();
       _friseColDossier_(fws);
       fws.appendRow([id, String(f.titre), String(f.description || ""), String(f.couleur || "#1A4E8A"), dest, rappels, String(p.nomAuteur || me), me, now, "", partsJson, _friseDossierNom_(f.dossier)]);
@@ -253,15 +253,15 @@ function handleSaveFrise(p, ss) {
       }
     }
     _ensureFriseTrigger_();
-    logAction(p.nomAuteur || me, p.vieScRole || "", f.id ? (f.archiver ? "Suppression" : "Modification") : "Création", "Vie scolaire", id, "Frise : " + String(f.titre || "") + (parts.length ? " — " + parts.length + " participant(s) aux rappels" : ""));
-    return createJsonResponse({ success: true, id: id, alertes: alertes });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.nomAuteur || me, p.vieScRole || "", f.id ? (f.archiver ? "Suppression" : "Modification") : "Création", "Vie scolaire", id, "Frise : " + String(f.titre || "") + (parts.length ? " — " + parts.length + " participant(s) aux rappels" : ""));
+    return createJsonResponse_({ success: true, id: id, alertes: alertes });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 /** Range des frises dans un dossier ({ids, dossier}) ou renomme un dossier ({de, vers} ; vers "" = supprimer le dossier). */
-function handleDossierFrise(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleDossierFrise_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -277,24 +277,24 @@ function handleDossierFrise(p, ss) {
       if (!sup && String(d[i][7] || "").toLowerCase() !== me) { refus++; continue; }
       fws.getRange(i + 1, 12).setValue(vers); n++;
     }
-    logAction(p.nomAuteur || me, p.vieScRole || "", "Modification", "Vie scolaire — Frises (dossiers)", "FRISES",
+    logAction_(p.nomAuteur || me, p.vieScRole || "", "Modification", "Vie scolaire — Frises (dossiers)", "FRISES",
       ids ? n + " frise(s) rangée(s) dans « " + (vers || "Sans dossier") + " »" : "Dossier « " + de + " » " + (vers ? "renommé en « " + vers + " »" : "supprimé (frises remises « Sans dossier »)") + " — " + n + " frise(s)");
-    return createJsonResponse({ success: true, modifiees: n, refusees: refus });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, modifiees: n, refusees: refus });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
-function handleToggleEtapeFrise(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleToggleEtapeFrise_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const ews = _vsxSheet_(ss, "FRISES_ETAPES", ETAPE_HEADERS);
     const d = ews.getDataRange().getValues();
     for (let i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.id)) {
       ews.getRange(i + 1, 6, 1, 3).setValues([[p.rendu ? "Rendu" : "À faire", d[i][6], p.rendu ? new Date() : ""]]);
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Étape introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Étape introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Participants d'une frise : [{t: "etu"|"equipe"|"form", id, nom, email}] (colonne K, JSON)
@@ -382,7 +382,7 @@ function rappelsFrises() {
     try { MailApp.sendEmail({ to: em, subject: "[HECG] ⏰ " + (items[0].jours === 0 ? "Échéance aujourd'hui" : "Échéance proche") + " : " + items[0].et[3], htmlBody: html, name: "HECG — Rappel d'échéance" }); envoyes++; }
     catch (e) { Logger.log("Rappel frise " + em + " : " + e); }
   });
-  if (envoyes) { try { logAction("Rappel automatique", "", "Action", "Vie scolaire — frises (rappels)", "FRISES", envoyes + " rappel(s) d'échéance envoyé(s) par mail"); } catch (eL) {} }
+  if (envoyes) { try { logAction_("Rappel automatique", "", "Action", "Vie scolaire — frises (rappels)", "FRISES", envoyes + " rappel(s) d'échéance envoyé(s) par mail"); } catch (eL) {} }
 }
 
 // ═══════════════════════════ PROSPECTS SALON (salon.html) ═══════════════════════════
@@ -392,13 +392,13 @@ function rappelsFrises() {
  * un renvoi après coupure réseau ne crée jamais de doublon. Un prospect déjà présent
  * (même mail ou même téléphone) n'est pas recréé.
  */
-function handleAddProspectsSalon(p, ss) {
+function handleAddProspectsSalon_(p, ss) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
     const items = Array.isArray(p.prospects) ? p.prospects.slice(0, 200) : [];
-    if (!items.length) return createJsonResponse({ success: true, resultats: [] });
-    const ws = getSheetSafe(ss, "ETUDIANTS");
+    if (!items.length) return createJsonResponse_({ success: true, resultats: [] });
+    const ws = getSheetSafe_(ss, "ETUDIANTS");
     const d = ws.getDataRange().getValues();
     const normTel = function(t) { return String(t || "").replace(/\D/g, "").replace(/^33/, "0").slice(-9); };
     const byMail = {}, byTel = {};
@@ -440,7 +440,7 @@ function handleAddProspectsSalon(p, ss) {
       if (mail) byMail[mail] = id; if (normTel(tel).length === 9) byTel[normTel(tel)] = id;
       if (cid) cache.put("salon_cid_" + cid, id, 21600);
       res.push({ cid: cid, statut: "ajoute", id: id });
-      logAction(auteur, p.roleAuteur || "", "Création", "Dossier étudiant", id,
+      logAction_(auteur, p.roleAuteur || "", "Création", "Dossier étudiant", id,
         "Prospect salon" + (lib ? " « " + lib + " »" : " (sans événement)") + " : " + prenom + " " + nom);
     });
     if (rows.length) {
@@ -456,24 +456,24 @@ function handleAddProspectsSalon(p, ss) {
         majEvtExistant[idEtu].forEach(function(l) { if (actuels.indexOf(l) === -1) actuels.push(l); });
         cell.setValue(actuels.join(" | "));
         try { _invalidateStudentDetailsCache_(idEtu); } catch (eC) {}
-        logAction(auteur, p.roleAuteur || "", "Modification", "Dossier étudiant", idEtu, "Événement ajouté (déjà dans le CRM) : " + majEvtExistant[idEtu].join(", "));
+        logAction_(auteur, p.roleAuteur || "", "Modification", "Dossier étudiant", idEtu, "Événement ajouté (déjà dans le CRM) : " + majEvtExistant[idEtu].join(", "));
         break;
       }
     });
-    if (notes.length) { const wc = getSheetSafe(ss, "Carnet_route"); wc.getRange(wc.getLastRow() + 1, 1, notes.length, 5).setValues(notes); }
-    return createJsonResponse({ success: true, resultats: res });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    if (notes.length) { const wc = getSheetSafe_(ss, "Carnet_route"); wc.getRange(wc.getLastRow() + 1, 1, notes.length, 5).setValues(notes); }
+    return createJsonResponse_({ success: true, resultats: res });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
-function handleGetSalonRef(p, ss) {
+function handleGetSalonRef_(p, ss) {
   return getCachedJsonResponse_('salon_ref_v2', 600, function() {
     try {
-      const d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      const d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       const cl = {};
       for (let i = 1; i < d.length; i++) { const c = String(d[i][14] || "").trim(); if (c) cl[c] = true; }
-      return createJsonResponse({ success: true, classes: Object.keys(cl).sort(), evenements: _salonEvtList_(ss) });
-    } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+      return createJsonResponse_({ success: true, classes: Object.keys(cl).sort(), evenements: _salonEvtList_(ss) });
+    } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -520,18 +520,18 @@ function _salonEvtUpsert_(ws, nom, date, lieu, auteur) {
   const id = "EVT" + Date.now() + Math.floor(Math.random() * 10);
   ws.appendRow([id, nom, "", String(lieu || ""), auteur, new Date(), ""]);
   ws.getRange(ws.getLastRow(), 3).setNumberFormat("@").setValue(date);
-  try { logAction(auteur, "", "Création", "Salon — Événements", id, "Événement créé : " + nom + (date ? " (" + _salonFmtDateFr_(date) + ")" : "") + (lieu ? " — " + lieu : "")); } catch (eL) {}
+  try { logAction_(auteur, "", "Création", "Salon — Événements", id, "Événement créé : " + nom + (date ? " (" + _salonFmtDateFr_(date) + ")" : "") + (lieu ? " — " + lieu : "")); } catch (eL) {}
   return id;
 }
 
-function handleSaveSalonEvenement(p, ss) {
+function handleSaveSalonEvenement_(p, ss) {
   try {
     const nom = String(p.nom || "").trim();
-    if (!nom) return createJsonResponse({ success: false, message: "Le nom de l'événement est obligatoire." });
+    if (!nom) return createJsonResponse_({ success: false, message: "Le nom de l'événement est obligatoire." });
     const ws = _salonEvtSheet_(ss);
     const id = _salonEvtUpsert_(ws, nom, p.date, p.lieu, String(p.nomAuteur || p.emailAuteur || ""));
-    return createJsonResponse({ success: true, id: id, evenements: _salonEvtList_(ss) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id, evenements: _salonEvtList_(ss) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 
@@ -555,7 +555,7 @@ function _memDocsRoot_() {
     const it = root.getParents(); while (it.hasNext()) if (it.next().getId() === MEMOIRES_PARENT_FOLDER_ID) dejaDedans = true;
     if (!dejaDedans) {
       root.moveTo(parent);
-      try { logAction("Système", "Auto", "Modification", "Vie scolaire — Mémoires", root.getId(), "Dossier Drive des mémoires déplacé dans le dossier " + MEMOIRES_PARENT_FOLDER_ID); } catch (eL) {}
+      try { logAction_("Système", "Auto", "Modification", "Vie scolaire — Mémoires", root.getId(), "Dossier Drive des mémoires déplacé dans le dossier " + MEMOIRES_PARENT_FOLDER_ID); } catch (eL) {}
     }
   }
   props.setProperty("MEMOIRES_FOLDER_PARENT", MEMOIRES_PARENT_FOLDER_ID);
@@ -563,7 +563,7 @@ function _memDocsRoot_() {
 }
 
 /** À exécuter une fois depuis l'éditeur pour déplacer le dossier tout de suite (sinon : au prochain dépôt). */
-function deplacerDossierMemoires() { const r = _memDocsRoot_(); Logger.log("Dossier mémoires : " + r.getUrl()); return r.getUrl(); }
+function deplacerDossierMemoires_() { const r = _memDocsRoot_(); Logger.log("Dossier mémoires : " + r.getUrl()); return r.getUrl(); }
 
 function _memDocsFolder_(etudiantNom) {
   const root = _memDocsRoot_();
@@ -590,16 +590,16 @@ function _memDocsByMemoire_(ss) {
 }
 
 /** Dépose un document de mémoire : version auto (V1, V2…) ou saisie, date choisie, renommé proprement. */
-function handleUploadMemoireDoc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleUploadMemoireDoc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
-    if (!p.memoireId || !p.data) return createJsonResponse({ success: false, message: "Fichier ou mémoire manquant." });
+    if (!p.memoireId || !p.data) return createJsonResponse_({ success: false, message: "Fichier ou mémoire manquant." });
     const md = _vsxSheet_(ss, "MEMOIRES", MEM_HEADERS).getDataRange().getValues();
     let mem = null;
     for (let i = 1; i < md.length; i++) if (String(md[i][0]) === String(p.memoireId)) { mem = md[i]; break; }
-    if (!mem) return createJsonResponse({ success: false, message: "Mémoire introuvable." });
+    if (!mem) return createJsonResponse_({ success: false, message: "Mémoire introuvable." });
     const ws = _vsxSheet_(ss, "MEMOIRES_DOCS", MEMDOC_HEADERS);
     const existants = (_memDocsByMemoire_(ss)[String(p.memoireId)] || []);
     let version = String(p.version || "").trim().toUpperCase();
@@ -619,21 +619,21 @@ function handleUploadMemoireDoc(p, ss) {
     const id = "MDOC" + Date.now();
     ws.appendRow([id, String(p.memoireId), String(mem[1] || ""), version, "", nomFichier, file.getId(), file.getUrl(), String(p.commentaire || ""), String(p.nomAuteur || p.emailAuteur || ""), new Date(), ""]);
     ws.getRange(ws.getLastRow(), 5).setNumberFormat("@").setValue(date);
-    logAction(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire — Mémoires", String(p.memoireId), "Document mémoire " + version + (memeVersion ? " (fichier " + (memeVersion + 1) + ")" : "") + " déposé pour " + etu + " : " + orig);
-    return createJsonResponse({ success: true, doc: { id: id, version: version, date: date, nom: nomFichier, url: file.getUrl(), commentaire: String(p.commentaire || "") } });
-  } catch (e) { return createJsonResponse({ success: false, message: "Dépôt impossible : " + e.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire — Mémoires", String(p.memoireId), "Document mémoire " + version + (memeVersion ? " (fichier " + (memeVersion + 1) + ")" : "") + " déposé pour " + etu + " : " + orig);
+    return createJsonResponse_({ success: true, doc: { id: id, version: version, date: date, nom: nomFichier, url: file.getUrl(), commentaire: String(p.commentaire || "") } });
+  } catch (e) { return createJsonResponse_({ success: false, message: "Dépôt impossible : " + e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 /** Retire un document de la liste (le fichier reste dans Drive). */
-function handleArchiveMemoireDoc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleArchiveMemoireDoc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const ws = _vsxSheet_(ss, "MEMOIRES_DOCS", MEMDOC_HEADERS);
     const d = ws.getDataRange().getValues();
-    for (let i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.id)) { ws.getRange(i + 1, 12).setValue("Oui"); return createJsonResponse({ success: true }); }
-    return createJsonResponse({ success: false, message: "Document introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    for (let i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.id)) { ws.getRange(i + 1, 12).setValue("Oui"); return createJsonResponse_({ success: true }); }
+    return createJsonResponse_({ success: false, message: "Document introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 
@@ -660,8 +660,8 @@ function _memEchangesByMemoire_(ss) {
 }
 
 /** Ajoute une entrée au carnet d'échanges d'un mémoire, ou la retire (p.retirer = id). */
-function handleSaveEchangeMemoire(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveEchangeMemoire_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -671,27 +671,27 @@ function handleSaveEchangeMemoire(p, ss) {
       const d = ws.getDataRange().getValues();
       for (let i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.retirer)) {
         ws.getRange(i + 1, 10).setValue("Oui");
-        logAction(par, p.vieScRole || "", "Suppression", "Vie scolaire — Mémoires", String(d[i][1]), "Carnet d'échanges : entrée du " + (d[i][3] instanceof Date ? Utilities.formatDate(d[i][3], Session.getScriptTimeZone(), "dd/MM/yyyy") : String(d[i][3])) + " retirée");
-        return createJsonResponse({ success: true });
+        logAction_(par, p.vieScRole || "", "Suppression", "Vie scolaire — Mémoires", String(d[i][1]), "Carnet d'échanges : entrée du " + (d[i][3] instanceof Date ? Utilities.formatDate(d[i][3], Session.getScriptTimeZone(), "dd/MM/yyyy") : String(d[i][3])) + " retirée");
+        return createJsonResponse_({ success: true });
       }
-      return createJsonResponse({ success: false, message: "Entrée introuvable." });
+      return createJsonResponse_({ success: false, message: "Entrée introuvable." });
     }
     const e = p.echange || {};
     const texte = String(e.texte || "").trim();
-    if (!p.memoireId || !texte) return createJsonResponse({ success: false, message: "Message vide." });
+    if (!p.memoireId || !texte) return createJsonResponse_({ success: false, message: "Message vide." });
     const md = _vsxSheet_(ss, "MEMOIRES", MEM_HEADERS).getDataRange().getValues();
     let mem = null;
     for (let i = 1; i < md.length; i++) if (String(md[i][0]) === String(p.memoireId)) { mem = md[i]; break; }
-    if (!mem) return createJsonResponse({ success: false, message: "Mémoire introuvable." });
+    if (!mem) return createJsonResponse_({ success: false, message: "Mémoire introuvable." });
     const tz = Session.getScriptTimeZone(), now = new Date();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(e.date || "")) ? String(e.date) : Utilities.formatDate(now, tz, "yyyy-MM-dd");
     const type = MEMECH_TYPES.indexOf(String(e.type)) !== -1 ? String(e.type) : "Échange";
     const id = "MECH" + now.getTime();
     ws.appendRow([id, String(p.memoireId), String(mem[1] || ""), "", type, texte, par, String(p.emailAuteur || ""), now, ""]);
     ws.getRange(ws.getLastRow(), 4).setNumberFormat("@").setValue(date);
-    logAction(par, p.vieScRole || "", "Création", "Vie scolaire — Mémoires", String(p.memoireId), "Carnet d'échanges (" + type + ") — " + String(mem[2] || "") + " : " + texte.substring(0, 80));
-    return createJsonResponse({ success: true, echange: { id: id, date: date, type: type, texte: texte, auteur: par, email: String(p.emailAuteur || ""), creeLe: Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm") } });
-  } catch (err) { return createJsonResponse({ success: false, message: err.toString() }); }
+    logAction_(par, p.vieScRole || "", "Création", "Vie scolaire — Mémoires", String(p.memoireId), "Carnet d'échanges (" + type + ") — " + String(mem[2] || "") + " : " + texte.substring(0, 80));
+    return createJsonResponse_({ success: true, echange: { id: id, date: date, type: type, texte: texte, auteur: par, email: String(p.emailAuteur || ""), creeLe: Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm") } });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -716,8 +716,8 @@ function _memMotsCles_(ss) {
 }
 
 /** Ajoute / retire des mots-clés du référentiel (retirer = masquer, jamais supprimer). */
-function handleSaveMotsClesMemoire(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveMotsClesMemoire_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const ws = _memMotsClesSheet_(ss);
     const d = ws.getDataRange().getValues();
@@ -732,9 +732,9 @@ function handleSaveMotsClesMemoire(p, ss) {
       idx[norm(k)] = ws.getLastRow(); ajoutes.push(k);
     });
     (Array.isArray(p.retirer) ? p.retirer : []).forEach(function(k) { const row = idx[norm(k)]; if (row) ws.getRange(row, 4).setValue("Oui"); });
-    if (ajoutes.length) logAction(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire", "MOTSCLES", "Mot(s)-clé(s) mémoire : " + ajoutes.join(", "));
-    return createJsonResponse({ success: true, motsCles: _memMotsCles_(ss) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    if (ajoutes.length) logAction_(p.nomAuteur || p.emailAuteur, p.vieScRole || "", "Création", "Vie scolaire", "MOTSCLES", "Mot(s)-clé(s) mémoire : " + ajoutes.join(", "));
+    return createJsonResponse_({ success: true, motsCles: _memMotsCles_(ss) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 
@@ -829,8 +829,8 @@ function _ckBuild_(ss, annee, ck) {
   return out;
 }
 
-function handleGetMemoiresChecklist(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetMemoiresChecklist_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const courante = _ckAnneeCourante_();
     const annee = String(p.annee || courante);
@@ -859,21 +859,21 @@ function handleGetMemoiresChecklist(p, ss) {
       }
     }
     const annees = ck.annees.concat([courante]).filter(function(a, i, arr) { return arr.indexOf(a) === i; }).sort().reverse();
-    return createJsonResponse({ success: true, annee: annee, anneeCourante: courante, archivee: terminee, annees: annees, diplomes: diplomes });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, annee: annee, anneeCourante: courante, archivee: terminee, annees: annees, diplomes: diplomes });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Coche / décoche « concerné » (plusieurs étudiants) ou « dépôt Cyclade » (un étudiant). */
-function handleSaveMemoiresChecklist(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveMemoiresChecklist_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     const annee = String(p.annee || _ckAnneeCourante_());
-    if (_ckEstTerminee_(annee)) return createJsonResponse({ success: false, message: "Année " + annee + " archivée : consultation seule." });
+    if (_ckEstTerminee_(annee)) return createJsonResponse_({ success: false, message: "Année " + annee + " archivée : consultation seule." });
     const ck = _ckRows_(ss, annee);
     const now = new Date(), par = String(p.nomAuteur || p.emailAuteur || "");
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     const classe = {}; for (let i = 1; i < dE.length; i++) classe[String(dE[i][0])] = String(dE[i][14] || "");
     const ensure = function(id) {
       if (ck.rows[id]) return ck.rows[id];
@@ -894,12 +894,12 @@ function handleSaveMemoiresChecklist(p, ss) {
     // Traçabilité (Historique)
     const nomEtu = function(id) { for (let i = 1; i < dE.length; i++) if (String(dE[i][0]) === String(id)) return (String(dE[i][3] || "") + " " + String(dE[i][2] || "")).trim(); return String(id); };
     const ids = Array.isArray(p.etuIds) ? p.etuIds : [];
-    if (ids.length) logAction(par, p.vieScRole || "", p.concerne ? "Création" : "Suppression", "Vie scolaire — Mémoires", ids.length === 1 ? String(ids[0]) : "Checklist " + annee,
+    if (ids.length) logAction_(par, p.vieScRole || "", p.concerne ? "Création" : "Suppression", "Vie scolaire — Mémoires", ids.length === 1 ? String(ids[0]) : "Checklist " + annee,
       (p.concerne ? "Checklist mémoires " + annee + " : ajout de " : "Checklist mémoires " + annee + " : retrait de ") + (ids.length > 5 ? ids.length + " étudiants" : ids.map(nomEtu).join(", ")));
-    if (p.cycladeEtuId) logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Mémoires", String(p.cycladeEtuId),
+    if (p.cycladeEtuId) logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Mémoires", String(p.cycladeEtuId),
       "Dépôt Cyclade " + (p.cyclade ? "enregistré" : "annulé") + " pour " + nomEtu(p.cycladeEtuId) + " (" + annee + ")");
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -912,7 +912,7 @@ function _friseEmailsDe_(row) {   // destinataires + participants + créateur d'
   return l;
 }
 /** Frises auxquelles la personne connectée est invitée (étudiant : ses deux adresses). Lecture seule, sans la liste des invités. */
-function handleGetMesFrises(p, ss) {
+function handleGetMesFrises_(p, ss) {
   try {
     const mails = [String(p.emailAuteur || "").toLowerCase()];
     if (String(p.roleAuteurValide || "") === "Etudiant") {
@@ -935,8 +935,8 @@ function handleGetMesFrises(p, ss) {
       out[k].etapes.push({ date: iso(ed[j][2]), titre: String(ed[j][3] || ""), aRendre: String(ed[j][4] || ""), statut: String(ed[j][5] || "À faire"), renduLe: iso(ed[j][7]) });
     }
     out.forEach(function (f) { f.etapes.sort(function (a, b) { return a.date < b.date ? -1 : 1; }); });
-    return createJsonResponse({ success: true, frises: out, nom: String(p.nomAuteur || "") });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, frises: out, nom: String(p.nomAuteur || "") });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 /** Mail à tous les invités quand une échéance est ajoutée, déplacée ou retirée. */
 function _friseAlerterChangements_(ss, frise, changements, parQui) {
@@ -968,6 +968,6 @@ function _friseAlerterChangements_(ss, frise, changements, parQui) {
     try { MailApp.sendEmail({ to: em, subject: "[HECG] 📅 " + String(frise[1]) + " — " + (changements.length > 1 ? changements.length + " échéances modifiées" : badge[changements[0].type][0].toLowerCase() + " : " + changements[0].titre), htmlBody: html, name: "HECG — Pôle pédagogique", replyTo: "polepedagogique@hecg.fr" }); n++; }
     catch (eM) { Logger.log("Alerte frise " + em + " : " + eM); }
   });
-  try { logAction(parQui || "", "", "Action", "Vie scolaire — Frises (alertes)", String(frise[0]), "Frise « " + frise[1] + " » : " + changements.map(function (c) { return badge[c.type][0] + " — " + c.titre + (c.type === "date" ? " (" + c.avant + " → " + c.date + ")" : " (" + c.date + ")"); }).join(" ; ") + " — alerte envoyée à " + n + " personne(s)"); } catch (eL) {}
+  try { logAction_(parQui || "", "", "Action", "Vie scolaire — Frises (alertes)", String(frise[0]), "Frise « " + frise[1] + " » : " + changements.map(function (c) { return badge[c.type][0] + " — " + c.titre + (c.type === "date" ? " (" + c.avant + " → " + c.date + ")" : " (" + c.date + ")"); }).join(" ; ") + " — alerte envoyée à " + n + " personne(s)"); } catch (eL) {}
   return n;
 }

@@ -71,8 +71,8 @@ function _tabSuiviParseImports_(v) {
 }
 
 // ── Liste ─────────────────────────────────────────────────────────
-function handleGetTableauxSuivi(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetTableauxSuivi_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const d = _tabSuiviGetRegistre_(ss).getDataRange().getValues();
     const me = String(p.emailAuteur || "").trim().toLowerCase();
@@ -93,15 +93,15 @@ function handleGetTableauxSuivi(p, ss) {
       });
     }
     list.sort(function(a, b) { return b.dateTri - a.dateTri; });
-    return createJsonResponse({ success: true, data: list });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Création ──────────────────────────────────────────────────────
-function handleCreateTableauSuivi(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleCreateTableauSuivi_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const nom = String(p.nom || "").trim();
-  if (!nom) return createJsonResponse({ success: false, message: "Le nom du tableau est obligatoire." });
+  if (!nom) return createJsonResponse_({ success: false, message: "Le nom du tableau est obligatoire." });
   try {
     const auteur = String(p.nomAuteur || p.emailAuteur || "Inconnu");
     const email = String(p.emailAuteur || "").trim();
@@ -120,40 +120,40 @@ function handleCreateTableauSuivi(p, ss) {
     const id = "TS" + now.getTime();
     const ws = _tabSuiviGetRegistre_(ss);
     ws.appendRow([id, nom, auteur, email, now, file.getId(), file.getUrl(), "Non", "[]", ""]);
-    logAction(auteur, p.roleAuteur || p.vieScRole || "", "Création", "Tableau de suivi", id, "A créé le tableau de suivi « " + nom + " »");
-    return createJsonResponse({ success: true, id: id, url: file.getUrl() });
-  } catch (e) { return createJsonResponse({ success: false, message: "Erreur création : " + e.toString() }); }
+    logAction_(auteur, p.roleAuteur || p.vieScRole || "", "Création", "Tableau de suivi", id, "A créé le tableau de suivi « " + nom + " »");
+    return createJsonResponse_({ success: true, id: id, url: file.getUrl() });
+  } catch (e) { return createJsonResponse_({ success: false, message: "Erreur création : " + e.toString() }); }
 }
 
 // ── Masquer / réafficher (jamais de suppression) ──────────────────
-function handleMasquerTableauSuivi(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleMasquerTableauSuivi_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const ws = _tabSuiviGetRegistre_(ss);
     const f = _tabSuiviFindRow_(ws, p.id);
-    if (!f) return createJsonResponse({ success: false, message: "Tableau introuvable." });
-    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse({ success: false, message: "Seul l'auteur (ou un Super-admin) peut masquer ce tableau." });
+    if (!f) return createJsonResponse_({ success: false, message: "Tableau introuvable." });
+    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse_({ success: false, message: "Seul l'auteur (ou un Super-admin) peut masquer ce tableau." });
     const masquer = p.masquer !== false;
     ws.getRange(f.index, TS_COL.MASQUE + 1).setValue(masquer ? "Oui" : "Non");
-    logAction(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, (masquer ? "A masqué" : "A réaffiché") + " le tableau « " + f.row[TS_COL.NOM] + " »");
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, (masquer ? "A masqué" : "A réaffiché") + " le tableau « " + f.row[TS_COL.NOM] + " »");
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Options des filtres (listes déroulantes de la fenêtre d'import) ──
-function handleGetSuiviImportOptions(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetSuiviImportOptions_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const uniq = function(arr) { return Array.from(new Set(arr.map(function(v) { return String(v || "").trim(); }).filter(Boolean))).sort(); };
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues().slice(1);
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues().slice(1);
     const dP = getPersonnelDataCached_(ss);
     const referents = [];
     for (let r = 1; r < dP.length; r++) if (dP[r][0] && !_persoRevoque_(dP, r)) referents.push({ ref: String(dP[r][0]), nom: (dP[r][2] + " " + dP[r][1]).trim() });
-    const dPart = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues().slice(1);
-    const dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues().slice(1);
+    const dPart = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues().slice(1);
+    const dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues().slice(1);
     let dC = [];
-    try { dC = getSheetSafe(ss, "CAMPAGNES").getDataRange().getValues().slice(1); } catch (eC) {}
-    return createJsonResponse({ success: true, data: {
+    try { dC = getSheetSafe_(ss, "CAMPAGNES").getDataRange().getValues().slice(1); } catch (eC) {}
+    return createJsonResponse_({ success: true, data: {
       classes: uniq(dE.map(function(r) { return r[14]; })),
       referents: referents,
       villes: uniq(dPart.map(function(r) { return r[12]; })),
@@ -162,7 +162,7 @@ function handleGetSuiviImportOptions(p, ss) {
       campagneStatuts: uniq(dC.map(function(r) { return r[7]; })),
       campagneTypes: uniq(dC.map(function(r) { return r[5]; }))
     }});
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Lecture CRM + filtres (mêmes règles que le dashboard pour les étudiants) ──
@@ -175,7 +175,7 @@ function _tabSuiviLoadCrm_(ss, type, f, cache) {
   const fmt = function(v) { return v instanceof Date ? Utilities.formatDate(v, tz, "dd/MM/yyyy") : String(v == null ? "" : v).replace(/^'/, ""); };
   const lower = function(v) { return String(v || "").trim().toLowerCase(); };
   const inList = function(list, v) { return !list || !list.length || list.indexOf(String(v || "").trim()) !== -1; };
-  const get = function(name) { return cache[name] || (cache[name] = getSheetSafe(ss, name).getDataRange().getValues()); };
+  const get = function(name) { return cache[name] || (cache[name] = getSheetSafe_(ss, name).getDataRange().getValues()); };
   const out = [];
 
   if (type === "etudiants") {
@@ -336,26 +336,26 @@ function _tabSuiviResumeFiltres_(type, f) {
 }
 
 // ── Aperçu avant import ───────────────────────────────────────────
-function handlePreviewSuiviImport(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handlePreviewSuiviImport_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const rows = _tabSuiviLoadCrm_(ss, p.type, p.filtres || {}).filter(function(r) { return r.match; });
-    return createJsonResponse({ success: true, count: rows.length, apercu: rows.slice(0, 15).map(function(r) { return r.values.slice(0, 3).join(" · "); }) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, count: rows.length, apercu: rows.slice(0, 15).map(function(r) { return r.values.slice(0, 3).join(" · "); }) });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Import dans un tableau ────────────────────────────────────────
-function handleImportSuiviData(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleImportSuiviData_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     const type = String(p.type || "");
-    if (!TS_FIELDS[type]) return createJsonResponse({ success: false, message: "Type d'import inconnu." });
+    if (!TS_FIELDS[type]) return createJsonResponse_({ success: false, message: "Type d'import inconnu." });
     const reg = _tabSuiviGetRegistre_(ss);
     const f = _tabSuiviFindRow_(reg, p.id);
-    if (!f) return createJsonResponse({ success: false, message: "Tableau introuvable." });
-    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse({ success: false, message: "Seul l'auteur (ou un Super-admin) peut importer dans ce tableau." });
+    if (!f) return createJsonResponse_({ success: false, message: "Tableau introuvable." });
+    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse_({ success: false, message: "Seul l'auteur (ou un Super-admin) peut importer dans ce tableau." });
 
     const file = SpreadsheetApp.openById(String(f.row[TS_COL.FILE_ID]));
     const imports = _tabSuiviParseImports_(f.row[TS_COL.IMPORTS]);
@@ -389,10 +389,10 @@ function handleImportSuiviData(p, ss) {
     imports.push(entry);
     reg.getRange(f.index, TS_COL.IMPORTS + 1).setValue(JSON.stringify(imports));
     reg.getRange(f.index, TS_COL.SYNCHRO + 1).setValue(now);
-    logAction(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, "Import « " + entry.resume + " » (" + res.ajoutes + " ligne(s)) dans « " + f.row[TS_COL.NOM] + " »");
-    return createJsonResponse({ success: true, ajoutes: res.ajoutes, onglet: tab });
+    logAction_(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, "Import « " + entry.resume + " » (" + res.ajoutes + " ligne(s)) dans « " + f.row[TS_COL.NOM] + " »");
+    return createJsonResponse_({ success: true, ajoutes: res.ajoutes, onglet: tab });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur import : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur import : " + e.toString() });
   } finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -494,19 +494,19 @@ function _tabSuiviSyncTableau_(ss, regRow, cache) {
 }
 
 // ── Synchro manuelle (bouton CRM) ─────────────────────────────────
-function handleSyncTableauSuivi(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSyncTableauSuivi_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     const reg = _tabSuiviGetRegistre_(ss);
     const f = _tabSuiviFindRow_(reg, p.id);
-    if (!f) return createJsonResponse({ success: false, message: "Tableau introuvable." });
+    if (!f) return createJsonResponse_({ success: false, message: "Tableau introuvable." });
     const res = _tabSuiviSyncTableau_(ss, f.row, {});
     reg.getRange(f.index, TS_COL.SYNCHRO + 1).setValue(new Date());
-    return createJsonResponse({ success: true, ajoutes: res.ajoutes, maj: res.maj });
+    return createJsonResponse_({ success: true, ajoutes: res.ajoutes, maj: res.maj });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur synchro : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur synchro : " + e.toString() });
   } finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 

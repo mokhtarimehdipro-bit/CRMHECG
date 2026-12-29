@@ -22,14 +22,14 @@ function _apparenceNiveau_(xp) {
   return n;
 }
 
-// XP de l'utilisateur : mémorisée par handleGetTropheeData (propriété XP_<email>) ;
+// XP de l'utilisateur : mémorisée par handleGetTropheeData_ (propriété XP_<email>) ;
 // recalculée si absente ou sous le seuil (l'utilisateur a pu progresser depuis).
 function _apparenceXp_(ss, email, nom) {
   var xp = -1;
   try { var v = PropertiesService.getScriptProperties().getProperty("XP_" + email); if (v !== null) xp = Number(v) || 0; } catch (e) {}
   if (xp >= APPARENCE_SEUILS_XP[APPARENCE_NIVEAU_MIN - 1]) return xp;
   try {
-    var out = handleGetTropheeData({ emailUser: email, nomUser: nom || "" }, ss);
+    var out = handleGetTropheeData_({ emailUser: email, nomUser: nom || "" }, ss);
     var j = JSON.parse(out.getContent());
     if (j && j.success !== false && j.xpTotal !== undefined) xp = Number(j.xpTotal) || 0;
   } catch (e2) {}
@@ -46,7 +46,7 @@ function _apparenceDroits_(ss, p) {
 
 // Colonne « Apparence » du Personnel (créée au besoin) → { ws, data, col (0-based) }
 function _apparenceSheet_(ss) {
-  var ws = getSheetSafe(ss, "Personnel");
+  var ws = getSheetSafe_(ss, "Personnel");
   var lastCol = Math.max(ws.getLastColumn(), 1);
   var header = ws.getRange(1, 1, 1, lastCol).getValues()[0];
   var col = _paramColIdx_(header, APPARENCE_COL);
@@ -64,34 +64,34 @@ function _apparenceLigne_(S, email) {
   return -1;
 }
 
-function handleGetApparence(p, ss) {
+function handleGetApparence_(p, ss) {
   try {
     var d = _apparenceDroits_(ss, p);
     var S = _apparenceSheet_(ss), i = _apparenceLigne_(S, d.email);
     var theme = i > 0 ? String(S.data[i][S.col] || "").trim() : "";
     if (!APPARENCE_THEMES[theme] || !d.eligible) theme = "classique";
-    return createJsonResponse({ success: true, eligible: d.eligible, master: d.master, niveau: d.niveau, xp: d.xp,
+    return createJsonResponse_({ success: true, eligible: d.eligible, master: d.master, niveau: d.niveau, xp: d.xp,
       niveauMin: APPARENCE_NIVEAU_MIN, xpMin: APPARENCE_SEUILS_XP[APPARENCE_NIVEAU_MIN - 1], theme: theme });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveApparence(p, ss) {
+function handleSaveApparence_(p, ss) {
   try {
     var theme = String(p.theme || "").trim();
-    if (!APPARENCE_THEMES[theme]) return createJsonResponse({ success: false, message: "Thème inconnu." });
+    if (!APPARENCE_THEMES[theme]) return createJsonResponse_({ success: false, message: "Thème inconnu." });
     var d = _apparenceDroits_(ss, p);
     if (!d.eligible && theme !== "classique")
-      return createJsonResponse({ success: false, message: "Les thèmes se débloquent au niveau " + APPARENCE_NIVEAU_MIN + "." });
+      return createJsonResponse_({ success: false, message: "Les thèmes se débloquent au niveau " + APPARENCE_NIVEAU_MIN + "." });
     var S = _apparenceSheet_(ss), i = _apparenceLigne_(S, d.email);
-    if (i < 1) return createJsonResponse({ success: false, message: "Utilisateur introuvable dans le Personnel." });
+    if (i < 1) return createJsonResponse_({ success: false, message: "Utilisateur introuvable dans le Personnel." });
     var avant = String(S.data[i][S.col] || "").trim() || "classique";
     S.ws.getRange(i + 1, S.col + 1).setValue(theme);
     try { _paramInvalidatePersonnel_(); } catch (eC) {}
     if (avant !== theme) {
-      logAction(p.nomAuteur || d.email, p.roleAuteur || "", "Modification", "Paramètres — Apparence", d.email,
+      logAction_(p.nomAuteur || d.email, p.roleAuteur || "", "Modification", "Paramètres — Apparence", d.email,
         "Thème « " + APPARENCE_THEMES[theme] + " » appliqué (avant : « " + (APPARENCE_THEMES[avant] || avant) + " »)"
         + (d.master ? " — compte maître" : " — niveau " + d.niveau));
     }
-    return createJsonResponse({ success: true, theme: theme });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, theme: theme });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }

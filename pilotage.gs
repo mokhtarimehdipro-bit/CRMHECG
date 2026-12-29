@@ -38,7 +38,7 @@ function _pilJournal_(ss, par, lignes) {
 
 // ── Données de référence ─────────────────────────────────────────────────────
 function _pilFormateurs_(ss) {
-  var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+  var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
   var d = ws.getDataRange().getValues(), out = [];
   for (var i = 1; i < d.length; i++) {
     if (!d[i][0]) continue;
@@ -217,8 +217,8 @@ function _pilDriveApercu_(ss) {
   if (wsI.getLastRow() > 1) wsI.getRange(2, 1, wsI.getLastRow() - 1, 5).clearContent();
   if (origines.length) wsI.getRange(2, 1, origines.length, 5).setValues(origines.map(function (o) { return [o.id, o.nom, _pilNorm_(o.nom), o.cree, o.chemin]; }));
 
-  var etus = {}; getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues().slice(1).forEach(function (r) { if (r[0]) etus[String(r[0]).trim()] = { nom: String(r[2] || "").trim(), prenom: String(r[3] || "").trim() }; });
-  var ged = getOrCreateGedEtuSheet(ss).getDataRange().getValues(), lignes = [];
+  var etus = {}; getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues().slice(1).forEach(function (r) { if (r[0]) etus[String(r[0]).trim()] = { nom: String(r[2] || "").trim(), prenom: String(r[3] || "").trim() }; });
+  var ged = getOrCreateGedEtuSheet_(ss).getDataRange().getValues(), lignes = [];
   for (var i = 1; i < ged.length; i++) {
     var id = String(ged[i][0] || "").trim(), fid = String(ged[i][2] || "").trim(), e = etus[id];
     if (!id || !fid || !e) continue;
@@ -253,7 +253,7 @@ function _pilRapatrier_(ss, r, origineId) {
   var fi = crm.getFiles(); while (fi.hasNext()) { var f = fi.next(); try { f.moveTo(sous); nF++; } catch (e) { erreurs.push(f.getName() + " : " + e.message); } }
   var di = crm.getFolders(); while (di.hasNext()) { var d = di.next(); try { d.moveTo(sous); nD++; } catch (e) { erreurs.push(d.getName() + " : " + e.message); } }
   // le CRM pointe désormais sur le sous-dossier
-  var wsG = getOrCreateGedEtuSheet(ss), g = wsG.getDataRange().getValues();
+  var wsG = getOrCreateGedEtuSheet_(ss), g = wsG.getDataRange().getValues();
   for (var i = 1; i < g.length; i++) if (String(g[i][0]).trim() === r.id) { wsG.getRange(i + 1, 3, 1, 2).setValues([[sous.getId(), sous.getUrl()]]); break; }
   // raccourci dans la GED + ancien dossier (vide) à la corbeille
   var racc = "";
@@ -264,7 +264,7 @@ function _pilRapatrier_(ss, r, origineId) {
 }
 // Dossier GED d'un étudiant pour les nouveaux dépôts : dossier lié, sinon sous-dossier « GED CRM » du dossier d'origine, sinon dossier dans la GED
 function _gedDossierCrm_(ss, id, nom, prenom) {
-  var ws = getOrCreateGedEtuSheet(ss), d = ws.getDataRange().getValues(), ligne = -1;
+  var ws = getOrCreateGedEtuSheet_(ss), d = ws.getDataRange().getValues(), ligne = -1;
   for (var i = 1; i < d.length; i++) if (String(d[i][0]).trim() === String(id)) {
     ligne = i + 1;
     if (String(d[i][2] || "").trim()) { try { return DriveApp.getFolderById(String(d[i][2]).trim()); } catch (e) {} }
@@ -293,59 +293,59 @@ function _gedDossierCrm_(ss, id, nom, prenom) {
 }
 
 // ── Point d'entrée ───────────────────────────────────────────────────────────
-function handlePilotage(p, ss) {
-  if (!_pilAutorise_(p)) return createJsonResponse({ success: false, message: "Accès réservé à m.mokhtari@hecg.fr et a.mhoudini@hecg.fr." });
+function handlePilotage_(p, ss) {
+  if (!_pilAutorise_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à m.mokhtari@hecg.fr et a.mhoudini@hecg.fr." });
   var par = String(p.nomAuteur || p.emailAuteur || ""), op = String(p.op || "");
   try {
     if (op === "etat") {
       var droits = true, msgDroits = "";
       try { _wsFetch_("get", "/groups?customer=my_customer&maxResults=1"); } catch (eD) { droits = false; msgDroits = eD.message; }
-      return createJsonResponse({ success: true, classes: _pilClasses_(ss), formateurs: _pilFormateurs_(ss), plan: _pilLirePlan_(ss), droitsGroupes: droits, msgDroits: msgDroits, rapatriement: _pilLireRap_(ss) });
+      return createJsonResponse_({ success: true, classes: _pilClasses_(ss), formateurs: _pilFormateurs_(ss), plan: _pilLirePlan_(ss), droitsGroupes: droits, msgDroits: msgDroits, rapatriement: _pilLireRap_(ss) });
     }
     if (op === "groupesWs") {
       var GW = _pilAuditGroupes_(ss), tA = function (k) { return GW.groupes.reduce(function (a, g) { return a + ((g.audit || {})[k] || 0); }, 0); };
-      logAction(par, "", "Consultation", "Pilotage Workspace — groupes", "Audit en temps réel", GW.groupes.length + " groupe(s), " + GW.groupes.reduce(function (a, g) { return a + g.membres; }, 0) + " membre(s) lus — "
+      logAction_(par, "", "Consultation", "Pilotage Workspace — groupes", "Audit en temps réel", GW.groupes.length + " groupe(s), " + GW.groupes.reduce(function (a, g) { return a + g.membres; }, 0) + " membre(s) lus — "
         + tA("sortis") + " sorti(s), " + tA("suspendus") + " compte(s) suspendu(s), " + tA("inconnus") + " adresse(s) inexistante(s), " + tA("externes") + " externe(s), " + tA("manquants") + " manquant(s), " + tA("enTrop") + " en trop");
-      return createJsonResponse({ success: true, groupes: GW.groupes, lu: GW.lu, nbComptes: GW.nbComptes });
+      return createJsonResponse_({ success: true, groupes: GW.groupes, lu: GW.lu, nbComptes: GW.nbComptes });
     }
     if (op === "supprimerGroupes") {
-      if (String(p.confirmation || "") !== "SUPPRIMER") return createJsonResponse({ success: false, message: "Confirmation « SUPPRIMER » manquante." });
+      if (String(p.confirmation || "") !== "SUPPRIMER") return createJsonResponse_({ success: false, message: "Confirmation « SUPPRIMER » manquante." });
       var RS = _pilSupprimerGroupes_(ss, (p.groupes || []).slice(0, 30), par);
-      return createJsonResponse({ success: true, resultats: RS });
+      return createJsonResponse_({ success: true, resultats: RS });
     }
     if (op === "membresGroupe") {
       var gm = String(p.groupe || "").toLowerCase();
-      if (!_pilMailOk_(gm) || gm.split("@")[1] !== PIL_DOMAINE) return createJsonResponse({ success: false, message: "Groupe invalide." });
-      return createJsonResponse({ success: true, groupe: gm, membres: _pilMembres_(gm) });
+      if (!_pilMailOk_(gm) || gm.split("@")[1] !== PIL_DOMAINE) return createJsonResponse_({ success: false, message: "Groupe invalide." });
+      return createJsonResponse_({ success: true, groupe: gm, membres: _pilMembres_(gm) });
     }
     if (op === "sauverClasse") {
       var c = JSON.parse(String(p.classe || "{}")), classe = String(c.classe || "").trim();
-      if (!classe) return createJsonResponse({ success: false, message: "Classe manquante." });
+      if (!classe) return createJsonResponse_({ success: false, message: "Classe manquante." });
       [c.etu, c.form].forEach(function (m) { if (!_pilMailOk_(m) || String(m).split("@")[1] !== PIL_DOMAINE) throw new Error("Adresse de groupe invalide : " + m + " (doit finir par @" + PIL_DOMAINE + ")"); });
       var ws = _pilFeuille_(ss, "PIL_GROUPES", PIL_CFG_H), cfg = _pilConfig_(ss)[classe];
       var ligne = [classe, String(c.etu).toLowerCase(), String(c.form).toLowerCase(), JSON.stringify((c.formateurs || []).map(String)), c.actif === false ? "NON" : "OUI", new Date(), par];
       if (cfg) ws.getRange(cfg.ligne, 1, 1, PIL_CFG_H.length).setValues([ligne]); else ws.appendRow(ligne);
-      logAction(par, "", "Modification", "Pilotage Workspace — groupes", classe, "Paramétrage : étudiants → " + ligne[1] + ", formateurs → " + ligne[2] + " (" + (c.formateurs || []).length + " formateur(s) retenu(s))" + (c.actif === false ? ", classe exclue" : ""));
-      return createJsonResponse({ success: true });
+      logAction_(par, "", "Modification", "Pilotage Workspace — groupes", classe, "Paramétrage : étudiants → " + ligne[1] + ", formateurs → " + ligne[2] + " (" + (c.formateurs || []).length + " formateur(s) retenu(s))" + (c.actif === false ? ", classe exclue" : ""));
+      return createJsonResponse_({ success: true });
     }
     if (op === "preparer") {
       var P = _pilPreparer_(ss);
-      logAction(par, "", "Action", "Pilotage Workspace — groupes", "Préparation", P.classes + " classe(s), " + P.groupes + " groupe(s) existant(s) : " + P.actions.length + " action(s) proposée(s), " + P.verif.length + " point(s) à vérifier (rien n'a été modifié)");
-      return createJsonResponse({ success: true, plan: _pilLirePlan_(ss), verif: P.verif });
+      logAction_(par, "", "Action", "Pilotage Workspace — groupes", "Préparation", P.classes + " classe(s), " + P.groupes + " groupe(s) existant(s) : " + P.actions.length + " action(s) proposée(s), " + P.verif.length + " point(s) à vérifier (rien n'a été modifié)");
+      return createJsonResponse_({ success: true, plan: _pilLirePlan_(ss), verif: P.verif });
     }
     if (op === "appliquer") {
       var ids = (p.ids || []).map(String);
-      if (!ids.length) return createJsonResponse({ success: false, message: "Aucune action cochée." });
+      if (!ids.length) return createJsonResponse_({ success: false, message: "Aucune action cochée." });
       var R = _pilAppliquer_(ss, ids, String(p.confirmation || ""), par);
       var nOk = R.resultats.filter(function (x) { return x.ok; }).length;
-      logAction(par, "", "Modification", "Pilotage Workspace — groupes", "Import autorisé", nOk + " action(s) réussie(s), " + (R.resultats.length - nOk) + " échec(s)" + (R.restant ? ", " + R.restant + " restante(s) (relancer)" : "") +
+      logAction_(par, "", "Modification", "Pilotage Workspace — groupes", "Import autorisé", nOk + " action(s) réussie(s), " + (R.resultats.length - nOk) + " échec(s)" + (R.restant ? ", " + R.restant + " restante(s) (relancer)" : "") +
         " — " + R.resultats.slice(0, 30).map(function (x) { return x.id + " " + (x.ok ? "OK" : "ÉCHEC") + " (" + x.resultat + ")"; }).join(" ; "));
-      return createJsonResponse({ success: true, resultats: R.resultats, restant: R.restant, plan: _pilLirePlan_(ss) });
+      return createJsonResponse_({ success: true, resultats: R.resultats, restant: R.restant, plan: _pilLirePlan_(ss) });
     }
     if (op === "driveApercu") {
       var A = _pilDriveApercu_(ss);
-      logAction(par, "", "Consultation", "Pilotage Workspace — Drive GED", "Rapatriement", A.dossiers + " dossiers lus, " + A.origines + " dossiers d'origine indexés, " + A.lignes.filter(function (l) { return l.statut === "Prêt"; }).length + " dossier(s) CRM prêt(s) à rapatrier");
-      return createJsonResponse({ success: true, rapatriement: A.lignes, origines: A.origines });
+      logAction_(par, "", "Consultation", "Pilotage Workspace — Drive GED", "Rapatriement", A.dossiers + " dossiers lus, " + A.origines + " dossiers d'origine indexés, " + A.lignes.filter(function (l) { return l.statut === "Prêt"; }).length + " dossier(s) CRM prêt(s) à rapatrier");
+      return createJsonResponse_({ success: true, rapatriement: A.lignes, origines: A.origines });
     }
     if (op === "driveAppliquer") {
       var choix = p.choix || {}, lignes = _pilLireRap_(ss), wsR = _pilFeuille_(ss, "GED_RAPATRIEMENT", PIL_RAP_H), fin = Date.now() + 240000, res = [], restant = 0;
@@ -361,73 +361,73 @@ function handlePilotage(p, ss) {
           try { _invalidateStudentDetailsCache_(r.id); } catch (eI) {}
         } catch (e) { res.push({ id: r.id, ok: false, detail: String(e.message || e) }); wsR.getRange(r.ligne, 6, 1, 2).setValues([["Échec", String(e.message || e).slice(0, 300)]]); }
       });
-      logAction(par, "", "Modification", "Pilotage Workspace — Drive GED", "Rapatriement", res.filter(function (x) { return x.ok; }).length + " dossier(s) rapatrié(s), " + res.filter(function (x) { return !x.ok; }).length + " échec(s)" + (restant ? ", " + restant + " restant(s)" : "") +
+      logAction_(par, "", "Modification", "Pilotage Workspace — Drive GED", "Rapatriement", res.filter(function (x) { return x.ok; }).length + " dossier(s) rapatrié(s), " + res.filter(function (x) { return !x.ok; }).length + " échec(s)" + (restant ? ", " + restant + " restant(s)" : "") +
         " — " + res.slice(0, 25).map(function (x) { return x.id + " : " + x.detail; }).join(" ; "));
-      return createJsonResponse({ success: true, resultats: res, restant: restant, rapatriement: _pilLireRap_(ss) });
+      return createJsonResponse_({ success: true, resultats: res, restant: restant, rapatriement: _pilLireRap_(ss) });
     }
     if (op === "contactsAudit" || op === "contactsCorriger") {
       var app = op === "contactsCorriger", RC = _pilContactsAudit_(ss, String(p.compte || ""), app);
       var tot = function (k) { return RC.comptes.reduce(function (a, c) { return a + (c[k] || 0); }, 0); };
-      logAction(par, "", app ? "Modification" : "Consultation", "Pilotage Workspace — contacts Google", app ? "Correction" : "Vérification",
+      logAction_(par, "", app ? "Modification" : "Consultation", "Pilotage Workspace — contacts Google", app ? "Correction" : "Vérification",
         (p.compte ? p.compte : "tous les comptes") + " : " + tot("nbDoublons") + " fiche(s) en double, " + tot("nbTelFix") + " numéro(s) à corriger, " + tot("nbOrphelins") + " n° CRM sur d'autres fiches"
         + (app ? " → " + RC.comptes.map(function (c) { return c.bilan ? c.compte + " : " + c.bilan.supprimes + " supprimé(s), " + c.bilan.telCorriges + " corrigé(s), " + c.bilan.telRetires + " n° retiré(s)" + (c.bilan.erreurs.length ? " (erreurs : " + c.bilan.erreurs.join(" ; ") + ")" : "") : c.compte + " : " + (c.erreur || "?"); }).join(" | ") : "")
         + " — CRM : " + RC.nbFusions + " personne(s) en double, " + RC.nbConflits + " numéro(s) partagé(s)");
       RC.success = true;
-      return createJsonResponse(RC);
+      return createJsonResponse_(RC);
     }
-    if (op === "sauvegardes") return createJsonResponse({ success: true, sauvegardes: sc2ListeSauvegardes_(), suspendus: sc2Suspensions_() });
+    if (op === "sauvegardes") return createJsonResponse_({ success: true, sauvegardes: sc2ListeSauvegardes_(), suspendus: sc2Suspensions_() });
     if (op === "restaurer") {
       var B = sc2RestaurerSauvegarde_(String(p.id || ""), par);
-      logAction(par, "", "Modification", "Pilotage Workspace — contacts Google", "Restauration", "Sauvegarde " + p.id + " (" + (p.libelle || "") + ") restaurée : " + B.restaurees + " fiche(s) remise(s) en état, " + B.recreees + " recréée(s), " + B.retirees + " retirée(s)" + (B.erreurs.length ? " — erreurs : " + B.erreurs.join(" ; ") : "") + ". Synchro de nuit suspendue pour ce compte.");
-      return createJsonResponse({ success: true, bilan: B });
+      logAction_(par, "", "Modification", "Pilotage Workspace — contacts Google", "Restauration", "Sauvegarde " + p.id + " (" + (p.libelle || "") + ") restaurée : " + B.restaurees + " fiche(s) remise(s) en état, " + B.recreees + " recréée(s), " + B.retirees + " retirée(s)" + (B.erreurs.length ? " — erreurs : " + B.erreurs.join(" ; ") : "") + ". Synchro de nuit suspendue pour ce compte.");
+      return createJsonResponse_({ success: true, bilan: B });
     }
     if (op === "reprendreSynchro") {
       sc2Reprendre_(String(p.compte || ""));
-      logAction(par, "", "Modification", "Pilotage Workspace — contacts Google", "Synchro réactivée", String(p.compte || ""));
-      return createJsonResponse({ success: true });
+      logAction_(par, "", "Modification", "Pilotage Workspace — contacts Google", "Synchro réactivée", String(p.compte || ""));
+      return createJsonResponse_({ success: true });
     }
     if (op === "libelles") {
-      var VL = sc2PersonnesCrm(ss, { vue: true }).vue;
-      logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", "Vue des libellés", VL.diffusion.length + " libellé(s) @hecg.fr, " + VL.perso.length + " libellé(s) perso, " + VL.ajustements.length + " ajustement(s) manuel(s) actif(s)");
+      var VL = sc2PersonnesCrm_(ss, { vue: true }).vue;
+      logAction_(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", "Vue des libellés", VL.diffusion.length + " libellé(s) @hecg.fr, " + VL.perso.length + " libellé(s) perso, " + VL.ajustements.length + " ajustement(s) manuel(s) actif(s)");
       var majs = {}, pr = PropertiesService.getScriptProperties();
       SC2_TARGET_USERS.forEach(function (c) { try { var v = pr.getProperty('SC2_MAJ_' + c); majs[c] = v ? JSON.parse(v) : null; } catch (eJ) { majs[c] = null; } majs[c] = majs[c] || null; if (majs[c]) majs[c].suspendu = sc2SyncSuspendue_(c); else majs[c] = { suspendu: sc2SyncSuspendue_(c) }; });
-      return createJsonResponse({ success: true, vue: VL, majs: majs });
+      return createJsonResponse_({ success: true, vue: VL, majs: majs });
     }
     if (op === "libellesGmail") {
       var LG = sc2LibellesGmail_(String(p.compte || "m.mokhtari@hecg.fr"));
-      logAction(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", LG.compte, "Contrôle des libellés dans Gmail : " + Object.keys(LG.libelles).length + " libellé(s), " + LG.alertes.length + " alerte(s) d'adresse non @hecg.fr dans un libellé HECG/FORM-");
-      return createJsonResponse({ success: true, gmail: LG });
+      logAction_(par, "", "Consultation", "Pilotage Workspace — libellés Contacts", LG.compte, "Contrôle des libellés dans Gmail : " + Object.keys(LG.libelles).length + " libellé(s), " + LG.alertes.length + " alerte(s) d'adresse non @hecg.fr dans un libellé HECG/FORM-");
+      return createJsonResponse_({ success: true, gmail: LG });
     }
     if (op === "libelleAjuster") {
       sc2AjusterLibelle_(ss, p.libelle, p.adresse, p.sens, p.note, par);
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
     if (op === "libelleAnnuler") {
       sc2AnnulerAjustement_(ss, p.ligne, par);
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
     if (op === "libellesMaj") {
       var cpt = String(p.compte || "");
-      if (SC2_TARGET_USERS.indexOf(cpt) === -1) return createJsonResponse({ success: false, message: "Compte non synchronisé : " + cpt });
-      if (sc2SyncSuspendue_(cpt)) return createJsonResponse({ success: true, compte: cpt, suspendu: true });
+      if (SC2_TARGET_USERS.indexOf(cpt) === -1) return createJsonResponse_({ success: false, message: "Compte non synchronisé : " + cpt });
+      if (sc2SyncSuspendue_(cpt)) return createJsonResponse_({ success: true, compte: cpt, suspendu: true });
       SC2_DERNIER_BILAN = null;
-      sc2SyncCompteComplet_(cpt, sc2PersonnesCrm(ss), Date.now() + 280000);
+      sc2SyncCompteComplet_(cpt, sc2PersonnesCrm_(ss), Date.now() + 280000);
       var BM = SC2_DERNIER_BILAN || {};
-      logAction(par, "", "Modification", "Pilotage Workspace — libellés Contacts", cpt, "Mise à jour immédiate des contacts (sauvegarde puis réécriture des fiches et libellés)" + ((BM.erreurs || []).length ? " — erreurs : " + BM.erreurs.join(" ; ") : ""));
-      return createJsonResponse({ success: true, compte: cpt, bilan: BM });
+      logAction_(par, "", "Modification", "Pilotage Workspace — libellés Contacts", cpt, "Mise à jour immédiate des contacts (sauvegarde puis réécriture des fiches et libellés)" + ((BM.erreurs || []).length ? " — erreurs : " + BM.erreurs.join(" ; ") : ""));
+      return createJsonResponse_({ success: true, compte: cpt, bilan: BM });
     }
     if (op === "annuaireTel") {
       var L = _pilAnnuaireTel_(ss);
-      logAction(par, "", "Consultation", "Pilotage Workspace — annuaire téléphones", "Contrôle", L.length + " compte(s) étudiant(s) avec un numéro en trop ou incorrect dans l'annuaire (" + L.filter(function (x) { return x.maPresent; }).length + " portant le n° du MA)");
-      return createJsonResponse({ success: true, ecarts: L });
+      logAction_(par, "", "Consultation", "Pilotage Workspace — annuaire téléphones", "Contrôle", L.length + " compte(s) étudiant(s) avec un numéro en trop ou incorrect dans l'annuaire (" + L.filter(function (x) { return x.maPresent; }).length + " portant le n° du MA)");
+      return createJsonResponse_({ success: true, ecarts: L });
     }
     if (op === "annuaireCorriger") {
       var R2 = _pilAnnuaireCorriger_(ss, (p.emails || []).map(String), par);
-      logAction(par, "", "Modification", "Pilotage Workspace — annuaire téléphones", "Correction", R2.filter(function (x) { return x.ok; }).length + " profil(s) corrigé(s) (un seul numéro : celui de l'étudiant) — " + R2.slice(0, 25).map(function (x) { return x.email + " : " + x.detail; }).join(" ; "));
-      return createJsonResponse({ success: true, resultats: R2 });
+      logAction_(par, "", "Modification", "Pilotage Workspace — annuaire téléphones", "Correction", R2.filter(function (x) { return x.ok; }).length + " profil(s) corrigé(s) (un seul numéro : celui de l'étudiant) — " + R2.slice(0, 25).map(function (x) { return x.email + " : " + x.detail; }).join(" ; "));
+      return createJsonResponse_({ success: true, resultats: R2 });
     }
-    return createJsonResponse({ success: false, message: "Opération inconnue : " + op });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e.message || e) }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e.message || e) }); }
 }
 // À lancer UNE fois dans l'éditeur Apps Script (compte administrateur) : autorise la gestion des groupes
 function autoriserGroupesWorkspace() { ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ["https://www.googleapis.com/auth/admin.directory.group"]); Logger.log(_pilGroupes_().length + " groupe(s) lu(s) dans Google Workspace."); }
@@ -435,14 +435,14 @@ function autoriserGroupesWorkspace() { ScriptApp.requireScopes(ScriptApp.AuthMod
 // ── Annuaire Workspace : un seul numéro (celui de l'étudiant) sur le profil @hecg.fr ──
 // Le « Profil de l'annuaire » d'un compte étudiant peut porter un n° « Work » (MA / ancien MA) : il s'affiche
 // sur les fiches Contacts / WhatsApp et télescope les identités (signalé 2026-11-25).
-function _pilChiffres_(t) { var f = sc2FormatPhone(t); return String(f || "").replace(/\D/g, ""); }
+function _pilChiffres_(t) { var f = sc2FormatPhone_(t); return String(f || "").replace(/\D/g, ""); }
 function _pilAnnuaireTel_(ss) {
-  var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), parMail = {}, telMa = {};
-  try { getSheetSafe(ss, "Partenariat").getDataRange().getValues().slice(1).forEach(function (r) { if (r[0]) telMa[String(r[0]).trim()] = { tel: _pilChiffres_(r[5]) || _pilChiffres_(r[9]), nom: (String(r[4] || "") + " " + String(r[3] || "")).trim() }; }); } catch (e) {}
+  var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), parMail = {}, telMa = {};
+  try { getSheetSafe_(ss, "Partenariat").getDataRange().getValues().slice(1).forEach(function (r) { if (r[0]) telMa[String(r[0]).trim()] = { tel: _pilChiffres_(r[5]) || _pilChiffres_(r[9]), nom: (String(r[4] || "") + " " + String(r[3] || "")).trim() }; }); } catch (e) {}
   for (var i = 1; i < d.length; i++) {
     var m = String(d[i][26] || "").trim().toLowerCase(); if (!m) continue;
     var ma = telMa[String(d[i][12] || "").trim()] || {}, t = _pilChiffres_(d[i][5]);
-    parMail[m] = { id: String(d[i][0]), nom: (String(d[i][3] || "") + " " + String(d[i][2] || "")).trim(), tel: t && t !== ma.tel ? sc2FormatPhone(d[i][5]) : "", telMa: ma.tel || "", ma: ma.nom || "" };
+    parMail[m] = { id: String(d[i][0]), nom: (String(d[i][3] || "") + " " + String(d[i][2] || "")).trim(), tel: t && t !== ma.tel ? sc2FormatPhone_(d[i][5]) : "", telMa: ma.tel || "", ma: ma.nom || "" };
   }
   var out = [], page = "";
   do {
@@ -486,12 +486,12 @@ function _pilAnnuaireCorriger_(ss, emails, par) {
 }
 
 // Éditeur : retire les numéros de TOUS les profils d'annuaire étudiants (sauvegarde avant, par lots de 60).
-function viderTelephonesAnnuaireEtudiants() {
+function viderTelephonesAnnuaireEtudiants_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), ec = _pilAnnuaireTel_(ss), ok = 0, ko = [];
   for (var i = 0; i < ec.length; i += 60) {
     _pilAnnuaireCorriger_(ss, ec.slice(i, i + 60).map(function (x) { return x.email; }), 'Annuaire sans téléphone (direction)').forEach(function (r) { if (r.ok) ok++; else ko.push(r.email + ' : ' + r.detail); });
   }
-  logAction('Annuaire sans téléphone', '', 'Modification', 'Pilotage Workspace — annuaire téléphones', 'Profils étudiants', ok + ' profil(s) d’annuaire étudiant vidé(s) de leur numéro (sauvegarde restaurable)' + (ko.length ? ' — ' + ko.length + ' échec(s)' : ''));
+  logAction_('Annuaire sans téléphone', '', 'Modification', 'Pilotage Workspace — annuaire téléphones', 'Profils étudiants', ok + ' profil(s) d’annuaire étudiant vidé(s) de leur numéro (sauvegarde restaurable)' + (ko.length ? ' — ' + ko.length + ' échec(s)' : ''));
   Logger.log(ok + '/' + ec.length + ' profil(s) vidé(s) de leur numéro.' + (ko.length ? ' Échecs : ' + ko.join(' ; ') : ''));
 }
 
@@ -510,7 +510,7 @@ function _pilGroupesEtat_(ss) {
   return { groupes: groupes, lu: new Date().toISOString() };
 }
 // Éditeur : état des groupes dans le journal d'exécution
-function etatGroupesWorkspace() {
+function etatGroupesWorkspace_() {
   var G = _pilGroupesEtat_(SpreadsheetApp.getActiveSpreadsheet()).groupes;
   Logger.log(G.length + " groupe(s) :" + String.fromCharCode(10) + G.map(function (g) { return g.categorie + " | " + g.email + " | " + g.nom + " | " + g.membres + " membre(s)"; }).join(String.fromCharCode(10)));
 }
@@ -593,6 +593,6 @@ function _pilSupprimerGroupes_(ss, groupes, par) {
   });
   if (mapModif) PropertiesService.getScriptProperties().setProperty(LG_PROP, JSON.stringify(map));
   if (jr.length) _pilJournal_(ss, par, jr);
-  logAction(par, "", "Suppression", "Pilotage Workspace — groupes", res.length + " groupe(s)", "Suppression depuis l'audit : " + res.map(function (r) { return r.groupe + " : " + (r.ok ? r.detail : "ÉCHEC (" + r.detail + ")"); }).join(" ; "));
+  logAction_(par, "", "Suppression", "Pilotage Workspace — groupes", res.length + " groupe(s)", "Suppression depuis l'audit : " + res.map(function (r) { return r.groupe + " : " + (r.ok ? r.detail : "ÉCHEC (" + r.detail + ")"); }).join(" ; "));
   return res;
 }

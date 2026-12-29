@@ -5,7 +5,7 @@
    - Équipe : ses CV (perso_<réf>.json) + consultation de tous les CV (étudiants et équipe).
    - « Mettre dans mon dossier » : le PDF devient le CV du dossier étudiant (colonne G, comme le dépôt de CV).
    - « Envoyer pour validation » : mail à polepedagogique@hecg.fr et communication@hecg.fr, PDF joint.
-   Toutes les actions sont tracées (logAction, catégorie « CV HECG — … »). */
+   Toutes les actions sont tracées (logAction_, catégorie « CV HECG — … »). */
 
 var CV_DOSSIER_BROUILLONS = "1FYntYgAef6TAaN4DA3i4t7wk4dlHHhR7";
 var CV_DOSSIER_FINAL      = "1WWCs6isHpUmOQ3YLlvsn0dQFIIeVwOP_";
@@ -27,7 +27,7 @@ function _cvLireFichier_(type, nomFichier) {
 function _cvIdentite_(ss, p) {
   var ref = String(p.refAuteur || "").trim(), out = { nom: "", prenom: "", mailPerso: "", mailHecg: "" };
   if (_cvEstEtudiant_(p)) {
-    var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     for (var i = 1; i < d.length; i++) if (String(d[i][0]).trim() === ref) {
       out = { nom: String(d[i][2] || "").trim(), prenom: String(d[i][3] || "").trim(), mailPerso: String(d[i][4] || "").trim(), mailHecg: String(d[i][26] || "").trim(), ligne: i + 1 };
       break;
@@ -39,13 +39,13 @@ function _cvIdentite_(ss, p) {
   return out;
 }
 
-function handleCv(p, ss) {
+function handleCv_(p, ss) {
   var op = String(p.op || "");
   try {
-    if (!p.refAuteur) return createJsonResponse({ success: false, message: "Session invalide." });
+    if (!p.refAuteur) return createJsonResponse_({ success: false, message: "Session invalide." });
     var moi = _cvIdentite_(ss, p), qui = (moi.prenom + " " + moi.nom).trim() || p.nomAuteur || p.refAuteur;
 
-    if (op === "moi") return createJsonResponse({ success: true, nom: moi.nom, prenom: moi.prenom, type: _cvEstEtudiant_(p) ? "Etudiant" : "Personnel" });
+    if (op === "moi") return createJsonResponse_({ success: true, nom: moi.nom, prenom: moi.prenom, type: _cvEstEtudiant_(p) ? "Etudiant" : "Personnel" });
 
     if (op === "charger") {   // { type: drafts|final } → mes CV
       var type = p.type === "final" ? "final" : "drafts";
@@ -59,33 +59,33 @@ function handleCv(p, ss) {
         }
         liste = ancien; repris = ancien.length > 0;
       }
-      return createJsonResponse({ success: true, list: liste, repris: repris });
+      return createJsonResponse_({ success: true, list: liste, repris: repris });
     }
 
     if (op === "enregistrer") {   // { type, list }
       var t = p.type === "final" ? "final" : "drafts", l = Array.isArray(p.list) ? p.list : [];
       var json = JSON.stringify(l);
-      if (json.length > 8 * 1024 * 1024) return createJsonResponse({ success: false, message: "Historique de CV trop volumineux (photos) : supprimez d'anciens CV." });
+      if (json.length > 8 * 1024 * 1024) return createJsonResponse_({ success: false, message: "Historique de CV trop volumineux (photos) : supprimez d'anciens CV." });
       var dos = _cvDossier_(t), nomF = _cvCle_(p) + ".json", ex = dos.getFilesByName(nomF);
       if (ex.hasNext()) { var f = ex.next(); f.setContent(json); while (ex.hasNext()) ex.next().setTrashed(true); }
       else dos.createFile(nomF, json, MimeType.PLAIN_TEXT);
-      logAction(qui, p.roleAuteurValide, "Modification", "CV HECG — " + (t === "final" ? "CV finalisé" : "Brouillon"), p.refAuteur, (t === "final" ? "CV finalisé enregistré" : "Brouillon de CV enregistré") + " (" + l.length + " CV dans l'historique)");
-      return createJsonResponse({ success: true });
+      logAction_(qui, p.roleAuteurValide, "Modification", "CV HECG — " + (t === "final" ? "CV finalisé" : "Brouillon"), p.refAuteur, (t === "final" ? "CV finalisé enregistré" : "Brouillon de CV enregistré") + " (" + l.length + " CV dans l'historique)");
+      return createJsonResponse_({ success: true });
     }
 
     if (op === "pdf") {   // { type, base64, nomFichier } → copie PDF centralisée
-      if (!p.base64) return createJsonResponse({ success: false, message: "PDF manquant." });
+      if (!p.base64) return createJsonResponse_({ success: false, message: "PDF manquant." });
       var tp = p.type === "final" ? "final" : "drafts", dp2 = _cvDossier_(tp);
       var nomPdf = (_cvSain_(p.nomFichier) || _cvCle_(p)) + ".pdf", ex2 = dp2.getFilesByName(nomPdf);
       while (ex2.hasNext()) ex2.next().setTrashed(true);
       var fpdf = dp2.createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), MimeType.PDF, nomPdf));
-      return createJsonResponse({ success: true, url: fpdf.getUrl() });
+      return createJsonResponse_({ success: true, url: fpdf.getUrl() });
     }
 
     if (op === "tous") {   // équipe : tous les CV (étudiants + équipe)
-      if (_cvEstEtudiant_(p)) return createJsonResponse({ success: false, message: "Réservé à l'équipe." });
+      if (_cvEstEtudiant_(p)) return createJsonResponse_({ success: false, message: "Réservé à l'équipe." });
       var typeT = p.type === "drafts" ? "drafts" : "final", noms = {};
-      getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues().forEach(function (r, i) { if (i && r[0]) noms["etu_" + _cvSain_(r[0])] = (String(r[2] || "") + " " + String(r[3] || "")).trim() + " (étudiant)"; });
+      getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues().forEach(function (r, i) { if (i && r[0]) noms["etu_" + _cvSain_(r[0])] = (String(r[2] || "") + " " + String(r[3] || "")).trim() + " (étudiant)"; });
       getPersonnelDataCached_(ss).forEach(function (r, i) { if (i && r[0]) noms["perso_" + _cvSain_(r[0])] = (String(r[1] || "") + " " + String(r[2] || "")).trim() + " (équipe)"; });
       var res = [], it = _cvDossier_(typeT).getFiles();
       while (it.hasNext()) {
@@ -94,28 +94,28 @@ function handleCv(p, ss) {
         try { var c = JSON.parse(fi.getBlob().getDataAsString()); if (Array.isArray(c) && c.length) res.push({ cle: n.replace(/\.json$/, ""), student: (noms[n.replace(/\.json$/, "")] || n.replace(/\.json$/, "").toUpperCase()), cvs: c }); } catch (eJ) {}
       }
       res.sort(function (a, b) { return a.student.localeCompare(b.student, "fr"); });
-      logAction(qui, p.roleAuteurValide, "Consultation", "CV HECG — Tous les CV", "", "Liste de tous les CV " + (typeT === "final" ? "finalisés" : "brouillons") + " consultée (" + res.length + " personne(s))");
-      return createJsonResponse({ success: true, all: res });
+      logAction_(qui, p.roleAuteurValide, "Consultation", "CV HECG — Tous les CV", "", "Liste de tous les CV " + (typeT === "final" ? "finalisés" : "brouillons") + " consultée (" + res.length + " personne(s))");
+      return createJsonResponse_({ success: true, all: res });
     }
 
     if (op === "versDossier") {   // étudiant : le PDF devient le CV de son dossier
-      if (!_cvEstEtudiant_(p)) return createJsonResponse({ success: false, message: "Réservé à l'espace étudiant." });
-      if (!p.base64) return createJsonResponse({ success: false, message: "PDF manquant." });
+      if (!_cvEstEtudiant_(p)) return createJsonResponse_({ success: false, message: "Réservé à l'espace étudiant." });
+      if (!p.base64) return createJsonResponse_({ success: false, message: "PDF manquant." });
       var nomD = "CV_" + _cvSain_(moi.nom) + "_" + _cvSain_(moi.prenom) + "_" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + ".pdf";
       var fd = DriveApp.getFolderById(FOLDER_ID_CV).createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), MimeType.PDF, nomD));
       fd.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      if (moi.ligne) getSheetSafe(ss, "ETUDIANTS").getRange(moi.ligne, 7).setValue(fd.getUrl());
+      if (moi.ligne) getSheetSafe_(ss, "ETUDIANTS").getRange(moi.ligne, 7).setValue(fd.getUrl());
       _invalidateStudentDetailsCache_(String(p.refAuteur));
-      logAction(qui, "Etudiant", "Création", "CV HECG — Dossier étudiant", p.refAuteur, "CV créé avec l'outil CV HECG déposé dans le dossier : " + nomD);
-      return createJsonResponse({ success: true, url: fd.getUrl() });
+      logAction_(qui, "Etudiant", "Création", "CV HECG — Dossier étudiant", p.refAuteur, "CV créé avec l'outil CV HECG déposé dans le dossier : " + nomD);
+      return createJsonResponse_({ success: true, url: fd.getUrl() });
     }
 
     if (op === "validation") {   // envoi du CV pour validation (pôle pédagogique + communication)
-      if (!p.base64) return createJsonResponse({ success: false, message: "PDF manquant." });
+      if (!p.base64) return createJsonResponse_({ success: false, message: "PDF manquant." });
       var date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy 'à' HH:mm");
       var mailRetour = moi.mailHecg || moi.mailPerso || p.emailAuteur || "";
       var classe = "";
-      if (_cvEstEtudiant_(p) && moi.ligne) classe = String(getSheetSafe(ss, "ETUDIANTS").getRange(moi.ligne, 15).getValue() || "");
+      if (_cvEstEtudiant_(p) && moi.ligne) classe = String(getSheetSafe_(ss, "ETUDIANTS").getRange(moi.ligne, 15).getValue() || "");
       var mot = String(p.message || "").trim().slice(0, 1500);
       var esc = function (s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
       var html = '<div style="font-family:Segoe UI,Arial,sans-serif;background:#f5f7fb;padding:24px"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:14px;border:1px solid #e6ebf2;overflow:hidden">'
@@ -130,14 +130,14 @@ function handleCv(p, ss) {
         attachments: [Utilities.newBlob(Utilities.base64Decode(p.base64), MimeType.PDF, "CV_" + _cvSain_(moi.nom) + "_" + _cvSain_(moi.prenom) + ".pdf")] };
       if (mailRetour) { opts.replyTo = mailRetour; opts.cc = mailRetour; }
       MailApp.sendEmail(opts);
-      logAction(qui, p.roleAuteurValide, "Action", "CV HECG — Envoi pour validation", p.refAuteur, "CV envoyé pour validation à " + CV_VALIDATEURS.join(", ") + (mailRetour ? " (copie et réponse : " + mailRetour + ")" : ""));
-      return createJsonResponse({ success: true, destinataires: CV_VALIDATEURS });
+      logAction_(qui, p.roleAuteurValide, "Action", "CV HECG — Envoi pour validation", p.refAuteur, "CV envoyé pour validation à " + CV_VALIDATEURS.join(", ") + (mailRetour ? " (copie et réponse : " + mailRetour + ")" : ""));
+      return createJsonResponse_({ success: true, destinataires: CV_VALIDATEURS });
     }
 
-    return createJsonResponse({ success: false, message: "Opération CV inconnue : " + op });
+    return createJsonResponse_({ success: false, message: "Opération CV inconnue : " + op });
   } catch (e) {
     var m = String(e.message || e);
     if (/not found|introuvable|No item with the given ID|Access denied|autorisation/i.test(m)) m = "Dossier Drive des CV inaccessible au CRM (" + m + "). Partagez les dossiers CV (brouillons et finaux) avec le compte qui exécute le CRM.";
-    return createJsonResponse({ success: false, message: m });
+    return createJsonResponse_({ success: false, message: m });
   }
 }

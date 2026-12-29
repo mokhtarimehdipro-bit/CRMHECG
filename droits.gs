@@ -136,25 +136,25 @@ function _droitsLibelle_(mod) {
 }
 
 // ── API ──
-function handleGetMesDroits(p, ss) {
+function handleGetMesDroits_(p, ss) {
   var droits = _droitsDe_(ss, p.refAuteur);
-  return createJsonResponse({ success: true, droits: droits, maitre: PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1 });
+  return createJsonResponse_({ success: true, droits: droits, maitre: PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1 });
 }
-function handleGetDroitsConsole(p, ss) {
-  if (!_paramIsMaster_(ss, p)) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
-  return createJsonResponse({ success: true, modules: DROITS_MODULES, droits: _droitsTous_(ss) });
+function handleGetDroitsConsole_(p, ss) {
+  if (!_paramIsMaster_(ss, p)) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
+  return createJsonResponse_({ success: true, modules: DROITS_MODULES, droits: _droitsTous_(ss) });
 }
-function handleSaveDroitsMembre(p, ss) {
+function handleSaveDroitsMembre_(p, ss) {
   var sess = _paramIsMaster_(ss, p);
-  if (!sess) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+  if (!sess) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   var ref = String(p.ref || "").trim(), nouveaux = p.droits || {};
-  if (!ref) return createJsonResponse({ success: false, message: "Membre manquant." });
+  if (!ref) return createJsonResponse_({ success: false, message: "Membre manquant." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     var P = _paramPersonnel_(ss), mail = "", qui = ref;
     for (var i = 1; i < P.data.length; i++) if (String(P.data[i][0]) === ref) { mail = String(P.data[i][6] || ""); qui = P.data[i][2] + " " + P.data[i][1]; }
-    if (PARAM_MASTER_EMAILS.indexOf(mail.toLowerCase()) !== -1) return createJsonResponse({ success: false, message: "Le compte maître a toujours tous les droits." });
+    if (PARAM_MASTER_EMAILS.indexOf(mail.toLowerCase()) !== -1) return createJsonResponse_({ success: false, message: "Le compte maître a toujours tous les droits." });
     var ws = _pilFeuille_(ss, DROITS_FEUILLE, DROITS_H), avant = _droitsDe_(ss, ref), now = new Date(), changes = [];
     // On réécrit les lignes de ce membre : suppression puis ajout
     if (ws.getLastRow() > 1) {
@@ -174,19 +174,19 @@ function handleSaveDroitsMembre(p, ss) {
       if (a !== n) changes.push(_droitsLibelle_(m) + " : " + a + " → " + n);
     });
     CacheService.getScriptCache().remove("droits_v1");
-    if (changes.length) logAction(sess.nom || sess.email, sess.role, "Modification", "Paramètres — Console des droits", ref, qui + " — " + changes.join(" | "));
-    return createJsonResponse({ success: true, changes: changes.length });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e.message || e) }); }
+    if (changes.length) logAction_(sess.nom || sess.email, sess.role, "Modification", "Paramètres — Console des droits", ref, qui + " — " + changes.join(" | "));
+    return createJsonResponse_({ success: true, changes: changes.length });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e.message || e) }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 // Affiche le mot de passe d'un membre (compte maître ; consultation tracée dans l'Historique)
-function handleGetMdpMembre(p, ss) {
+function handleGetMdpMembre_(p, ss) {
   var sess = _paramIsMaster_(ss, p);
-  if (!sess) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+  if (!sess) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
   var P = _paramPersonnel_(ss);
   for (var i = 1; i < P.data.length; i++) if (String(P.data[i][0]) === String(p.ref)) {
-    logAction(sess.nom || sess.email, sess.role, "Consultation", "Paramètres — Console des droits", String(p.ref), "Mot de passe affiché pour " + P.data[i][2] + " " + P.data[i][1]);
-    return createJsonResponse({ success: true, mdp: String(P.data[i][4] || ""), identifiants: [String(P.data[i][0] || ""), String(P.data[i][6] || "")].filter(Boolean) });
+    logAction_(sess.nom || sess.email, sess.role, "Consultation", "Paramètres — Console des droits", String(p.ref), "Mot de passe affiché pour " + P.data[i][2] + " " + P.data[i][1]);
+    return createJsonResponse_({ success: true, mdp: String(P.data[i][4] || ""), identifiants: [String(P.data[i][0] || ""), String(P.data[i][6] || "")].filter(Boolean) });
   }
-  return createJsonResponse({ success: false, message: "Membre introuvable." });
+  return createJsonResponse_({ success: false, message: "Membre introuvable." });
 }

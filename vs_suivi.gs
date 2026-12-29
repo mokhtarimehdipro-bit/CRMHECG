@@ -5,7 +5,7 @@
 
 // ── Socle : étudiants du CRM (lecture unique de ETUDIANTS) ───────────────────
 function _vsuEtudiants_(ss) {
-  var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), out = [];
+  var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), out = [];
   for (var i = 1; i < d.length; i++) {
     var r = d[i], id = String(r[0] || "").trim();
     if (!id || id.toUpperCase() === "ETU000X") continue;
@@ -30,7 +30,7 @@ function _vsuAnneeDe_(iso) {   // année scolaire (sept. → août) d'une date I
 function _vsuAdmin_(p) { return _vsxIsSuper_(p) || String(p.vieScRole || "") === "Administratif"; }
 // Entreprises : nom + adresse de référence (une adresse par entreprise, adresses.gs)
 function _vsuEntreprises_(ss) {
-  var d = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+  var d = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
   var C = _adrColsLecture_(d[0]), g = {};
   for (var i = 1; i < d.length; i++) {
     var id = String(d[i][1] || "").trim().toUpperCase(); if (!id) continue;
@@ -70,8 +70,8 @@ function _rdvReferents_(ss, annee) {
   return out;
 }
 
-function handleGetRdv(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetRdv_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var annee = String(p.annee || _ckAnneeCourante_());
     var etus = _vsuEtudiants_(ss), ents = _vsuEntreprises_(ss), visites = _rdvLire_(ss), refs = _rdvReferents_(ss, annee);
@@ -93,15 +93,15 @@ function handleGetRdv(p, ss) {
     var affiches = {}; liste.forEach(function (x) { affiches[x.id] = 1; });
     visites = visites.filter(function (v) { return affiches[v.etuId]; });
     visites.forEach(function (v) { delete v.row; });
-    return createJsonResponse({ success: true, annee: annee, annees: Object.keys(annees).sort().reverse(), etudiants: liste, visites: visites,
+    return createJsonResponse_({ success: true, annee: annee, annees: Object.keys(annees).sort().reverse(), etudiants: liste, visites: visites,
       equipe: equipe, peutSuivre: _vsuAdmin_(p), envois: _rdvEnvois_(ss, annee),
       liens: _rdvResponsables_(ss).filter(function (r) { return r.lien; }).map(function (r) { return r.email || r.nom; }) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Crée / modifie / retire un RDV. */
-function handleSaveRdv(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveRdv_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -112,8 +112,8 @@ function handleSaveRdv(p, ss) {
       for (var i = 1; i < d.length; i++) if (String(d[i][0]) === String(v.id)) {
         if (v.archiver) {
           ws.getRange(i + 1, 19, 1, 2).setValues([[now, "Oui"]]);
-          logAction(par, p.vieScRole || "", "Suppression", "Vie scolaire — Suivi des RDV", String(v.id), "RDV retiré : " + d[i][3] + " (" + d[i][6] + ", " + _vsuIso_(d[i][11]) + ")");
-          return createJsonResponse({ success: true });
+          logAction_(par, p.vieScRole || "", "Suppression", "Vie scolaire — Suivi des RDV", String(v.id), "RDV retiré : " + d[i][3] + " (" + d[i][6] + ", " + _vsuIso_(d[i][11]) + ")");
+          return createJsonResponse_({ success: true });
         }
         var row = d[i].slice(0, RDV_HEADERS.length);
         while (row.length < RDV_HEADERS.length) row.push("");
@@ -128,14 +128,14 @@ function handleSaveRdv(p, ss) {
         row[18] = now;
         ws.getRange(i + 1, 1, 1, RDV_HEADERS.length).setValues([row]);
         ws.getRange(i + 1, 11, 1, 2).setNumberFormat("@").setValues([[_vsuIso_(row[10]), _vsuIso_(row[11])]]);
-        logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", String(v.id), "RDV modifié : " + row[3] + " — " + (row[8] || "visiteur ?") + " le " + _vsuIso_(row[11]));
-        return createJsonResponse({ success: true, id: String(v.id) });
+        logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", String(v.id), "RDV modifié : " + row[3] + " — " + (row[8] || "visiteur ?") + " le " + _vsuIso_(row[11]));
+        return createJsonResponse_({ success: true, id: String(v.id) });
       }
-      return createJsonResponse({ success: false, message: "RDV introuvable." });
+      return createJsonResponse_({ success: false, message: "RDV introuvable." });
     }
-    if (!v.etuId) return createJsonResponse({ success: false, message: "Étudiant manquant." });
+    if (!v.etuId) return createJsonResponse_({ success: false, message: "Étudiant manquant." });
     var e = _vsuEtudiants_(ss).filter(function (x) { return x.id === String(v.etuId); })[0];
-    if (!e) return createJsonResponse({ success: false, message: "Étudiant introuvable." });
+    if (!e) return createJsonResponse_({ success: false, message: "Étudiant introuvable." });
     var ents = _vsuEntreprises_(ss), ent = e.idEnt ? ents[e.idEnt.toUpperCase()] : null;
     if (v.entId && ents[String(v.entId).toUpperCase()]) ent = ents[String(v.entId).toUpperCase()];
     var id = "RDV" + now.getTime();
@@ -146,23 +146,23 @@ function handleSaveRdv(p, ss) {
       cv.nom, String(v.visiteurEmail || "").trim() || cv.email, "", "", date ? "Planifié" : "À planifier", JSON.stringify(hist), String(v.commentaire || ""), "Saisie", now, par, now, "",
       v.precision !== undefined ? String(v.precision || "").trim() : cv.precision]);
     ws.getRange(ws.getLastRow(), 11, 1, 2).setNumberFormat("@").setValues([[date, date]]);
-    logAction(par, p.vieScRole || "", "Création", "Vie scolaire — Suivi des RDV", id, "RDV " + (date ? "pris le " + date : "à planifier") + " : " + (e.prenom + " " + e.nom).trim() + " chez " + (ent ? ent.nom : "?") + " — visiteur " + (v.visiteur || "?"));
-    return createJsonResponse({ success: true, id: id });
-  } catch (err) { return createJsonResponse({ success: false, message: err.toString() }); }
+    logAction_(par, p.vieScRole || "", "Création", "Vie scolaire — Suivi des RDV", id, "RDV " + (date ? "pris le " + date : "à planifier") + " : " + (e.prenom + " " + e.nom).trim() + " chez " + (ent ? ent.nom : "?") + " — visiteur " + (v.visiteur || "?"));
+    return createJsonResponse_({ success: true, id: id });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 /** Suivi (profils Super-admin / Administratif) : Honoré, Reporté (avec date), Annulé, Autre, Planifié. */
-function handleStatutRdv(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif (suivi des RDV)." });
+function handleStatutRdv_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif (suivi des RDV)." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     var statut = String(p.statut || "");
-    if (["Planifié", "Honoré", "Reporté", "Annulé", "Autre"].indexOf(statut) === -1) return createJsonResponse({ success: false, message: "Statut inconnu." });
+    if (["Planifié", "Honoré", "Reporté", "Annulé", "Autre"].indexOf(statut) === -1) return createJsonResponse_({ success: false, message: "Statut inconnu." });
     var dateReport = /^\d{4}-\d{2}-\d{2}$/.test(String(p.dateReport || "")) ? String(p.dateReport) : "";
-    if (statut === "Reporté" && !dateReport) return createJsonResponse({ success: false, message: "Indiquez la nouvelle date du RDV." });
-    if (statut === "Autre" && !String(p.commentaire || "").trim()) return createJsonResponse({ success: false, message: "Précisez ce qui s'est passé." });
+    if (statut === "Reporté" && !dateReport) return createJsonResponse_({ success: false, message: "Indiquez la nouvelle date du RDV." });
+    if (statut === "Autre" && !String(p.commentaire || "").trim()) return createJsonResponse_({ success: false, message: "Précisez ce qui s'est passé." });
     var ws = _rdvSheet_(ss), d = ws.getDataRange().getValues(), now = new Date(), par = String(p.nomAuteur || p.emailAuteur || "");
     for (var i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.id)) {
       var h = []; try { h = JSON.parse(String(d[i][13] || "[]")); } catch (e) { h = []; }
@@ -173,26 +173,26 @@ function handleStatutRdv(p, ss) {
       ws.getRange(i + 1, 12).setNumberFormat("@").setValue(nouvelleDate);
       if (p.commentaire) ws.getRange(i + 1, 15).setValue(String(d[i][14] ? d[i][14] + "\n" : "") + Utilities.formatDate(now, "Europe/Paris", "dd/MM/yyyy") + " — " + statut + " : " + p.commentaire);
       ws.getRange(i + 1, 19).setValue(now);
-      logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", String(p.id),
+      logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", String(p.id),
         "RDV " + statut.toLowerCase() + (statut === "Reporté" ? " au " + dateReport : "") + " : " + d[i][3] + " chez " + d[i][6] + " (prévu le " + avant + ")" + (p.commentaire ? " — " + p.commentaire : ""));
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "RDV introuvable." });
-  } catch (err) { return createJsonResponse({ success: false, message: err.toString() }); }
+    return createJsonResponse_({ success: false, message: "RDV introuvable." });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 /** Responsable des visites d'un étudiant pour l'année (saisi ou repris de Charlemagne). */
-function handleSaveReferentRdv(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveReferentRdv_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var annee = String(p.annee || _ckAnneeCourante_()), ids = Array.isArray(p.etuIds) ? p.etuIds.map(String) : [String(p.etuId || "")];
     var c = _rdvCanon_(p.nom || "", _rdvCtx_(ss)), prec = p.precision !== undefined ? String(p.precision || "").trim() : c.precision;
     var n = _rdvEcrireReferents_(ss, annee, ids.map(function (id) { return { etuId: id, nom: c.nom, email: String(p.email || "").trim() || c.email, precision: prec }; }), "Saisie", String(p.nomAuteur || p.emailAuteur || ""));
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", ids.length === 1 ? ids[0] : "RDV_REFERENTS",
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", ids.length === 1 ? ids[0] : "RDV_REFERENTS",
       "Responsable visite " + annee + " : " + (p.nom || "(retiré)") + " pour " + ids.length + " étudiant(s)");
-    return createJsonResponse({ success: true, n: n });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, n: n });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 function _rdvEcrireReferents_(ss, annee, items, source, par) {
   var refs = _rdvReferents_(ss, annee), ws = _vsxSheet_(ss, "RDV_REFERENTS", RDV_REF_HEADERS), now = new Date(), n = 0, ajout = [];
@@ -268,21 +268,21 @@ function _rdvImporterCharl_(ss, lignes, par) {
   return stats;
 }
 /** Re-synchronise depuis le dernier import Charlemagne (feuille CHARLEMAGNE_IMPORT). */
-function handleImporterRdvCharlemagne(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleImporterRdvCharlemagne_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     var ws = ss.getSheetByName("CHARLEMAGNE_IMPORT");
-    if (!ws || ws.getLastRow() < 3) return createJsonResponse({ success: false, message: "Aucun import Charlemagne : importez d'abord le fichier dans « Contrôle Charlemagne »." });
+    if (!ws || ws.getLastRow() < 3) return createJsonResponse_({ success: false, message: "Aucun import Charlemagne : importez d'abord le fichier dans « Contrôle Charlemagne »." });
     var d = ws.getDataRange().getValues(), h = d[1].map(String);
-    if (h.indexOf("visites") === -1) return createJsonResponse({ success: false, message: "Le dernier import Charlemagne date d'avant le suivi des RDV : réimportez le fichier dans « Contrôle Charlemagne »." });
+    if (h.indexOf("visites") === -1) return createJsonResponse_({ success: false, message: "Le dernier import Charlemagne date d'avant le suivi des RDV : réimportez le fichier dans « Contrôle Charlemagne »." });
     var lignes = d.slice(2).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = String(r[i] == null ? "" : r[i]); }); return o; });
     var S = _rdvImporterCharl_(ss, lignes, String(p.nomAuteur || p.emailAuteur || ""));
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
       "Reprise Charlemagne : " + S.lignesAvecVisite + " étudiant(s) avec une colonne visite, " + S.responsables + " responsable(s), " + S.visites + " visite(s) créée(s), " + S.nonRapproches + " non rapproché(s)");
-    return createJsonResponse({ success: true, stats: S });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, stats: S });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -317,18 +317,18 @@ function _dirTokens_(t) {
   return _vsuNorm_(String(t || "").replace(/^\s*x\s+/i, "")).split(" ").filter(function (w) { return w.length >= 2; });
 }
 
-function handleGetComparatifDirecteurs(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetComparatifDirecteurs_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var sid = PropertiesService.getScriptProperties().getProperty("DIR_SHEET_ID") || DIR_SHEET_ID_DEFAUT;
     var book;
     try { book = SpreadsheetApp.openById(sid); }
-    catch (eO) { return createJsonResponse({ success: false, message: "Impossible d'ouvrir le classeur des directeurs (" + eO.message + "). Partagez-le en lecture avec m.mokhtari@hecg.fr." }); }
+    catch (eO) { return createJsonResponse_({ success: false, message: "Impossible d'ouvrir le classeur des directeurs (" + eO.message + "). Partagez-le en lecture avec m.mokhtari@hecg.fr." }); }
     var annee = _ckAnneeCourante_();
     var tous = book.getSheets().map(function (s) { return s.getName(); });
     var choix = Array.isArray(p.onglets) && p.onglets.length ? p.onglets.map(String)
       : tous.filter(function (n) { return n.indexOf(annee) !== -1 && !/initiaux/i.test(n); });
-    if (!choix.length) return createJsonResponse({ success: true, onglets: tous, choisis: [], message: "Aucun onglet pour " + annee + " : choisissez-les dans la liste." });
+    if (!choix.length) return createJsonResponse_({ success: true, onglets: tous, choisis: [], message: "Aucun onglet pour " + annee + " : choisissez-les dans la liste." });
 
     // 1. Lecture du classeur (valeurs affichées + couleurs de fond)
     var cases = [], couleursAutres = {};
@@ -413,10 +413,10 @@ function handleGetComparatifDirecteurs(p, ss) {
     var parClasse = {};
     dirPresents.forEach(function (k) { var c = (k.campus ? k.campus.slice(0, 3).toUpperCase() + " · " : "") + k.classeDir; parClasse[c] = parClasse[c] || { classe: c, dir: 0, dirVert: 0, crm: 0, crmAlt: 0 }; parClasse[c].dir++; if (k.vert) parClasse[c].dirVert++;
       if (k.etu && k.etu.inscrit) { parClasse[c].crm++; if (_vsuAlternant_(k.etu)) parClasse[c].crmAlt++; } });
-    return createJsonResponse({ success: true, onglets: tous, choisis: choix, annee: annee, stats: stats, lecture1: L1, lecture2: L2,
+    return createJsonResponse_({ success: true, onglets: tous, choisis: choix, annee: annee, stats: stats, lecture1: L1, lecture2: L2,
       parClasse: Object.keys(parClasse).sort().map(function (c) { return parClasse[c]; }),
       couleursAutres: couleursAutres, url: "https://docs.google.com/spreadsheets/d/" + sid + "/edit" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ═══════════════════════════ 3. INSCRIPTIONS AUX EXAMENS OFFICIELS ═══════════════════════════
@@ -445,8 +445,8 @@ function _exDocs_(ss, session) {
   return out;
 }
 
-function handleGetExamens(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetExamens_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var courante = _ckAnneeCourante_(), session = String(p.session || courante);
     var X = _exRows_(ss, session), docs = _exDocs_(ss, session), etus = _vsuEtudiants_(ss), byId = {};
@@ -465,17 +465,17 @@ function handleGetExamens(p, ss) {
     });
     var ref = {};
     try {
-      var dR = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
+      var dR = getSheetSafe_(ss, "Referentiel_matieres").getDataRange().getValues();
       for (var i = 1; i < dR.length; i++) { var dip = String(dR[i][0] || "").trim(), mat = String(dR[i][1] || "").trim(); if (dip && mat) (ref[dip] = ref[dip] || []).push(mat); }
     } catch (eR) {}
     var sessions = X.sessions.concat([courante]).filter(function (a, i, arr) { return arr.indexOf(a) === i; }).sort().reverse();
-    return createJsonResponse({ success: true, session: session, sessions: sessions, etudiants: liste, epreuvesRef: ref });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, session: session, sessions: sessions, etudiants: liste, epreuvesRef: ref });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /** Met à jour l'inscription d'un ou plusieurs étudiants : inscrit, épreuves, n° candidat, commentaire. */
-function handleSaveExamen(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveExamen_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -499,10 +499,10 @@ function handleSaveExamen(p, ss) {
       noms.push(v[2]);
     });
     var quoi = ch.inscrit !== undefined ? (ch.inscrit ? "inscription enregistrée" : "inscription annulée") : ch.epreuves !== undefined ? "épreuves : " + (ch.epreuves || []).join(", ") : "fiche mise à jour";
-    logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Examens officiels", ids.length === 1 ? ids[0] : "EXAMENS " + session,
+    logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Examens officiels", ids.length === 1 ? ids[0] : "EXAMENS " + session,
       "Session " + session + " — " + quoi + " — " + (noms.length > 6 ? noms.length + " étudiants" : noms.join(", ")));
-    return createJsonResponse({ success: true });
-  } catch (err) { return createJsonResponse({ success: false, message: err.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (err) { return createJsonResponse_({ success: false, message: err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -518,12 +518,12 @@ function _exDossier_(session, etudiant) {
   return sub(sub(root, "Session " + session), String(etudiant || "Sans nom").replace(/[\\/:*?"<>|]/g, " ").trim());
 }
 /** Dépose un justificatif d'inscription : l'état « Justificatif OK » devient automatique. */
-function handleUploadExamDoc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleUploadExamDoc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
-    if (!p.etuId || !p.data) return createJsonResponse({ success: false, message: "Fichier ou étudiant manquant." });
+    if (!p.etuId || !p.data) return createJsonResponse_({ success: false, message: "Fichier ou étudiant manquant." });
     var session = String(p.session || _ckAnneeCourante_());
     var e = _vsuEtudiants_(ss).filter(function (x) { return x.id === String(p.etuId); })[0] || { prenom: "", nom: String(p.etuId) };
     var nomEtu = (e.prenom + " " + e.nom).trim();
@@ -532,22 +532,22 @@ function handleUploadExamDoc(p, ss) {
     var file = _exDossier_(session, nomEtu).createFile(Utilities.newBlob(Utilities.base64Decode(String(p.data)), String(p.mimeType || "application/octet-stream"), nomFichier));
     var ws = _vsxSheet_(ss, "EXAMENS_DOCS", EXAMDOC_HEADERS), id = "EXD" + Date.now(), par = String(p.nomAuteur || p.emailAuteur || "");
     ws.appendRow([id, session, String(p.etuId), nomFichier, file.getId(), file.getUrl(), String(p.commentaire || ""), par, new Date(), ""]);
-    logAction(par, p.vieScRole || "", "Création", "Vie scolaire — Examens officiels", String(p.etuId), "Justificatif d'inscription " + session + " déposé pour " + nomEtu + " : " + orig);
-    return createJsonResponse({ success: true, doc: { id: id, nom: nomFichier, url: file.getUrl(), commentaire: String(p.commentaire || ""), par: par, le: _vsuIso_(new Date()) } });
-  } catch (err) { return createJsonResponse({ success: false, message: "Dépôt impossible : " + err.toString() }); }
+    logAction_(par, p.vieScRole || "", "Création", "Vie scolaire — Examens officiels", String(p.etuId), "Justificatif d'inscription " + session + " déposé pour " + nomEtu + " : " + orig);
+    return createJsonResponse_({ success: true, doc: { id: id, nom: nomFichier, url: file.getUrl(), commentaire: String(p.commentaire || ""), par: par, le: _vsuIso_(new Date()) } });
+  } catch (err) { return createJsonResponse_({ success: false, message: "Dépôt impossible : " + err.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
-function handleArchiveExamDoc(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleArchiveExamDoc_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var ws = _vsxSheet_(ss, "EXAMENS_DOCS", EXAMDOC_HEADERS), d = ws.getDataRange().getValues();
     for (var i = 1; i < d.length; i++) if (String(d[i][0]) === String(p.id)) {
       ws.getRange(i + 1, 10).setValue("Oui");
-      logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", "Vie scolaire — Examens officiels", String(d[i][2]), "Justificatif retiré : " + d[i][3]);
-      return createJsonResponse({ success: true });
+      logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", "Vie scolaire — Examens officiels", String(d[i][2]), "Justificatif retiré : " + d[i][3]);
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Document introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Document introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ═══════════════════════════ 1 bis. RDV : PARAMÈTRES, ENVOI DU LIEN DE PRISE DE RDV, ANALYSE ═══════════════════════════
@@ -612,18 +612,18 @@ function _rdvEnvois_(ss, annee) {
   return out;
 }
 
-function handleGetRdvParams(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetRdvParams_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var equipe = _vsxRef_(ss).personnel.filter(function (x) { return x.email; });
     var liens = {}; _rdvResponsables_(ss).forEach(function (r) { liens[r.email || _vsuNorm_(r.nom)] = r.lien; });
     var quota = null; try { quota = MailApp.getRemainingDailyQuota(); } catch (eQ) {}
-    return createJsonResponse({ success: true, modele: _rdvModele_(), modeleDefaut: RDV_MODELE_DEFAUT, variables: RDV_VARIABLES, quota: quota, rappelActif: _rdvRappelActif_(), copies: _rdvCopies_(),
+    return createJsonResponse_({ success: true, modele: _rdvModele_(), modeleDefaut: RDV_MODELE_DEFAUT, variables: RDV_VARIABLES, quota: quota, rappelActif: _rdvRappelActif_(), copies: _rdvCopies_(),
       responsables: equipe.map(function (x) { return { email: x.email, nom: x.nom, role: x.role, lien: liens[x.email] || liens[_vsuNorm_(x.nom)] || "" }; }) });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
-function handleSaveRdvParams(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleSaveRdvParams_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   try {
     var par = String(p.nomAuteur || p.emailAuteur || ""), now = new Date(), modifs = [];
     if (Array.isArray(p.responsables)) {
@@ -659,17 +659,17 @@ function handleSaveRdvParams(p, ss) {
         modifs.push("modèle de mail modifié");
       }
     }
-    if (modifs.length) logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_RESPONSABLES", "Paramètres RDV : " + modifs.join(" ; "));
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    if (modifs.length) logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_RESPONSABLES", "Paramètres RDV : " + modifs.join(" ; "));
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Prépare les mails (aperçu et envoi utilisent exactement le même calcul)
 function _rdvPreparerMails_(ss, annee, etuIds, cible) {
   var etus = {}; _vsuEtudiants_(ss).forEach(function (e) { etus[e.id] = e; });
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), tuteur = {};
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), tuteur = {};
   for (var i = 1; i < dE.length; i++) if (dE[i][0]) tuteur[String(dE[i][0]).trim()] = String(dE[i][12] || "").trim();
-  var dP = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues(), contacts = {}, parIdContact = {};
+  var dP = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues(), contacts = {}, parIdContact = {};
   for (var j = 1; j < dP.length; j++) {
     var idEnt = String(dP[j][1] || "").trim().toUpperCase(); if (!idEnt) continue;
     var c = { id: String(dP[j][0] || "").trim(), nom: (String(dP[j][4] || "") + " " + String(dP[j][3] || "")).trim(), email: String(dP[j][6] || "").trim() || String(dP[j][8] || "").trim(),
@@ -713,17 +713,17 @@ function _rdvHtml_(txt) {
   h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#1A4E8A;font-weight:bold">$1</a>');
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#1f2937">' + h.replace(/\n/g, "<br>") + "</div>";
 }
-function handlePreviewMailsRdv(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handlePreviewMailsRdv_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   try {
     var annee = String(p.annee || _ckAnneeCourante_());
     var items = _rdvPreparerMails_(ss, annee, (p.etuIds || []).map(String), String(p.cible || "ma"));
     var quota = null; try { quota = MailApp.getRemainingDailyQuota(); } catch (eQ) {}
-    return createJsonResponse({ success: true, items: items, quota: quota });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, items: items, quota: quota });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
-function handleSendMailsRdv(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleSendMailsRdv_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -731,17 +731,17 @@ function handleSendMailsRdv(p, ss) {
     var modifs = p.modifs && typeof p.modifs === "object" ? p.modifs : {};
     var items = _rdvPreparerMails_(ss, annee, (p.etuIds || []).map(String), String(p.cible || "ma")).filter(function (x) { return !x.bloquant; })
       .map(function (x) { return _rdvAppliquerModif_(x, modifs[x.etuId]); });
-    if (!items.length) return createJsonResponse({ success: false, message: "Aucun mail envoyable dans la sélection." });
+    if (!items.length) return createJsonResponse_({ success: false, message: "Aucun mail envoyable dans la sélection." });
     if (p.test) {   // mail de test : le 1er mail de la sélection, envoyé uniquement à la personne connectée
       var t = items[0], dest = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(p.emailAuteur || "")) ? String(p.emailAuteur) : "polepedagogique@hecg.fr";
       var avert = "[MAIL DE TEST — destinataire(s) réel(s) : " + t.destinataires.map(function (c) { return (c.nom ? c.nom + " " : "") + "<" + c.email + ">"; }).join(", ") + (t.cc.length ? " ; copie : " + t.cc.join(", ") : "") + (t.modifie ? " ; mail retouché à la main" : "") + "]\n\n";
       MailApp.sendEmail({ to: dest, subject: "[TEST] " + t.objet, body: avert + t.corps, htmlBody: _rdvHtml_(avert + t.corps), name: RDV_EXPEDITEUR });
-      logAction(par, p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_ENVOIS", "Mail de test du lien de RDV envoyé à " + dest + " (exemple : " + t.etudiant + ", responsable " + t.responsable + ")");
-      return createJsonResponse({ success: true, test: true, a: dest, exemple: t.etudiant });
+      logAction_(par, p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_ENVOIS", "Mail de test du lien de RDV envoyé à " + dest + " (exemple : " + t.etudiant + ", responsable " + t.responsable + ")");
+      return createJsonResponse_({ success: true, test: true, a: dest, exemple: t.etudiant });
     }
     var quota = MailApp.getRemainingDailyQuota();
     var nbDest = items.reduce(function (s, x) { return s + x.destinataires.length + (x.cc || []).length; }, 0);
-    if (nbDest > quota) return createJsonResponse({ success: false, message: "Quota d'envoi du jour insuffisant (" + quota + " restants pour " + nbDest + " destinataires). Réduisez la sélection." });
+    if (nbDest > quota) return createJsonResponse_({ success: false, message: "Quota d'envoi du jour insuffisant (" + quota + " restants pour " + nbDest + " destinataires). Réduisez la sélection." });
     var ws = _vsxSheet_(ss, "RDV_ENVOIS", RDV_ENVOI_HEADERS), lignes = [], echecs = [], now = new Date();
     items.forEach(function (x) {
       try {
@@ -753,11 +753,11 @@ function handleSendMailsRdv(p, ss) {
       } catch (eS) { echecs.push(x.etudiant + " : " + eS.message); }
     });
     if (lignes.length) ws.getRange(ws.getLastRow() + 1, 1, lignes.length, RDV_ENVOI_HEADERS.length).setValues(lignes);
-    logAction(par, p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_ENVOIS",
+    logAction_(par, p.vieScRole || "", "Action", "Vie scolaire — Suivi des RDV", "RDV_ENVOIS",
       "Envoi du lien de prise de RDV (" + (p.cible === "tous" ? "tous les contacts" : "maîtres d'apprentissage") + ") : " + lignes.length + " mail(s) envoyé(s)" + (echecs.length ? ", " + echecs.length + " échec(s)" : "")
       + " — " + lignes.slice(0, 30).map(function (l) { return l[3] + " → " + l[4]; }).join(" ; "));
-    return createJsonResponse({ success: true, envoyes: lignes.length, echecs: echecs });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, envoyes: lignes.length, echecs: echecs });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -809,8 +809,8 @@ function _altAuto_() {
   try { _altReleve_(SpreadsheetApp.openById(RDV_SS_ID)); } finally { lock.releaseLock(); }
 }
 
-function handleGetRdvAnalyse(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetRdvAnalyse_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     var annee = String(p.annee || _ckAnneeCourante_());
     var props = PropertiesService.getScriptProperties();
@@ -820,8 +820,8 @@ function handleGetRdvAnalyse(p, ss) {
     if (wsM && wsM.getLastRow() > 1) wsM.getDataRange().getValues().slice(1).forEach(function (r) {
       if (r[0] instanceof Date && r[0] >= debut && r[0] <= fin) mv.push({ date: _vsuIso_(r[0]), etuId: String(r[1]), etudiant: String(r[2]), classe: String(r[3]), type: String(r[4]), avant: String(r[5]), apres: String(r[6]), source: String(r[7]) });
     });
-    return createJsonResponse({ success: true, annee: annee, mouvements: mv, suiviDepuis: props.getProperty("ALT_SUIVI_DEPUIS") || "", dernierReleve: props.getProperty("ALT_RELEVE_JOUR") || "" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, annee: annee, mouvements: mv, suiviDepuis: props.getProperty("ALT_SUIVI_DEPUIS") || "", dernierReleve: props.getProperty("ALT_RELEVE_JOUR") || "" });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Harmonisation des noms de visiteurs (« nico », « Nico », « Nico à sa demande » → un seul nom) ──
@@ -872,8 +872,8 @@ function _rdvCanon_(raw, ctx) {
 function _rdvJoindre_(a, b) { a = String(a || "").trim(); b = String(b || "").trim(); if (!a) return b; if (!b || a.toLowerCase().indexOf(b.toLowerCase()) !== -1) return a; return a + " ; " + b; }
 
 /** Aperçu (appliquer absent) ou application de l'harmonisation des noms de visiteurs / responsables. */
-function handleHarmoniserVisiteurs(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleHarmoniserVisiteurs_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -909,10 +909,10 @@ function handleHarmoniserVisiteurs(p, ss) {
       }
     }
     var liste = Object.keys(groupes).map(function (k) { return groupes[k]; }).sort(function (a, b) { return a.nom.localeCompare(b.nom) || a.brut.localeCompare(b.brut); });
-    if (p.appliquer) logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
+    if (p.appliquer) logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
       "Harmonisation des noms de visiteurs : " + modV + " RDV et " + modR + " responsable(s) mis à jour — " + liste.filter(function (g) { return g.brut !== g.nom; }).slice(0, 40).map(function (g) { return "« " + g.brut + " » → " + g.nom + (g.precision ? " [" + g.precision + "]" : ""); }).join(" ; "));
-    return createJsonResponse({ success: true, groupes: liste, equipe: ctx.equipe.map(function (q) { return { nom: q.nom, email: q.email }; }), modifies: { rdv: modV, responsables: modR } });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, groupes: liste, equipe: ctx.equipe.map(function (q) { return { nom: q.nom, email: q.email }; }), modifies: { rdv: modV, responsables: modR } });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -927,13 +927,13 @@ function _rdvIsoImport_(v) {
   if (m) { var y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return y + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2); }
   return "?";
 }
-function handleImporterRdvExcel(p, ss) {
-  if (!_vsuAdmin_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleImporterRdvExcel_(p, ss) {
+  if (!_vsuAdmin_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
     var lignes = []; try { lignes = typeof p.lignes === "string" ? JSON.parse(p.lignes) : (p.lignes || []); } catch (e) { lignes = []; }
-    if (!lignes.length) return createJsonResponse({ success: false, message: "Le fichier ne contient aucune ligne exploitable." });
+    if (!lignes.length) return createJsonResponse_({ success: false, message: "Le fichier ne contient aucune ligne exploitable." });
     var annee = String(p.annee || _ckAnneeCourante_()), ctx = _rdvCtx_(ss), par = String(p.nomAuteur || p.emailAuteur || ""), now = new Date();
     var ws = _vsuEntete_(_rdvSheet_(ss), RDV_HEADERS), d = ws.getDataRange().getValues(), parId = {};
     for (var i = 1; i < d.length; i++) if (d[i][0] && String(d[i][19]) !== "Oui") parId[String(d[i][0])] = { row: i + 1, v: d[i] };
@@ -980,7 +980,7 @@ function handleImporterRdvExcel(p, ss) {
         visiteur: cn.nom, email: cn.email, precision: l.precision !== undefined ? String(l.precision || "").trim() : cn.precision, commentaire: String(l.commentaire || "").trim() });
     });
     if (!p.appliquer) {
-      return createJsonResponse({ success: true, apercu: true, modifs: modifs.map(function (m) { return { id: m.id, etudiant: m.etudiant, changements: m.changements }; }), creations: creations, refModifs: refModifs, erreurs: erreurs });
+      return createJsonResponse_({ success: true, apercu: true, modifs: modifs.map(function (m) { return { id: m.id, etudiant: m.etudiant, changements: m.changements }; }), creations: creations, refModifs: refModifs, erreurs: erreurs });
     }
     var horo = Utilities.formatDate(now, "Europe/Paris", "yyyy-MM-dd HH:mm");
     modifs.forEach(function (m) {
@@ -1001,11 +1001,11 @@ function handleImporterRdvExcel(p, ss) {
       ws.getRange(r0, 1, rows.length, RDV_HEADERS.length).setValues(rows);
     }
     if (refModifs.length) _rdvEcrireReferents_(ss, annee, refModifs, "Saisie", par + " (import Excel)");
-    logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
+    logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
       "Import Excel « " + String(p.fichier || "").slice(0, 80) + " » : " + modifs.length + " RDV modifié(s), " + creations.length + " créé(s), " + refModifs.length + " responsable(s) mis à jour"
       + (erreurs.length ? ", " + erreurs.length + " ligne(s) ignorée(s)" : "") + " — " + modifs.slice(0, 20).map(function (m) { return m.etudiant + " (" + m.changements.map(function (c) { return c.champ + " → " + c.apres; }).join(", ") + ")"; }).join(" ; "));
-    return createJsonResponse({ success: true, modifies: modifs.length, crees: creations.length, responsables: refModifs.length, erreurs: erreurs });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, modifies: modifs.length, crees: creations.length, responsables: refModifs.length, erreurs: erreurs });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -1047,14 +1047,14 @@ function _rdvAutoDrapeaux_(ss, annee, liste, visites, drap) {
   if (aSupprimer.length || ajout.length) console.log("Drapeaux auto : " + aSupprimer.length + " retiré(s) (ancienne règle), " + ajout.length + " posé(s)");
 }
 /** Pose / modifie / lève un drapeau (un ou plusieurs étudiants) ; niveau vide = lever ; commentaire seul possible. */
-function handleSaveDrapeauRdv(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveDrapeauRdv_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     var annee = String(p.annee || _ckAnneeCourante_()), ids = (Array.isArray(p.etuIds) ? p.etuIds : [p.etuId]).map(String).filter(Boolean);
     var niveau = String(p.niveau || ""), lever = niveau === "" || niveau === "lever";
-    if (!lever && RDV_NIVEAUX.indexOf(niveau) === -1) return createJsonResponse({ success: false, message: "Niveau inconnu." });
+    if (!lever && RDV_NIVEAUX.indexOf(niveau) === -1) return createJsonResponse_({ success: false, message: "Niveau inconnu." });
     var ws = _vsxSheet_(ss, "RDV_DRAPEAUX", RDV_DRAP_HEADERS), drap = _rdvDrapeaux_(ss, annee), now = new Date(), par = String(p.nomAuteur || p.emailAuteur || ""), ajout = [];
     var com = p.commentaire !== undefined ? String(p.commentaire || "").trim() : null;
     ids.forEach(function (id) {
@@ -1068,10 +1068,10 @@ function handleSaveDrapeauRdv(p, ss) {
       } else if (!lever) ajout.push([annee, id, niveau, com || "", now, par, "", "", now]);
     });
     if (ajout.length) ws.getRange(ws.getLastRow() + 1, 1, ajout.length, RDV_DRAP_HEADERS.length).setValues(ajout);
-    logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", ids.length === 1 ? ids[0] : "RDV_DRAPEAUX",
+    logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Suivi des RDV", ids.length === 1 ? ids[0] : "RDV_DRAPEAUX",
       (lever ? "Drapeau levé" : "Drapeau " + niveau.toLowerCase()) + " pour " + ids.length + " étudiant(s)" + (com ? " — " + com : ""));
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -1126,7 +1126,7 @@ function _rdvEnvoyerRappels_(ss) {
       envoyes++;
     } catch (eS) { sans.push(v.etudiant + " : " + eS.message); }
   });
-  if (envoyes || sans.length) logAction("Système", "Auto", "Action", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
+  if (envoyes || sans.length) logAction_("Système", "Auto", "Action", "Vie scolaire — Suivi des RDV", "RDV_VISITES",
     "Rappels J-3 aux étudiants : " + envoyes + " envoyé(s)" + (sans.length ? " — non envoyés : " + sans.join(" ; ") : ""));
   return { envoyes: envoyes, nonEnvoyes: sans };
 }

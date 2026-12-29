@@ -33,10 +33,10 @@ function _presAnnuaire_(ss) {
   return out;
 }
 
-function handleGetPresence(p, ss) {
+function handleGetPresence_(p, ss) {
   try {
     var s = __TRACE_SESSION__ || {};
-    if (!s.email || s.role === "Etudiant") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!s.email || s.role === "Etudiant") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var c = CacheService.getScriptCache(), now = Date.now(), moi = String(s.email).toLowerCase();
     var map = {}; try { map = JSON.parse(c.get("presence_v1") || "{}") || {}; } catch (e) { map = {}; }
     map[moi] = { nom: s.nom || moi, role: s.vieScRole || s.role || "", page: String(p.page || "").slice(0, 60), module: String(p.module || "").slice(0, 60), detail: String(p.detail || "").slice(0, 80), ts: now };
@@ -55,6 +55,6 @@ function handleGetPresence(p, ss) {
         return { email: x.email, nom: x.nom, fonction: x.fonction, enLigne: !!map[x.email], vuLe: vu[x.email] || x.derniere || "" };
       });
     } catch (eA) {}
-    return createJsonResponse({ success: true, autres: autres, annuaire: annuaire });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, autres: autres, annuaire: annuaire });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }

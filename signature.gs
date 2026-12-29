@@ -120,19 +120,19 @@ function _sigMembres_(ss) {
 var SIG_SAUV_HEADERS = ["Date", "Membre", "Adresse d'envoi", "Signature avant", "Signature après", "Bannière", "Par", "Action"];
 function _sigDate_(d) { try { return Utilities.formatDate(new Date(d), "Europe/Paris", "dd/MM/yyyy HH:mm"); } catch (e) { return String(d); } }
 
-function handleSignatureHecg(p, ss) {
-  if (!_fp2Autorise_(p)) return createJsonResponse({ success: false, message: "Module réservé à m.mokhtari@hecg.fr." });
+function handleSignatureHecg_(p, ss) {
+  if (!_fp2Autorise_(p)) return createJsonResponse_({ success: false, message: "Module réservé à m.mokhtari@hecg.fr." });
   try {
     var op = String(p.op || ""), props = PropertiesService.getScriptProperties(), par = String(p.nomAuteur || p.emailAuteur || "");
     if (op === "droits") {   // diagnostic : droits délégués au compte de service
       var sc = ["gmail.settings.basic", "gmail.settings.sharing", "contacts", "directory.readonly", "admin.directory.user.readonly", "admin.directory.user", "contacts.other.readonly"], out2 = {};
       sc.forEach(function (x) { try { _sigJeton_(FP2_MAITRE, "https://www.googleapis.com/auth/" + x); out2[x] = "oui"; } catch (eX) { out2[x] = "non"; } });
-      return createJsonResponse({ success: true, droits: out2 });
+      return createJsonResponse_({ success: true, droits: out2 });
     }
-    if (op === "etat") return createJsonResponse({ success: true, banniere: props.getProperty("SIG_BANNIERE") || "", cible: props.getProperty("SIG_CIBLE") || "" });
+    if (op === "etat") return createJsonResponse_({ success: true, banniere: props.getProperty("SIG_BANNIERE") || "", cible: props.getProperty("SIG_CIBLE") || "" });
     if (op === "apercu") {
       var lien = String(p.lien || "").trim();
-      if (!/^https?:\/\//i.test(lien)) return createJsonResponse({ success: false, message: "Collez le lien complet de l'image (https://…)." });
+      if (!/^https?:\/\//i.test(lien)) return createJsonResponse_({ success: false, message: "Collez le lien complet de l'image (https://…)." });
       var img = _sigUrlImage_(lien), alertes = [];
       if (img.driveId) {
         try { var f = DriveApp.getFileById(img.driveId), acc = f.getSharingAccess();
@@ -143,20 +143,20 @@ function handleSignatureHecg(p, ss) {
       var cible = _sigCible_(p.cible), moi = _sigLireMienne_(), A = _sigAnalyser_(moi.signature);
       var nouvelle = A.sans + _sigBloc_(img.url, A.largeur, cible);
       props.setProperty("SIG_BANNIERE", lien); props.setProperty("SIG_CIBLE", String(p.cible || "").trim());
-      logAction(par, p.roleAuteur || "", "Consultation", "Communication — Signature HECG", moi.email,
+      logAction_(par, p.roleAuteur || "", "Consultation", "Communication — Signature HECG", moi.email,
         "Aperçu de la bannière sur la signature de " + moi.email + " (aucune modification Gmail) — image : " + lien + " ; lien de la bannière : " + cible + " ; largeur " + A.largeur + " px ; " + A.anciennes.length + " ancienne(s) bannière(s) remplacée(s)");
-      return createJsonResponse({ success: true, email: moi.email, actuelle: moi.signature, nouvelle: nouvelle, imageUrl: img.url, largeur: A.largeur, cible: cible,
+      return createJsonResponse_({ success: true, email: moi.email, actuelle: moi.signature, nouvelle: nouvelle, imageUrl: img.url, largeur: A.largeur, cible: cible,
         anciennes: A.anciennes.length, alertes: alertes, vide: !moi.signature });
     }
     if (op === "membres") {
       var M = _sigMembres_(ss), wsS = ss.getSheetByName("SIGNATURES_SAUVEGARDE"), sauv = {};
       if (wsS && wsS.getLastRow() > 1) wsS.getRange(2, 1, wsS.getLastRow() - 1, 8).getValues().forEach(function (r) { if (r[1]) sauv[String(r[1]).toLowerCase()] = { le: _sigDate_(r[0]), action: String(r[7] || "") }; });
       M.membres.forEach(function (m) { m.dernier = sauv[m.email] || null; });
-      return createJsonResponse({ success: true, source: M.source, membres: M.membres, banniere: props.getProperty("SIG_BANNIERE") || "" });
+      return createJsonResponse_({ success: true, source: M.source, membres: M.membres, banniere: props.getProperty("SIG_BANNIERE") || "" });
     }
     if (op === "appliquer") {   // par lots de quelques membres (limite de 6 min d'Apps Script)
       var lienA = String(p.lien || props.getProperty("SIG_BANNIERE") || "").trim();
-      if (!/^https?:\/\//i.test(lienA)) return createJsonResponse({ success: false, message: "Aucune bannière définie : faites d'abord l'aperçu." });
+      if (!/^https?:\/\//i.test(lienA)) return createJsonResponse_({ success: false, message: "Aucune bannière définie : faites d'abord l'aperçu." });
       var cibleA = _sigCible_(p.cible), imgA = _sigUrlImage_(lienA), ws = _vsxSheet_(ss, "SIGNATURES_SAUVEGARDE", SIG_SAUV_HEADERS), res = [], lignes = [];
       (p.emails || []).slice(0, 8).forEach(function (em) {
         em = String(em).trim().toLowerCase();
@@ -172,22 +172,22 @@ function handleSignatureHecg(p, ss) {
         Utilities.sleep(250);
       });
       if (lignes.length) ws.getRange(ws.getLastRow() + 1, 1, lignes.length, SIG_SAUV_HEADERS.length).setValues(lignes);
-      logAction(par, p.roleAuteur || "", "Modification", "Communication — Signature HECG", lignes.length + " signature(s)",
+      logAction_(par, p.roleAuteur || "", "Modification", "Communication — Signature HECG", lignes.length + " signature(s)",
         "Bannière " + lienA + " (lien : " + cibleA + ") — " + res.map(function (x) { return x.email + " : " + x.statut + (x.statut === "ok" ? "" : " (" + x.detail + ")"); }).join(" ; "));
-      return createJsonResponse({ success: true, resultats: res });
+      return createJsonResponse_({ success: true, resultats: res });
     }
     if (op === "restaurer") {   // remet la signature d'avant la DERNIÈRE application de la bannière
       var em2 = String(p.email || "").trim().toLowerCase(), ws2 = ss.getSheetByName("SIGNATURES_SAUVEGARDE");
-      if (!ws2 || ws2.getLastRow() < 2) return createJsonResponse({ success: false, message: "Aucune sauvegarde." });
+      if (!ws2 || ws2.getLastRow() < 2) return createJsonResponse_({ success: false, message: "Aucune sauvegarde." });
       var d = ws2.getRange(2, 1, ws2.getLastRow() - 1, 8).getValues(), k = -1;
       for (var i = d.length - 1; i >= 0; i--) if (String(d[i][1]).toLowerCase() === em2 && d[i][7] === "Bannière appliquée") { k = i; break; }
-      if (k < 0) return createJsonResponse({ success: false, message: "Aucune sauvegarde pour " + em2 + "." });
+      if (k < 0) return createJsonResponse_({ success: false, message: "Aucune sauvegarde pour " + em2 + "." });
       var S2 = _sigLire_(em2);
       _sigEcrire_(S2, String(d[k][3]));
       ws2.appendRow([new Date(), em2, S2.email, S2.signature, String(d[k][3]), "", par, "Restaurée (sauvegarde du " + _sigDate_(d[k][0]) + ")"]);
-      logAction(par, p.roleAuteur || "", "Modification", "Communication — Signature HECG", em2, "Signature restaurée telle qu'avant la bannière (sauvegarde du " + _sigDate_(d[k][0]) + ")");
-      return createJsonResponse({ success: true });
+      logAction_(par, p.roleAuteur || "", "Modification", "Communication — Signature HECG", em2, "Signature restaurée telle qu'avant la bannière (sauvegarde du " + _sigDate_(d[k][0]) + ")");
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Opération inconnue : " + op });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }

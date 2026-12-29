@@ -1279,7 +1279,7 @@ function charlExporterCsv(){
 
           <!-- Zone preview / éditeur (permutable) -->
           <div class="flex-1 overflow-hidden flex flex-col relative">
-            <iframe id="relanceIframe" class="flex-1 w-full border-0" srcdoc="" style="min-height:0;"></iframe>
+            <iframe id="relanceIframe" sandbox="allow-popups allow-popups-to-escape-sandbox" class="flex-1 w-full border-0" srcdoc="" style="min-height:0;"></iframe>
             <textarea id="relanceEditor" class="hidden flex-1 w-full border-0 p-4 font-mono text-xs resize-none outline-none bg-gray-50" style="min-height:0;" placeholder="HTML du mail…" oninput="onRelanceEditorInput()"></textarea>
           </div>
 
@@ -5456,7 +5456,7 @@ async function openQDetailModal(){
     const comments = d.comments[commentKey]||[];
     if (comments.length) {
       html += `<div style="margin-top:0.5rem"><p style="font-size:0.7rem;font-weight:900;color:#9ca3af;text-transform:uppercase;margin-bottom:0.3rem">Commentaires libres (anonymes)</p>`
-            + comments.map(c=>`<p style="background:#f9fafb;border-radius:0.6rem;padding:0.5rem 0.75rem;font-size:0.8rem;color:#4b5563;margin-bottom:0.3rem">“${c}”</p>`).join('')
+            + comments.map(c=>`<p style="background:#f9fafb;border-radius:0.6rem;padding:0.5rem 0.75rem;font-size:0.8rem;color:#4b5563;margin-bottom:0.3rem">“${escTa(c)}”</p>`).join('')
             + `</div>`;
     }
   });
@@ -5524,7 +5524,7 @@ async function loadMails() {
     <span class="text-[10px] font-black uppercase mt-1 opacity-75 text-center">${c.label}</span>
   </div>`).join('');
 
-  const data = r.data || [];
+  const data = _mailSur(r.data || []);
   mailsData = data;
 
   if (!data.length) {
@@ -5561,6 +5561,8 @@ async function loadMails() {
   if (count) count.textContent = data.length + ' résultat' + (data.length > 1 ? 's' : '') + (data.length >= 500 ? ' (limité à 500)' : '');
 }
 
+// Journal des mails : tout texte est échappé avant affichage
+function _mailSur(v) { return typeof v === 'string' ? escTa(v).replace(/"/g,'&quot;').replace(/'/g,'&#39;') : Array.isArray(v) ? v.map(_mailSur) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k,x]) => [k, _mailSur(x)])) : v; }
 function openMailRow(idx) {
   const e = mailsData[idx];
   if (!e) return;
@@ -5612,7 +5614,7 @@ async function openMailDetail(id) {
     document.getElementById('mailDetailContent').innerHTML = `<p class="text-red-400 font-bold">⚠️ ${r.message}</p>`;
     return;
   }
-  const e = r.data;
+  const e = _mailSur(r.data);
   const d = e.date ? new Date(e.date) : null;
   const ds = d ? d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : '—';
   const st = mailCatStyle(e.categorie);

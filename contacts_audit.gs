@@ -8,12 +8,12 @@
 function _caNorm_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 
 function _caEtudiants_(ss) {
-  var d = getSheetSafe(ss, 'ETUDIANTS').getDataRange().getValues(), L = [];
+  var d = getSheetSafe_(ss, 'ETUDIANTS').getDataRange().getValues(), L = [];
   for (var i = 1; i < d.length; i++) {
     var id = String(d[i][0] || '').trim(); if (!id) continue;
     L.push({ id: id, nom: String(d[i][2] || '').trim(), prenom: String(d[i][3] || '').trim(),
       mail: String(d[i][4] || '').trim().toLowerCase(), mailHecg: String(d[i][26] || '').trim().toLowerCase(),
-      typo: String(d[i][20] || '').trim(), classe: sc2NormLabel(d[i][14]), campus: sc2NormLabel(d[i][22]) });
+      typo: String(d[i][20] || '').trim(), classe: sc2NormLabel_(d[i][14]), campus: sc2NormLabel_(d[i][22]) });
   }
   return L;
 }
@@ -25,14 +25,14 @@ function _caCampusOk_(classe, campus) {
 }
 function _caActif_(e) { var t = e.typo.toLowerCase(); return (t.indexOf('inscrit') >= 0 || t.indexOf('alternance') >= 0) && t.indexOf('sorti') < 0; }
 
-function auditerLibelleContacts(libelle, compte, appliquer) {
+function auditerLibelleContacts_(libelle, compte, appliquer) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   compte = compte || 'm.mokhtari@hecg.fr';
-  var token = sc2GetToken(compte), H = { headers: sc2AuthHeader(token) };
+  var token = sc2GetToken_(compte), H = { headers: sc2AuthHeader_(token) };
   // 1. groupes
   var groupes = [], pt = null;
   do {
-    var g = sc2ApiCall('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''), H);
+    var g = sc2ApiCall_('https://people.googleapis.com/v1/contactGroups?pageSize=1000' + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''), H);
     if (g.error || g._parseError) throw new Error('Lecture des libellés : ' + JSON.stringify(g.error || g._raw));
     (g.contactGroups || []).forEach(function (x) { if (x.groupType === 'USER_CONTACT_GROUP') groupes.push(x); });
     pt = g.nextPageToken;
@@ -55,11 +55,11 @@ function auditerLibelleContacts(libelle, compte, appliquer) {
 
   var res = [];
   trouves.forEach(function (grp) {
-    var gd = sc2ApiCall('https://people.googleapis.com/v1/' + grp.resourceName + '?maxMembers=5000', H);
+    var gd = sc2ApiCall_('https://people.googleapis.com/v1/' + grp.resourceName + '?maxMembers=5000', H);
     var rns = gd.memberResourceNames || [];
     for (var i = 0; i < rns.length; i += 20) {
       var q = rns.slice(i, i + 20).map(function (r) { return 'resourceNames=' + encodeURIComponent(r); }).join('&');
-      var b = sc2ApiCall('https://people.googleapis.com/v1/people:batchGet?personFields=names,emailAddresses,userDefined,memberships&' + q, H);
+      var b = sc2ApiCall_('https://people.googleapis.com/v1/people:batchGet?personFields=names,emailAddresses,userDefined,memberships&' + q, H);
       (b.responses || []).forEach(function (r) {
         var p = r.person || {}, n = (p.names || [])[0] || {};
         var mails = (p.emailAddresses || []).map(function (m) { return String(m.value || '').toLowerCase(); });
@@ -98,7 +98,7 @@ function auditerLibelleContacts(libelle, compte, appliquer) {
       var gr = trouves.filter(function (x) { return x.name === r.groupe; })[0]; (parG[gr.resourceName] = parG[gr.resourceName] || []).push(r.rn);
     });
     Object.keys(parG).forEach(function (grn) {
-      var out = sc2ApiCall('https://people.googleapis.com/v1/' + grn + '/members:modify', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader(token), payload: JSON.stringify({ resourceNamesToRemove: parG[grn] }) });
+      var out = sc2ApiCall_('https://people.googleapis.com/v1/' + grn + '/members:modify', { method: 'post', contentType: 'application/json', headers: sc2AuthHeader_(token), payload: JSON.stringify({ resourceNamesToRemove: parG[grn] }) });
       if (!out.error && !out._parseError) retires += parG[grn].length;
     });
   }
@@ -106,13 +106,13 @@ function auditerLibelleContacts(libelle, compte, appliquer) {
     membres: res, manquants: manquants, crmIncoherents: crmIncoh, retires: retires };
 }
 
-function handleAuditLibelleContacts(p, ss) {
-  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse({ success: false, message: 'Audit réservé à la direction.' });
+function handleAuditLibelleContacts_(p, ss) {
+  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse_({ success: false, message: 'Audit réservé à la direction.' });
   try {
     var compte = String(p.compte || 'm.mokhtari@hecg.fr').toLowerCase();
-    if (SC2_TARGET_USERS.indexOf(compte) < 0) return createJsonResponse({ success: false, message: 'Compte non synchronisé : ' + compte });
-    var r = auditerLibelleContacts(String(p.libelle || ''), compte, p.appliquer === true);
-    if (p.appliquer === true) logAction(p.emailAuteur, p.roleAuteurValide || '', 'Modification', 'Contacts Google — Audit libellé', p.libelle, r.retires + ' membre(s) retiré(s) du libellé (' + compte + ')');
-    return createJsonResponse({ success: true, audit: r });
-  } catch (e) { return createJsonResponse({ success: false, message: e.message }); }
+    if (SC2_TARGET_USERS.indexOf(compte) < 0) return createJsonResponse_({ success: false, message: 'Compte non synchronisé : ' + compte });
+    var r = auditerLibelleContacts_(String(p.libelle || ''), compte, p.appliquer === true);
+    if (p.appliquer === true) logAction_(p.emailAuteur, p.roleAuteurValide || '', 'Modification', 'Contacts Google — Audit libellé', p.libelle, r.retires + ' membre(s) retiré(s) du libellé (' + compte + ')');
+    return createJsonResponse_({ success: true, audit: r });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.message }); }
 }

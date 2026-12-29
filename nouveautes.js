@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-2', date: '29/12/2026', titre: 'Mise à jour de sécurité importante',
+    points: [
+      'Ordinateur partagé : les données consultées par une personne sont effacées dès qu\'une autre se connecte. Pensez à cliquer sur « Déconnexion ».',
+      'Les textes venus de l\'extérieur (inscriptions, carnet de route, fichiers, questionnaires) sont affichés de façon protégée, y compris dans l\'Historique et le journal des mails.',
+      'Rien ne change dans vos écrans ni dans vos droits. Un nouveau guide « Sécurité et bonnes pratiques », avec sa version PDF, rappelle les bons réflexes.'],
+    guides: ['securite'] },
   { id: '2026-12-29-1', date: '29/12/2026', titre: 'Simulations d\'examens : emplois du temps des surveillants et backup',
     points: [
       'Vue globale › « Surveillants × jours » : l\'emploi du temps de la semaine de chaque surveillant (horaires, salle, classe, épreuve, total d\'heures).',

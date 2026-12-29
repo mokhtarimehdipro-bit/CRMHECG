@@ -1,6 +1,6 @@
 // Découverte (lecture seule) des fiches de positionnement historiques dans le Drive — réservé direction
-function handleFpDecouverte(p, ss) {
-  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse({ success: false, message: 'Réservé à la direction.' });
+function handleFpDecouverte_(p, ss) {
+  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse_({ success: false, message: 'Réservé à la direction.' });
   try {
     var t0 = Date.now(), out = [], vus = {};
     var termes = (p.termes && p.termes.length) ? p.termes : ['positionnement'];
@@ -14,13 +14,13 @@ function handleFpDecouverte(p, ss) {
         out.push({ id: id, nom: f.getName(), mime: f.getMimeType(), cree: Utilities.formatDate(f.getDateCreated(), 'Europe/Paris', 'yyyy-MM-dd'), modif: Utilities.formatDate(f.getLastUpdated(), 'Europe/Paris', 'yyyy-MM-dd'), taille: f.getSize(), dossier: par, dossierId: parId, parent2: grand, proprio: own });
       }
     });
-    return createJsonResponse({ success: true, fichiers: out, ms: Date.now() - t0 });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e) }); }
+    return createJsonResponse_({ success: true, fichiers: out, ms: Date.now() - t0 });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e) }); }
 }
 
 // Lecture du contenu d'une fiche (xlsx/Sheet/Doc/PDF→texte limité) pour comprendre sa structure
-function handleFpLireFiche(p, ss) {
-  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse({ success: false, message: 'Réservé à la direction.' });
+function handleFpLireFiche_(p, ss) {
+  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse_({ success: false, message: 'Réservé à la direction.' });
   try {
     var f = DriveApp.getFileById(p.id), mime = f.getMimeType(), sid = null, tmp = null;
     if (mime === MimeType.GOOGLE_SHEETS) sid = p.id;
@@ -39,13 +39,13 @@ function handleFpLireFiche(p, ss) {
       });
     } else if (mime === MimeType.GOOGLE_DOCS) res.texte = DocumentApp.openById(p.id).getBody().getText().slice(0, 8000);
     if (tmp) DriveApp.getFileById(tmp).setTrashed(true);
-    return createJsonResponse({ success: true, fiche: res });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e) }); }
+    return createJsonResponse_({ success: true, fiche: res });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e) }); }
 }
 
 // Inventaire rapide via Drive API v3 (noms contenant un des termes, hors corbeille), avec dossier parent
-function handleFpInventaire(p, ss) {
-  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse({ success: false, message: 'Réservé à la direction.' });
+function handleFpInventaire_(p, ss) {
+  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse_({ success: false, message: 'Réservé à la direction.' });
   try {
     var tok = ScriptApp.getOAuthToken(), H = { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true };
     var termes = (p.termes && p.termes.length) ? p.termes : ['positionnement', 'positionement', 'positionnment'];
@@ -68,11 +68,11 @@ function handleFpInventaire(p, ss) {
     };
     Object.keys(ids).forEach(function (id) { var a = info(id); if (a.parent) info(a.parent); });
     out.forEach(function (f) { var a = parents[f.parent] || {}; f.dossier = a.nom || ''; f.parent2 = a.parent && parents[a.parent] ? parents[a.parent].nom : ''; });
-    return createJsonResponse({ success: true, fichiers: out });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e) }); }
+    return createJsonResponse_({ success: true, fichiers: out });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e) }); }
 }
 
-function handleFpEtudiants(p, ss) {
-  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse({ success: false, message: 'Réservé à la direction.' });
-  return createJsonResponse({ success: true, etudiants: _vsuEtudiants_(ss).map(function (e) { return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, typo: e.typo, statut: e.statut, idEleve: e.idEleve }; }) });
+function handleFpEtudiants_(p, ss) {
+  if (String(p.emailAuteur || '').trim().toLowerCase() !== 'm.mokhtari@hecg.fr') return createJsonResponse_({ success: false, message: 'Réservé à la direction.' });
+  return createJsonResponse_({ success: true, etudiants: _vsuEtudiants_(ss).map(function (e) { return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, typo: e.typo, statut: e.statut, idEleve: e.idEleve }; }) });
 }

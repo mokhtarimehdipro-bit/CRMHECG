@@ -62,7 +62,7 @@ function _maintMailAttribution_(ss, p, nom, mail, numLib, statut, priorite, comm
   if (mail.toLowerCase() !== "m.mokhtari@hecg.fr") opt.cc = "m.mokhtari@hecg.fr";
   if (p.emailAuteur && String(p.emailAuteur).indexOf("@") > 0 && String(p.emailAuteur).toLowerCase() !== mail.toLowerCase()) opt.replyTo = String(p.emailAuteur);
   GmailApp.sendEmail(mail, "[" + numLib + "] Ticket de maintenance attribué : " + String(d.description || "").slice(0, 70), "", opt);
-  logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Envoi mail", "Vie scolaire — Maintenance — attribution", numLib, "Ticket attribué à " + nom + " (" + mail + "), mail envoyé avec le détail");
+  logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Envoi mail", "Vie scolaire — Maintenance — attribution", numLib, "Ticket attribué à " + nom + " (" + mail + "), mail envoyé avec le détail");
   return mail;
 }
 // Date de cellule (Date ou texte « jj/mm/aaaa ») → « jj/mm/aaaa » ; jamais d'exception
@@ -133,7 +133,7 @@ function _maintNumeroter_(ss, rep) {
     });
     if (modif && d.length > 1) ws.getRange(1, 1, d.length, NC).setValues(d);
     if (ajouts.length) ws.getRange(ws.getLastRow() + 1, 1, ajouts.length, NC).setValues(ajouts);
-    if (ajouts.length) logAction("Système", "", "Création", "Vie scolaire — Maintenance — numérotation", "MAINTENANCE_SUIVI", ajouts.length + " nouveau(x) ticket(s) numéroté(s) : " + ajouts.map(function (x) { return _maintNumLib_(x[NC - 1]); }).join(", "));
+    if (ajouts.length) logAction_("Système", "", "Création", "Vie scolaire — Maintenance — numérotation", "MAINTENANCE_SUIVI", ajouts.length + " nouveau(x) ticket(s) numéroté(s) : " + ajouts.map(function (x) { return _maintNumLib_(x[NC - 1]); }).join(", "));
     return ajouts.length;
   } finally { lock.releaseLock(); }
 }
@@ -176,12 +176,12 @@ function _maintInternes_(ss) {
 }
 // Lien public du formulaire (…/viewform), à partir de l'URL renvoyée par le Sheet
 function _maintLienPublic_(u) { var m = String(u || "").match(/\/forms\/d\/(e\/)?([A-Za-z0-9_-]{20,})/); return m ? "https://docs.google.com/forms/d/" + (m[1] || "") + m[2] + "/viewform" : String(u || ""); }
-function handleGetTicketsMaintenance(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleGetTicketsMaintenance_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   var ext;
   try { ext = SpreadsheetApp.openById(MAINT_SHEET_ID); }
   catch (e) {
-    return createJsonResponse({ success: false, acces: false, message: "Le CRM n'a pas accès au classeur des tickets. Partagez-le (lecture) avec m.mokhtari@hecg.fr puis rechargez l'onglet.", lien: "https://docs.google.com/spreadsheets/d/" + MAINT_SHEET_ID + "/edit" });
+    return createJsonResponse_({ success: false, acces: false, message: "Le CRM n'a pas accès au classeur des tickets. Partagez-le (lecture) avec m.mokhtari@hecg.fr puis rechargez l'onglet.", lien: "https://docs.google.com/spreadsheets/d/" + MAINT_SHEET_ID + "/edit" });
   }
   try {
     var rep = _maintLireReponses_(ext), ws = rep.ws, h = rep.h, C = rep.C, formUrl = "";
@@ -219,23 +219,23 @@ function handleGetTicketsMaintenance(p, ss) {
         archive: !!s.archive, journal: s.journal || [], relances: s.relances || 0, derniereRelance: s.derniereRelance || "" });
     });
     tickets.sort(function (x, y) { return (y.num || 0) - (x.num || 0) || y.ligne - x.ligne; });   // plus récents d'abord
-    return createJsonResponse({ success: true, tickets: tickets, formUrl: formUrl, formPublic: _maintLienPublic_(formUrl), peutCreer: _maintMaitre_(p), sheetUrl: ext.getUrl(), titre: ext.getName(), colonnes: h, equipe: _maintEquipe_(ss), contacts: _maintContacts_(ss),
+    return createJsonResponse_({ success: true, tickets: tickets, formUrl: formUrl, formPublic: _maintLienPublic_(formUrl), peutCreer: _maintMaitre_(p), sheetUrl: ext.getUrl(), titre: ext.getName(), colonnes: h, equipe: _maintEquipe_(ss), contacts: _maintContacts_(ss),
       controle: { onglet: ws.getName(), lignesSheet: rep.lignes.length, affiches: nbSheet, internes: tickets.length - nbSheet, numerotes: numerotes, colonnesReperees: C, lu: _fDate_(), dernier: tickets.length ? tickets[0].date : "" } });
-  } catch (e2) { return createJsonResponse({ success: false, message: e2.toString() }); }
+  } catch (e2) { return createJsonResponse_({ success: false, message: e2.toString() }); }
 }
 
 // Mise à jour d'un ou plusieurs tickets. p.op : "maj" (défaut, formulaire complet), "cloturer", "annuler",
 // "rouvrir", "archiver", "desarchiver", "relancer". p.cle (un ticket) ou p.cles (action groupée).
 // Le classeur des réponses n'est jamais modifié : les corrections de contenu vont dans Corrections_JSON.
-function handleUpdateTicketMaintenance(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
-  if (String(p.op || "") === "logqr") { logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Export", "Vie scolaire — Formulaires — QR code", String(p.cible || "Formulaire").slice(0, 80), "QR code téléchargé : " + String(p.cible || "formulaire").slice(0, 120)); return createJsonResponse({ success: true }); }
+function handleUpdateTicketMaintenance_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+  if (String(p.op || "") === "logqr") { logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Export", "Vie scolaire — Formulaires — QR code", String(p.cible || "Formulaire").slice(0, 80), "QR code téléchargé : " + String(p.cible || "formulaire").slice(0, 120)); return createJsonResponse_({ success: true }); }
   if (String(p.op || "") === "creer") {   // ticket ouvert depuis l'application — admin maître
-    if (!_maintMaitre_(p)) return createJsonResponse({ success: false, message: "Réservé à l'admin maître." });
+    if (!_maintMaitre_(p)) return createJsonResponse_({ success: false, message: "Réservé à l'admin maître." });
     var desc = String(p.description || "").trim().slice(0, 3000);
-    if (desc.length < 5) return createJsonResponse({ success: false, message: "Décrivez le problème." });
+    if (desc.length < 5) return createJsonResponse_({ success: false, message: "Décrivez le problème." });
     var lockC = LockService.getScriptLock();
-    if (!lockC.tryLock(20000)) return createJsonResponse({ success: false, message: "Serveur occupé, réessayez dans quelques secondes." });
+    if (!lockC.tryLock(20000)) return createJsonResponse_({ success: false, message: "Serveur occupé, réessayez dans quelques secondes." });
     try {
       var wsI = _maintInternesFeuille_(ss), idI = "INT-" + Utilities.formatDate(new Date(), "Europe/Paris", "yyMMddHHmmss") + "-" + Math.floor(Math.random() * 90 + 10);
       var horo = Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm:ss"), par0 = p.nomAuteur || p.emailAuteur || "";
@@ -248,31 +248,31 @@ function handleUpdateTicketMaintenance(p, ss) {
       var ligneS = ["I|" + idI, p.responsable ? "Pris en charge" : "Nouveau", String(p.responsable || ""), "", String(p.priorite || ""), "", maint0, par0, false,
         JSON.stringify([{ d: maint0, par: par0, evt: "Ticket ouvert depuis l'application — n° " + _maintNumLib_(num0) }]), "{}", 0, "", String(p.responsableMail || ""), num0];
       wsS0.getRange(wsS0.getLastRow() + 1, 1, 1, NC0).setValues([ligneS]);
-      logAction(par0, p.vieScRole || "", "Création", "Vie scolaire — Maintenance — ticket", _maintNumLib_(num0), "Ticket ouvert depuis l'application : " + desc.slice(0, 80));
+      logAction_(par0, p.vieScRole || "", "Création", "Vie scolaire — Maintenance — ticket", _maintNumLib_(num0), "Ticket ouvert depuis l'application : " + desc.slice(0, 80));
       var mailA = "";
       if (String(p.responsable || "").trim()) {
         p.details = { description: desc, categorie: ligneI[6], campus: ligneI[4], lieu: ligneI[5], date: horo, demandeur: ligneI[3], priorite: ligneI[7] };
         try { mailA = _maintMailAttribution_(ss, p, p.responsable, p.responsableMail, _maintNumLib_(num0), ligneS[1], ligneI[7], ""); } catch (eA) {}
       }
-      return createJsonResponse({ success: true, numero: _maintNumLib_(num0), mailAttribution: mailA });
+      return createJsonResponse_({ success: true, numero: _maintNumLib_(num0), mailAttribution: mailA });
     } finally { lockC.releaseLock(); }
   }
   if (String(p.op || "") === "contact") {   // création d'un contact externe
     var nomC = String(p.nom || "").trim().slice(0, 120), mailC = String(p.mail || "").trim().slice(0, 200);
-    if (!nomC) return createJsonResponse({ success: false, message: "Nom du contact obligatoire." });
-    if (mailC && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailC)) return createJsonResponse({ success: false, message: "Adresse mail invalide." });
-    if (_maintContacts_(ss).some(function (c) { return c.nom.toLowerCase() === nomC.toLowerCase(); })) return createJsonResponse({ success: false, message: "Un contact porte déjà ce nom." });
+    if (!nomC) return createJsonResponse_({ success: false, message: "Nom du contact obligatoire." });
+    if (mailC && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailC)) return createJsonResponse_({ success: false, message: "Adresse mail invalide." });
+    if (_maintContacts_(ss).some(function (c) { return c.nom.toLowerCase() === nomC.toLowerCase(); })) return createJsonResponse_({ success: false, message: "Un contact porte déjà ce nom." });
     var cTel = String(p.tel || "").trim().slice(0, 40), cSoc = String(p.societe || "").trim().slice(0, 120);
     _maintContactsFeuille_(ss).appendRow([nomC, mailC, cTel, cSoc, _fDate_(), p.nomAuteur || p.emailAuteur || ""]);
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Création", "Vie scolaire — Maintenance — contacts", nomC, "Contact externe créé" + (cSoc ? " (" + cSoc + ")" : ""));
-    return createJsonResponse({ success: true, contact: { nom: nomC, mail: mailC, tel: cTel, societe: cSoc } });
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Création", "Vie scolaire — Maintenance — contacts", nomC, "Contact externe créé" + (cSoc ? " (" + cSoc + ")" : ""));
+    return createJsonResponse_({ success: true, contact: { nom: nomC, mail: mailC, tel: cTel, societe: cSoc } });
   }
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return createJsonResponse({ success: false, message: "Serveur occupé, réessayez dans quelques secondes." });
+  if (!lock.tryLock(20000)) return createJsonResponse_({ success: false, message: "Serveur occupé, réessayez dans quelques secondes." });
   try {
     var ws = _maintSuiviFeuille_(ss), data = ws.getRange(1, 1, Math.max(ws.getLastRow(), 1), MAINT_ENTETES.length).getValues();
     var cles = Array.isArray(p.cles) && p.cles.length ? p.cles.map(String) : (p.cle ? [String(p.cle)] : []);
-    if (!cles.length) return createJsonResponse({ success: false, message: "Ticket inconnu." });
+    if (!cles.length) return createJsonResponse_({ success: false, message: "Ticket inconnu." });
     var op = String(p.op || "maj"), par = p.nomAuteur || p.emailAuteur || "", maintenant = _fDate_();
     var equipe = op === "relancer" ? _maintEquipe_(ss) : [], resumes = p.resumes || {}, resultats = [], relancesEnvoyees = 0, erreurs = [], attributions = 0;
     var index = {}; for (var i = 1; i < data.length; i++) if (data[i][0]) index[String(data[i][0])] = i;
@@ -338,13 +338,13 @@ function handleUpdateTicketMaintenance(p, ss) {
       if (iL != null) data[iL] = ligne; else { aAjouter.push(ligne); index[cle] = -1; }
       resultats.push({ cle: cle, statut: statutFinal, archive: ligne[8] === true, journal: journal, relances: Number(ligne[11] || 0), derniereRelance: String(ligne[12] || ""), responsable: String(ligne[2] || ""), responsableMail: String(ligne[13] || ""),
         resolu: _maintDateTxt_(ligne[5]), maj: maintenant, par: par, corr: corr });
-      logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Maintenance" + (op !== "maj" ? " — " + op : ""), cle, "Ticket « " + resume + " » : " + evt);
+      logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Maintenance" + (op !== "maj" ? " — " + op : ""), cle, "Ticket « " + resume + " » : " + evt);
     });
     if (data.length > 1) ws.getRange(1, 1, data.length, MAINT_ENTETES.length).setValues(data.map(function (r) { while (r.length < MAINT_ENTETES.length) r.push(""); return r.slice(0, MAINT_ENTETES.length); }));
     if (aAjouter.length) ws.getRange(ws.getLastRow() + 1, 1, aAjouter.length, MAINT_ENTETES.length).setValues(aAjouter);
-    return createJsonResponse({ success: resultats.length > 0 || !erreurs.length, resultats: resultats, relances: relancesEnvoyees, attributions: attributions, erreurs: erreurs,
+    return createJsonResponse_({ success: resultats.length > 0 || !erreurs.length, resultats: resultats, relances: relancesEnvoyees, attributions: attributions, erreurs: erreurs,
       message: erreurs.length ? erreurs.join(" ; ") : "" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { lock.releaseLock(); }
 }
 
@@ -402,8 +402,8 @@ function _fLire_(ss) {
   }
   return out;
 }
-function handleGetFormulaires(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleGetFormulaires_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   try {
     var forms = _fLire_(ss).filter(function (f) { return f.statut !== "archivé"; });
     var nb = {}, dR = _fReponsesFeuille_(ss).getDataRange().getValues(), der = {};
@@ -417,8 +417,8 @@ function handleGetFormulaires(p, ss) {
         catch (eS) { f.nbReponses = null; f.accesRefuse = true; }
       }
     });
-    return createJsonResponse({ success: true, data: forms, pageUrl: FORM_PAGE_URL });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: forms, pageUrl: FORM_PAGE_URL });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 function _fNettoyerQuestions_(qs) {
   if (!Array.isArray(qs)) return [];
@@ -433,16 +433,16 @@ function _fNettoyerQuestions_(qs) {
     return o;
   });
 }
-function handleSaveFormulaire(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleSaveFormulaire_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   try {
     var f = typeof p.formulaire === "string" ? JSON.parse(p.formulaire) : (p.formulaire || {});
     var titre = String(f.titre || "").trim().slice(0, 200);
-    if (!titre) return createJsonResponse({ success: false, message: "Donnez un titre au formulaire." });
+    if (!titre) return createJsonResponse_({ success: false, message: "Donnez un titre au formulaire." });
     var type = f.type === "externe" ? "externe" : "interne";
     var statut = { "brouillon": 1, "publié": 1, "fermé": 1 }[f.statut] ? f.statut : "brouillon";
     var qs = _fNettoyerQuestions_(f.questions);
-    if (type === "interne" && statut === "publié" && !qs.filter(function (q) { return q.type !== "section"; }).length) return createJsonResponse({ success: false, message: "Ajoutez au moins une question avant de publier." });
+    if (type === "interne" && statut === "publié" && !qs.filter(function (q) { return q.type !== "section"; }).length) return createJsonResponse_({ success: false, message: "Ajoutez au moins une question avant de publier." });
     var sheetExt = String(f.sheetExterne || "").match(/[-\w]{25,}/);
     var th = f.theme || {};
     var theme = { couleur: /^#[0-9a-f]{6}$/i.test(th.couleur) ? th.couleur : "#1A4E8A", accent: /^#[0-9a-f]{6}$/i.test(th.accent) ? th.accent : "#F26522",
@@ -457,39 +457,39 @@ function handleSaveFormulaire(p, ss) {
     _fNotifEntete_(ws);
     if (exist) ws.getRange(exist.ligne, 1, 1, F_ENTETES.length).setValues([ligne]); else ws.appendRow(ligne);
     if (f.notifier !== undefined && (!exist || exist.notifier !== ligne[14])) {
-      logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Formulaires — notifications", id,
+      logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Formulaires — notifications", id,
         "Destinataires des alertes « nouvelle réponse » pour « " + titre + " » : " + (ligne[14] || "aucun (alertes coupées)"));
       if (type === "externe") _fNotifBaseExterne_(id, ligne[8]);
     }
-    logAction(par, p.vieScRole || "", exist ? "Modification" : "Création", "Vie scolaire — Formulaires", id,
+    logAction_(par, p.vieScRole || "", exist ? "Modification" : "Création", "Vie scolaire — Formulaires", id,
       (exist ? "Formulaire modifié : " : "Formulaire créé : ") + titre + " (" + type + ", " + statut + ", " + qs.length + " question(s))");
-    return createJsonResponse({ success: true, id: id, lienPublic: type === "interne" ? FORM_PAGE_URL + "?f=" + encodeURIComponent(id) : ligne[7] });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id, lienPublic: type === "interne" ? FORM_PAGE_URL + "?f=" + encodeURIComponent(id) : ligne[7] });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
-function handleDeleteFormulaire(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleDeleteFormulaire_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   var f = _fLire_(ss).filter(function (x) { return x.id === String(p.id); })[0];
-  if (!f) return createJsonResponse({ success: false, message: "Formulaire introuvable." });
+  if (!f) return createJsonResponse_({ success: false, message: "Formulaire introuvable." });
   _fFeuille_(ss).getRange(f.ligne, 4).setValue("archivé");   // les réponses sont conservées
-  logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", "Vie scolaire — Formulaires", f.id, "Formulaire archivé : " + f.titre);
-  return createJsonResponse({ success: true });
+  logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Suppression", "Vie scolaire — Formulaires", f.id, "Formulaire archivé : " + f.titre);
+  return createJsonResponse_({ success: true });
 }
-function handleGetFormulaireReponses(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleGetFormulaireReponses_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   try {
     var f = _fLire_(ss).filter(function (x) { return x.id === String(p.id); })[0];
-    if (!f) return createJsonResponse({ success: false, message: "Formulaire introuvable." });
+    if (!f) return createJsonResponse_({ success: false, message: "Formulaire introuvable." });
     if (f.type === "externe") {
-      if (!f.sheetExterne) return createJsonResponse({ success: true, externe: true, colonnes: [], lignes: [] });
+      if (!f.sheetExterne) return createJsonResponse_({ success: true, externe: true, colonnes: [], lignes: [] });
       var w, cl;
       try { cl = SpreadsheetApp.openById(f.sheetExterne); w = _maintOngletReponses_(cl); }
-      catch (eA) { return createJsonResponse({ success: false, message: "Le CRM n'a pas accès au classeur des réponses : partagez-le avec m.mokhtari@hecg.fr." }); }
+      catch (eA) { return createJsonResponse_({ success: false, message: "Le CRM n'a pas accès au classeur des réponses : partagez-le avec m.mokhtari@hecg.fr." }); }
       var d = w.getDataRange().getDisplayValues();
       // colonnes entièrement vides retirées (questions supprimées du formulaire)
       var garde = (d[0] || []).map(function (h, j) { return String(h || "").trim() || d.slice(1).some(function (r) { return String(r[j] || "").trim(); }); });
       var filtre = function (r) { return r.filter(function (x, j) { return garde[j]; }); };
-      logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Consultation", "Vie scolaire — Formulaires — réponses", f.id, "Réponses consultées : " + f.titre);
-      return createJsonResponse({ success: true, externe: true, colonnes: filtre(d[0] || []), lignes: d.slice(1).filter(function (r) { return r.join("").trim(); }).map(filtre),
+      logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Consultation", "Vie scolaire — Formulaires — réponses", f.id, "Réponses consultées : " + f.titre);
+      return createJsonResponse_({ success: true, externe: true, colonnes: filtre(d[0] || []), lignes: d.slice(1).filter(function (r) { return r.join("").trim(); }).map(filtre),
         onglet: w.getName(), sheetUrl: cl.getUrl(), lu: _fDate_() });
     }
     var dR = _fReponsesFeuille_(ss).getDataRange().getValues(), out = [];
@@ -498,27 +498,27 @@ function handleGetFormulaireReponses(p, ss) {
       try { rep = JSON.parse(dR[i][2] || "{}"); } catch (e) {}
       out.push({ date: Utilities.formatDate(new Date(dR[i][1]), "Europe/Paris", "dd/MM/yyyy HH:mm"), duree: dR[i][3], reponses: rep });
     }
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Consultation", "Vie scolaire — Formulaires — réponses", f.id, "Réponses consultées : " + f.titre);
-    return createJsonResponse({ success: true, externe: false, questions: f.questions, reponses: out, lu: _fDate_(), sheetUrl: ss.getUrl() + "#gid=" + _fReponsesFeuille_(ss).getSheetId() });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Consultation", "Vie scolaire — Formulaires — réponses", f.id, "Réponses consultées : " + f.titre);
+    return createJsonResponse_({ success: true, externe: false, questions: f.questions, reponses: out, lu: _fDate_(), sheetUrl: ss.getUrl() + "#gid=" + _fReponsesFeuille_(ss).getSheetId() });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Accès public (formulaire.html, sans connexion) ───────────────────────────
-function handleFormPublicGet(params, ss) {
+function handleFormPublicGet_(params, ss) {
   var f = _fLire_(ss).filter(function (x) { return x.id === String(params.id || ""); })[0];
-  if (!f || f.type !== "interne" || f.statut === "archivé" || f.statut === "brouillon") return createJsonResponse({ success: false, message: "Ce formulaire n'existe pas ou n'est pas encore publié." });
-  if (f.statut === "fermé") return createJsonResponse({ success: false, ferme: true, titre: f.titre, theme: f.theme, message: "Ce formulaire est clôturé. Merci de votre intérêt !" });
-  return createJsonResponse({ success: true, data: { id: f.id, titre: f.titre, description: f.description, questions: f.questions, theme: f.theme, messageFin: f.messageFin } });
+  if (!f || f.type !== "interne" || f.statut === "archivé" || f.statut === "brouillon") return createJsonResponse_({ success: false, message: "Ce formulaire n'existe pas ou n'est pas encore publié." });
+  if (f.statut === "fermé") return createJsonResponse_({ success: false, ferme: true, titre: f.titre, theme: f.theme, message: "Ce formulaire est clôturé. Merci de votre intérêt !" });
+  return createJsonResponse_({ success: true, data: { id: f.id, titre: f.titre, description: f.description, questions: f.questions, theme: f.theme, messageFin: f.messageFin } });
 }
-function handleFormPublicSubmit(params, ss) {
+function handleFormPublicSubmit_(params, ss) {
   try {
-    if (params.hp) return createJsonResponse({ success: true });            // pot de miel : robot ignoré silencieusement
+    if (params.hp) return createJsonResponse_({ success: true });            // pot de miel : robot ignoré silencieusement
     var f = _fLire_(ss).filter(function (x) { return x.id === String(params.id || ""); })[0];
-    if (!f || f.type !== "interne" || f.statut !== "publié") return createJsonResponse({ success: false, message: "Ce formulaire n'accepte plus de réponses." });
+    if (!f || f.type !== "interne" || f.statut !== "publié") return createJsonResponse_({ success: false, message: "Ce formulaire n'accepte plus de réponses." });
     var duree = Math.round(Number(params.duree) || 0);
-    if (duree < 3) return createJsonResponse({ success: false, message: "Réponse trop rapide, merci de réessayer." });
+    if (duree < 3) return createJsonResponse_({ success: false, message: "Réponse trop rapide, merci de réessayer." });
     var cache = CacheService.getScriptCache(), cle = "fsub_" + f.id, n = Number(cache.get(cle) || 0);
-    if (n > 60) return createJsonResponse({ success: false, message: "Trop de réponses en peu de temps, réessayez dans une minute." });
+    if (n > 60) return createJsonResponse_({ success: false, message: "Trop de réponses en peu de temps, réessayez dans une minute." });
     cache.put(cle, String(n + 1), 60);
     var brut = typeof params.reponses === "string" ? JSON.parse(params.reponses) : (params.reponses || {}), propre = {};
     var manquantes = [];
@@ -535,16 +535,16 @@ function handleFormPublicSubmit(params, ss) {
         propre[q.id] = v;
       }
     });
-    if (manquantes.length) return createJsonResponse({ success: false, message: "Merci de compléter : " + manquantes.slice(0, 5).join(", ") });
+    if (manquantes.length) return createJsonResponse_({ success: false, message: "Merci de compléter : " + manquantes.slice(0, 5).join(", ") });
     _fReponsesFeuille_(ss).appendRow([f.id, new Date(), JSON.stringify(propre), duree, "R-" + Date.now().toString(36)]);
     try { _fNotifInterne_(ss, f, propre); } catch (eN) { console.warn("notification formulaire : " + eN); }   // ne bloque jamais la réponse
-    return createJsonResponse({ success: true, messageFin: f.messageFin || "Merci, votre réponse a bien été enregistrée !" });
-  } catch (e) { return createJsonResponse({ success: false, message: "Envoi impossible : " + e }); }
+    return createJsonResponse_({ success: true, messageFin: f.messageFin || "Merci, votre réponse a bien été enregistrée !" });
+  } catch (e) { return createJsonResponse_({ success: false, message: "Envoi impossible : " + e }); }
 }
 
 // ── 3. NOTIFICATIONS « NOUVELLE RÉPONSE » (demande 2026-11-24) ─────────────────
 //  Colonne O « Notifier (e-mails) » de FORMULAIRES : une ou plusieurs adresses.
-//  • Formulaire HECG (interne) : mail envoyé dès l'enregistrement de la réponse (handleFormPublicSubmit).
+//  • Formulaire HECG (interne) : mail envoyé dès l'enregistrement de la réponse (handleFormPublicSubmit_).
 //  • Formulaire Google référencé (externe) : le classeur des réponses est relu toutes les 5 min
 //    (auditAdressesTick → _fNotifAuto_) ; repère « nb de lignes déjà signalées » en propriété
 //    FNOTIF_<id>. À l'activation, les réponses déjà présentes ne sont pas signalées.
@@ -603,7 +603,7 @@ function _fNotifInterne_(ss, f, propre) {
   var nb = 0;
   try { var dR = _fReponsesFeuille_(ss).getRange("A:A").getValues(); for (var i = 1; i < dR.length; i++) if (String(dR[i][0]) === f.id) nb++; } catch (eN) {}
   _fNotifEnvoyer_(f, dests, paires, Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy 'à' HH:mm"), nb);
-  logAction("Système", "", "Envoi mail", "Vie scolaire — Formulaires — notifications", f.id,
+  logAction_("Système", "", "Envoi mail", "Vie scolaire — Formulaires — notifications", f.id,
     "Alerte « nouvelle réponse » au formulaire « " + f.titre + " » envoyée à " + dests.join(", "));
 }
 // Formulaires Google référencés : relecture périodique (appelée par auditAdressesTick, toutes les 5 min)
@@ -631,28 +631,28 @@ function _fNotifAuto_() {
         envoyees++;
       });
       props.setProperty(cle, String(n));
-      if (envoyees) logAction("Système", "", "Envoi mail", "Vie scolaire — Formulaires — notifications", f.id,
+      if (envoyees) logAction_("Système", "", "Envoi mail", "Vie scolaire — Formulaires — notifications", f.id,
         envoyees + " alerte(s) « nouvelle réponse » (formulaire Google « " + f.titre + " ») envoyée(s) à " + dests.join(", ") +
         (debut > deja + 1 ? " — " + (debut - deja - 1) + " réponse(s) plus ancienne(s) non détaillée(s)" : ""));
     } catch (e) { console.warn("notif formulaire " + f.id + " : " + e); }
   });
 }
 // Mise à jour des seuls destinataires (bouton 🔔 des cartes — formulaires HECG et Google)
-function handleSetFormulaireNotif(p, ss) {
-  if (!_fPeutGerer_(p)) return createJsonResponse({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
+function handleSetFormulaireNotif_(p, ss) {
+  if (!_fPeutGerer_(p)) return createJsonResponse_({ success: false, message: "Accès réservé à l'équipe Vie scolaire." });
   try {
     var f = _fLire_(ss).filter(function (x) { return x.id === String(p.id || ""); })[0];
-    if (!f) return createJsonResponse({ success: false, message: "Formulaire introuvable." });
+    if (!f) return createJsonResponse_({ success: false, message: "Formulaire introuvable." });
     var brut = String(p.notifier || "");
     var dests = _fNotifNormaliser_(brut);
     var rejetes = brut.split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x && dests.indexOf(x.toLowerCase()) === -1; });
-    if (rejetes.length) return createJsonResponse({ success: false, message: "Adresse(s) invalide(s) : " + rejetes.slice(0, 5).join(", ") });
+    if (rejetes.length) return createJsonResponse_({ success: false, message: "Adresse(s) invalide(s) : " + rejetes.slice(0, 5).join(", ") });
     var ws = _fFeuille_(ss);
     _fNotifEntete_(ws);
     ws.getRange(f.ligne, F_ENTETES.length).setValue(dests.join(", "));
     if (f.type === "externe") _fNotifBaseExterne_(f.id, f.sheetExterne);
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Formulaires — notifications", f.id,
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Vie scolaire — Formulaires — notifications", f.id,
       "Destinataires des alertes « nouvelle réponse » pour « " + f.titre + " » : " + (dests.join(", ") || "aucun (alertes coupées)"));
-    return createJsonResponse({ success: true, notifier: dests.join(", ") });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, notifier: dests.join(", ") });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }

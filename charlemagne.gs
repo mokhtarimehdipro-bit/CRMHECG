@@ -119,14 +119,14 @@ function _charlFusionner_(lignes) {
 }
 
 // ── Point d'entrée : import + contrôle ──────────────────────────────────────
-function handleControleCharlemagne(p, ss) {
-  if (!_charlAutorise_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleControleCharlemagne_(p, ss) {
+  if (!_charlAutorise_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   var lignes = [];
   try { lignes = typeof p.lignes === "string" ? JSON.parse(p.lignes) : (p.lignes || []); } catch (e) { lignes = []; }
   lignes = lignes.filter(function (l) { return l && (l.nom || l.idEleve); }).map(function (l) {
     var o = {}; CHARL_CHAMPS.forEach(function (c) { o[c] = l[c] == null ? "" : String(l[c]).trim(); }); return o;   // liste blanche des champs
   });
-  if (!lignes.length) return createJsonResponse({ success: false, message: "Le fichier ne contient aucun étudiant exploitable." });
+  if (!lignes.length) return createJsonResponse_({ success: false, message: "Le fichier ne contient aucun étudiant exploitable." });
   var nbLignes = lignes.length;
   lignes = _charlFusionner_(lignes);   // une entrée par Identifiant Elève (l'export répète l'élève sur plusieurs lignes)
   try {
@@ -144,20 +144,20 @@ function handleControleCharlemagne(p, ss) {
     _charlEcrireComparatif_(ss, R);
     try { R.rdv = _rdvImporterCharl_(ss, lignes, R.importePar); } catch (eV) { R.rdv = { erreur: String(eV) }; }
     try { R.pc = _pcImporterCharl_(ss, lignes, R.importePar); } catch (eP) { R.pc = { erreur: String(eP) }; }
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Action", "Vie scolaire — Contrôle Charlemagne", CHARL_FEUILLE,
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Action", "Vie scolaire — Contrôle Charlemagne", CHARL_FEUILLE,
       "Import « " + R.fichier + " » (" + lignes.length + " étudiants Charlemagne) — " + R.resume);
-    return createJsonResponse({ success: true, rapport: R });
+    return createJsonResponse_({ success: true, rapport: R });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 // Dernier contrôle (réouverture de l'onglet)
-function handleGetControleCharlemagne(p, ss) {
-  if (!_charlAutorise_(p)) return createJsonResponse({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
+function handleGetControleCharlemagne_(p, ss) {
+  if (!_charlAutorise_(p)) return createJsonResponse_({ success: false, message: "Réservé aux profils Super-admin et Administratif." });
   try {
     var json = PropertiesService.getScriptProperties().getProperty("CHARL_DERNIER");
-    if (!json) return createJsonResponse({ success: true, rapport: null });
+    if (!json) return createJsonResponse_({ success: true, rapport: null });
     var meta = JSON.parse(json);
     var ws = ss.getSheetByName(CHARL_FEUILLE);
     var anomalies = [];
@@ -174,13 +174,13 @@ function handleGetControleCharlemagne(p, ss) {
       });
     }
     meta.comparatif = comp;
-    return createJsonResponse({ success: true, rapport: meta });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, rapport: meta });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 function _charlControler_(ss, lignes) {
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-  var dP = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+  var dP = getSheetSafe_(ss, "Partenariat").getDataRange().getValues();
   var nomsEnt = {}, listeEnt = [];
   for (var i = 1; i < dP.length; i++) {
     var idE = String(dP[i][1] || "").trim().toUpperCase(), nE = String(dP[i][2] || "").trim();

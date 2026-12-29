@@ -37,15 +37,15 @@ function _cabCols_(ws) {
 }
 
 /** { cabinets: [...], simulation: bool } — réservé aux administrateurs */
-function handleImportCabinets(p, ss) {
+function handleImportCabinets_(p, ss) {
   var isAdmin = String(p.roleAuteurValide || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
-  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  if (!isAdmin) return createJsonResponse_({ success: false, message: "Réservé aux administrateurs." });
   var cabs = Array.isArray(p.cabinets) ? p.cabinets : [];
-  if (!cabs.length) return createJsonResponse({ success: false, message: "Aucun cabinet reçu." });
+  if (!cabs.length) return createJsonResponse_({ success: false, message: "Aucun cabinet reçu." });
   var lock = LockService.getScriptLock();
   try {
     if (!p.simulation) lock.waitLock(30000);
-    var ws = getSheetSafe(ss, "Partenariat");
+    var ws = getSheetSafe_(ss, "Partenariat");
     var adrC = _adrCols_(ws), cc = p.simulation ? null : _cabCols_(ws);
     var data = ws.getDataRange().getValues(), H = data[0].map(function (x) { return String(x || "").trim(); });
     var cAct = H.indexOf("Activité");
@@ -77,7 +77,7 @@ function handleImportCabinets(p, ss) {
       exemplesPresents: idsExistants.slice(0, 15).map(function (id) { return String(data[lignesEnt[id][0]][2]) + " (" + id + ")"; }),
       opposition: nouveaux.filter(function (c) { return c.opposition; }).length,
       ordre: nouveaux.filter(function (c) { return c.ordre; }).length + idsExistants.filter(function (id) { return existants[id].ordre; }).length };
-    if (p.simulation) return createJsonResponse(Object.assign({ success: true, simulation: true }, resume));
+    if (p.simulation) return createJsonResponse_(Object.assign({ success: true, simulation: true }, resume));
 
     // 1. Étiquette sur les entreprises déjà présentes (toutes leurs lignes)
     aTagger.forEach(function (id) {
@@ -110,17 +110,17 @@ function handleImportCabinets(p, ss) {
     });
     if (rows.length) ws.getRange(ws.getLastRow() + 1, 1, rows.length, largeur).setValues(rows);
     _invalidatePartnersCache_();
-    logAction(p.nomAuteur || p.emailAuteur, p.roleAuteurValide, "Import", "Entreprises — Import cabinets comptables", "",
+    logAction_(p.nomAuteur || p.emailAuteur, p.roleAuteurValide, "Import", "Entreprises — Import cabinets comptables", "",
       rows.length + " cabinet(s) créé(s), " + idsExistants.length + " déjà présent(s) dont " + aTagger.length + " étiqueté(s) « Cabinet comptable », " +
       resume.ordre + " inscrit(s) à l'Ordre (IDCC 787), " + resume.opposition + " avec opposition à la prospection (SIRENE) — source SIRENE 69.20Z, 20 km autour de Marseille");
-    return createJsonResponse(Object.assign({ success: true }, resume));
-  } catch (e) { return createJsonResponse({ success: false, message: String(e.message || e) }); }
+    return createJsonResponse_(Object.assign({ success: true }, resume));
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e.message || e) }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
 // Itinéraire de démarchage (dossier étudiant) : simple traçage
-function handleItineraireCabinets(p, ss) {
-  logAction(p.nomAuteur || p.emailAuteur || "?", p.roleAuteurValide || "", "Consultation", "Dossier étudiant — Itinéraire de démarchage",
+function handleItineraireCabinets_(p, ss) {
+  logAction_(p.nomAuteur || p.emailAuteur || "?", p.roleAuteurValide || "", "Consultation", "Dossier étudiant — Itinéraire de démarchage",
     String(p.targetId || p.refAuteur || ""), "Itinéraire depuis " + String(p.cp || "?") + " : " + String(p.nb || 0) + " cabinet(s), " + String(p.mode || "") + ", " + String(p.km || "?") + " km");
-  return createJsonResponse({ success: true });
+  return createJsonResponse_({ success: true });
 }

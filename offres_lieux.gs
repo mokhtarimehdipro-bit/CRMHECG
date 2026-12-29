@@ -67,7 +67,7 @@ function _ofAffichage_(a) {
 
 // Harmonise les lieux ; forcer = repasse aussi les lignes déjà traitées
 function _ofHarmoniserLieux_(ss, forcer, limiteMs) {
-  var t0 = Date.now(), ws = getSheetSafe(ss, "OFFRES"), C = _ofCols_(ws);
+  var t0 = Date.now(), ws = getSheetSafe_(ss, "OFFRES"), C = _ofCols_(ws);
   var d = ws.getDataRange().getValues(), aFaire = [];
   for (var i = 1; i < d.length; i++) {
     if (!d[i][0]) continue;
@@ -128,8 +128,8 @@ function _ofHarmoniserLieux_(ss, forcer, limiteMs) {
 
 // Offres présentes dans PARTAGES : qualité « Vérifiée » (sauf Obsolète) et état « Partagée »
 function _ofReparerPartages_(ss) {
-  var ws = getSheetSafe(ss, "OFFRES"), d = ws.getDataRange().getValues(), part = {}, nbQ = 0, nbE = 0;
-  getSheetSafe(ss, "PARTAGES").getDataRange().getValues().forEach(function (r, i) { if (i) { var k = String(r[1] || "").trim(); if (k) part[k] = 1; } });
+  var ws = getSheetSafe_(ss, "OFFRES"), d = ws.getDataRange().getValues(), part = {}, nbQ = 0, nbE = 0;
+  getSheetSafe_(ss, "PARTAGES").getDataRange().getValues().forEach(function (r, i) { if (i) { var k = String(r[1] || "").trim(); if (k) part[k] = 1; } });
   for (var i = 1; i < d.length; i++) {
     if (!part[String(d[i][0] || "").trim()]) continue;
     var q = String(d[i][9] || "").trim(), e = String(d[i][13] || "").trim();
@@ -137,7 +137,7 @@ function _ofReparerPartages_(ss) {
     if (e.indexOf("Partagée") === -1) { ws.getRange(i + 1, 14).setValue("Partagée"); nbE++; }
   }
   _invalidateOffresCache_();
-  logAction("Réparation automatique", "", "Modification", "Offres — partages", "OFFRES", nbQ + " offre(s) partagée(s) passée(s) en « Vérifiée », " + nbE + " remise(s) en « Partagée »");
+  logAction_("Réparation automatique", "", "Modification", "Offres — partages", "OFFRES", nbQ + " offre(s) partagée(s) passée(s) en « Vérifiée », " + nbE + " remise(s) en « Partagée »");
   return { qualite: nbQ, etat: nbE };
 }
 
@@ -162,7 +162,7 @@ function _ofAuto_(t0) {
   if (forcer && R.reste === 0) props.setProperty("OFFRES_LIEUX_V2", "1");
   if (R.reste > 0) props.setProperty("OFFRES_LIEUX_SUITE", "1"); else props.deleteProperty("OFFRES_LIEUX_SUITE");
   if (R.traitees) {
-    logAction("Harmonisation automatique", "", "Modification", "Offres — lieux", "OFFRES",
+    logAction_("Harmonisation automatique", "", "Modification", "Offres — lieux", "OFFRES",
       R.traitees + " lieu(x) d'offre harmonisé(s) : " + R.nb.ban + " commune(s) BAN, " + R.nb.dep + " département(s), " + R.nb.vide + " non précisé(s), " + R.nb.verif + " à vérifier" + (R.reste ? " — reste " + R.reste : ""));
     var prev = props.getProperty("OFFRES_LIEUX_RESUME"), acc = prev ? JSON.parse(prev) : { ban: 0, dep: 0, vide: 0, verif: 0, ex: [] };
     ["ban", "dep", "vide", "verif"].forEach(function (k) { acc[k] += R.nb[k]; });

@@ -10,12 +10,12 @@ const SENDER_EMAIL = "m.mokhtari@hecg.fr";
 
 function getSignatureHTML() { return `<div style="margin-top:30px;"><a href="https://www.linkedin.com/in/mehdi-mokhtari-757225218" target="_blank"><img src="https://drive.google.com/uc?export=view&id=11vwuqgHIhK4uvPUIWBzuGZhs1ledNNT0" alt="Signature" style="display:block;max-width:500px;height:auto;border:none;"></a></div>`; }
 
-function getSheetSafe(ss, name) {
+function getSheetSafe_(ss, name) {
   var s = ss.getSheetByName(name) || ss.getSheetByName(name.toLowerCase()) || ss.getSheetByName(name.charAt(0).toUpperCase() + name.slice(1).toLowerCase());
   if(!s) throw new Error("Onglet introuvable : " + name); return s;
 }
 
-function createJsonResponse(data) { return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON); }
+function createJsonResponse_(data) { return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON); }
 
 // ==========================================
 // CACHE (réduit la charge sur Sheets/quota d'exécution sous accès concurrent)
@@ -32,13 +32,13 @@ function getPersonnelDataCached_(ss) {
     var hit = cache.get(key);
     if (hit) return JSON.parse(hit);
   } catch(e) {}
-  var data = getSheetSafe(ss, "Personnel").getDataRange().getValues();
+  var data = getSheetSafe_(ss, "Personnel").getDataRange().getValues();
   try { cache.put(key, JSON.stringify(data), 300); } catch(e) { console.error('cache.put failed (' + key + '): ' + e); }
   return data;
 }
 
 /**
- * Cache générique pour une réponse JSON déjà construite (createJsonResponse).
+ * Cache générique pour une réponse JSON déjà construite (createJsonResponse_).
  * Utilisé sur les endpoints de lecture les plus sollicités (dashboard, stats...)
  * pour absorber les pics d'appels concurrents. TTL volontairement court.
  */
@@ -121,7 +121,7 @@ function bumpEntityCacheVersion_(namespace, entityId) {
 // ==========================================
 // GESTION DES SESSIONS (sécurité)
 // ==========================================
-function _getSessionSheet(ss) {
+function _getSessionSheet_(ss) {
   var ws = ss.getSheetByName("Sessions");
   if (!ws) {
     ws = ss.insertSheet("Sessions");
@@ -132,9 +132,9 @@ function _getSessionSheet(ss) {
   return ws;
 }
 
-function _createSession(ss, userRef, email, nom, role, vieScRole) {
+function _createSession_(ss, userRef, email, nom, role, vieScRole) {
   var token = Utilities.getUuid();
-  var ws = _getSessionSheet(ss);
+  var ws = _getSessionSheet_(ss);
   ws.appendRow([token, String(userRef||""), String(email||""), String(nom||""), String(role||""), String(vieScRole||""), new Date()]);
   // Nettoyage des sessions de +7 jours (max 100 lignes)
   try {
@@ -150,7 +150,7 @@ function _createSession(ss, userRef, email, nom, role, vieScRole) {
   return token;
 }
 
-function _validateSession(ss, token) {
+function _validateSession_(ss, token) {
   if (!token || String(token).length < 10) return null;
   var cache = CacheService.getScriptCache();
   var cacheKey = 'sess_v1_' + token;
@@ -159,7 +159,7 @@ function _validateSession(ss, token) {
     if (cached) return JSON.parse(cached);
   } catch(eCache) {}
   try {
-    var ws = _getSessionSheet(ss);
+    var ws = _getSessionSheet_(ss);
     var data = ws.getDataRange().getValues();
     var now = new Date();
     for (var i = 1; i < data.length; i++) {
@@ -183,7 +183,7 @@ function _validateSession(ss, token) {
  * Met à jour la validation de données de la colonne N (Statut) de l'onglet ETUDIANTS
  * pour autoriser les 5 statuts d'employabilité.
  */
-function fixStatutDataValidation() {
+function fixStatutDataValidation_() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
   const ws = ss.getSheetByName("ETUDIANTS");
   if (!ws) { Logger.log("Onglet ETUDIANTS introuvable."); return; }
@@ -235,14 +235,15 @@ function doPostInner_(e) {
 
     var sessionToken = params.sessionToken || p.sessionToken || "";
     var session = null;
+    if (PUBLIC_ACTIONS.has(action)) { _secEntrees_(params, action, action !== "charlAgent"); _secEntrees_(p, action, action !== "charlAgent"); }
     if (!PUBLIC_ACTIONS.has(action)) {
-      session = _validateSession(ss, sessionToken);
+      session = _validateSession_(ss, sessionToken);
       if (!session) {
         // Plus de repli « nom ou mail connu sans jeton » (falsifiable) : jeton de session obligatoire.
         // Toutes les pages ajoutent le jeton automatiquement (auth-fetch.js).
         try { if (!sessionToken) console.warn('Appel sans jeton refusé : ' + action + ' (' + String(params.emailAuteur || params.idAuteur || 'anonyme') + ')'); } catch (eW) {}
         var msg = sessionToken ? "Session expirée. Veuillez vous reconnecter." : "Authentification requise. Accès refusé.";
-        return createJsonResponse({ success: false, message: msg, sessionExpired: true });
+        return createJsonResponse_({ success: false, message: msg, sessionExpired: true });
       }
       // Un rôle ne se déclare pas : ce que la page envoie ne peut pas dépasser la session
       if (String(params.roleAuteur || "") === "Administrateur" && session.role !== "Administrateur") { params.roleAuteur = session.role; p.roleAuteur = session.role; }
@@ -252,10 +253,10 @@ function doPostInner_(e) {
       if (session.role === "Etudiant") {
         var refuse = _controleAccesEtudiant_(ss, action, params, p, session);
         if (refuse) {
-          try { logAction(session.nom, "Etudiant", "Action", "Sécurité — Accès refusé", session.ref, "Action « " + action + " » refusée : " + refuse); } catch (eL) {}
+          try { logAction_(session.nom, "Etudiant", "Action", "Sécurité — Accès refusé", session.ref, "Action « " + action + " » refusée : " + refuse); } catch (eL) {}
           if (refuse.indexOf("espace étudiant fermé") === 0)   // sorti / prospect : session coupée, retour à la connexion
-            return createJsonResponse({ success: false, message: "Votre espace étudiant est fermé. Pour toute question : m.mokhtari@hecg.fr.", sessionExpired: true });
-          return createJsonResponse({ success: false, message: "Accès refusé." });
+            return createJsonResponse_({ success: false, message: "Votre espace étudiant est fermé. Pour toute question : m.mokhtari@hecg.fr.", sessionExpired: true });
+          return createJsonResponse_({ success: false, message: "Accès refusé." });
         }
       }
       // Console des droits (droits.gs) : module interdit ou en lecture seule pour ce membre
@@ -263,8 +264,8 @@ function doPostInner_(e) {
         var refusDroit = "";
         try { refusDroit = _droitsControle_(ss, session, action, params); } catch (eD) { refusDroit = ""; }
         if (refusDroit) {
-          try { logAction(session.nom, session.role, "Action", "Sécurité — Accès refusé", String(session.ref || ""), "Action « " + action + " » refusée : " + refusDroit); } catch (eL) {}
-          return createJsonResponse({ success: false, message: "Accès refusé : " + refusDroit + ".", droitRefuse: true });
+          try { logAction_(session.nom, session.role, "Action", "Sécurité — Accès refusé", String(session.ref || ""), "Action « " + action + " » refusée : " + refusDroit); } catch (eL) {}
+          return createJsonResponse_({ success: false, message: "Accès refusé : " + refusDroit + ".", droitRefuse: true });
         }
       }
       // Enrichir les paramètres avec l'identité validée
@@ -281,353 +282,356 @@ function doPostInner_(e) {
       p.roleAuteurValide      = session.role || "";
       if (!params.vieScRole && session.vieScRole) params.vieScRole = session.vieScRole;
       if (!p.vieScRole   && session.vieScRole) p.vieScRole = session.vieScRole;
+      // Sécurité (securite_entrees.gs) : identité imposée par la session, formules et balises neutralisées
+      _secIdentite_(params, session, action); _secIdentite_(p, session, action);
+      _secEntrees_(params, action, session.role === "Etudiant"); _secEntrees_(p, action, session.role === "Etudiant");
     }
     // ────────────────────────────────────────────────────────────
 
     switch (action) {
-      case "login": return handleLogin(params, ss);
-      case "formPublicGet": return handleFormPublicGet(params, ss);
-      case "formPublicSubmit": return handleFormPublicSubmit(params, ss);
-      case "getDashboardData": return handleDashboardData(params, ss);
-      case "getStats": return handleGetStats(params, ss);
+      case "login": return handleLogin_(params, ss);
+      case "formPublicGet": return handleFormPublicGet_(params, ss);
+      case "formPublicSubmit": return handleFormPublicSubmit_(params, ss);
+      case "getDashboardData": return handleDashboardData_(params, ss);
+      case "getStats": return handleGetStats_(params, ss);
       // --- TABLEAUX DE SUIVI (Vie scolaire, voir tableaux_suivi.gs) ---
-      case "getTableauxSuivi":        return handleGetTableauxSuivi(params, ss);
-      case "createTableauSuivi":      return handleCreateTableauSuivi(params, ss);
-      case "masquerTableauSuivi":     return handleMasquerTableauSuivi(params, ss);
-      case "getSuiviImportOptions":   return handleGetSuiviImportOptions(params, ss);
-      case "previewSuiviImport":      return handlePreviewSuiviImport(params, ss);
-      case "importSuiviData":         return handleImportSuiviData(params, ss);
-      case "syncTableauSuivi":        return handleSyncTableauSuivi(params, ss);
+      case "getTableauxSuivi":        return handleGetTableauxSuivi_(params, ss);
+      case "createTableauSuivi":      return handleCreateTableauSuivi_(params, ss);
+      case "masquerTableauSuivi":     return handleMasquerTableauSuivi_(params, ss);
+      case "getSuiviImportOptions":   return handleGetSuiviImportOptions_(params, ss);
+      case "previewSuiviImport":      return handlePreviewSuiviImport_(params, ss);
+      case "importSuiviData":         return handleImportSuiviData_(params, ss);
+      case "syncTableauSuivi":        return handleSyncTableauSuivi_(params, ss);
       // --- CUBE (analyse croisée dynamique, voir cube.gs) ---
-      case "getCubeData":             return handleGetCubeData(params, ss);
-      case "exportCubeToSheet":       return handleExportCubeToSheet(params, ss);
+      case "getCubeData":             return handleGetCubeData_(params, ss);
+      case "exportCubeToSheet":       return handleExportCubeToSheet_(params, ss);
 
       // --- PARAMÈTRES : ACCÈS DE L'ÉQUIPE (compte maître, voir parametres.gs) ---
-      case "getAccesEquipe":   return handleGetAccesEquipe(params, ss);
-      case "saveAccesMembre":  return handleSaveAccesMembre(params, ss);
-      case "setAccesMembre":   return handleSetAccesMembre(params, ss);
-      case "resetMdpMembre":   return handleResetMdpMembre(params, ss);
+      case "getAccesEquipe":   return handleGetAccesEquipe_(params, ss);
+      case "saveAccesMembre":  return handleSaveAccesMembre_(params, ss);
+      case "setAccesMembre":   return handleSetAccesMembre_(params, ss);
+      case "resetMdpMembre":   return handleResetMdpMembre_(params, ss);
       // --- CONSOLE DES DROITS (compte maître, voir droits.gs) ---
-      case "getMesDroits":       return handleGetMesDroits(params, ss);
-      case "getDroitsConsole":   return handleGetDroitsConsole(params, ss);
-      case "saveDroitsMembre":   return handleSaveDroitsMembre(params, ss);
-      case "getMdpMembre":       return handleGetMdpMembre(params, ss);
+      case "getMesDroits":       return handleGetMesDroits_(params, ss);
+      case "getDroitsConsole":   return handleGetDroitsConsole_(params, ss);
+      case "saveDroitsMembre":   return handleSaveDroitsMembre_(params, ss);
+      case "getMdpMembre":       return handleGetMdpMembre_(params, ss);
       // --- CV HECG intégré (voir cv.gs) ---
-      case "cv":                 return handleCv(params, ss);
+      case "cv":                 return handleCv_(params, ss);
       // --- ASSISTANT IA (voir assistant.gs) ---
-      case "assistant":          return handleAssistant(params, ss);
-      case "guideLu":            return handleGuideLu(params, ss);   // guides.gs
-      case "importCabinets":     return handleImportCabinets(params, ss);     // cabinets.gs
-      case "itineraireCabinets": return handleItineraireCabinets(params, ss); // cabinets.gs
+      case "assistant":          return handleAssistant_(params, ss);
+      case "guideLu":            return handleGuideLu_(params, ss);   // guides.gs
+      case "importCabinets":     return handleImportCabinets_(params, ss);     // cabinets.gs
+      case "itineraireCabinets": return handleItineraireCabinets_(params, ss); // cabinets.gs
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---
-      case "getApparence":     return handleGetApparence(params, ss);
-      case "saveApparence":    return handleSaveApparence(params, ss);
-      case "getPostesContacts":  return handleGetPostesContacts(params, ss);
-      case "getCarteEntreprises": return handleGetCarteEntreprises(params, ss);
-      case "recalerAdressesSirene": return handleRecalerAdressesSirene(params, ss);
-      case "controleCharlemagne": return handleControleCharlemagne(params, ss);
-      case "getControleCharlemagne": return handleGetControleCharlemagne(params, ss);
-      case "harmoniserAdresses": return handleHarmoniserAdresses(params, ss);
+      case "getApparence":     return handleGetApparence_(params, ss);
+      case "saveApparence":    return handleSaveApparence_(params, ss);
+      case "getPostesContacts":  return handleGetPostesContacts_(params, ss);
+      case "getCarteEntreprises": return handleGetCarteEntreprises_(params, ss);
+      case "recalerAdressesSirene": return handleRecalerAdressesSirene_(params, ss);
+      case "controleCharlemagne": return handleControleCharlemagne_(params, ss);
+      case "getControleCharlemagne": return handleGetControleCharlemagne_(params, ss);
+      case "harmoniserAdresses": return handleHarmoniserAdresses_(params, ss);
 
-      case "addStudent": return handleAddStudent(params, ss);
-      case "updateStudent": return handleUpdateStudent(params, ss);
-      case "changeStudentMdp": return handleChangeStudentMdp(params, ss);
-      case "deleteStudent": return handleDeleteStudent(params, ss);
-      case "getStudentDetails": return handleStudentDetails(params, ss);
-      case "getCarnetHistorique": return handleGetCarnetHistorique(params, ss);
-      case "addNote": return handleAddNote(params, ss);
+      case "addStudent": return handleAddStudent_(params, ss);
+      case "updateStudent": return handleUpdateStudent_(params, ss);
+      case "changeStudentMdp": return handleChangeStudentMdp_(params, ss);
+      case "deleteStudent": return handleDeleteStudent_(params, ss);
+      case "getStudentDetails": return handleStudentDetails_(params, ss);
+      case "getCarnetHistorique": return handleGetCarnetHistorique_(params, ss);
+      case "addNote": return handleAddNote_(params, ss);
 
       // --- SUIVI DES CANDIDATURES (onglet TSUIVI, tableau par étudiant) ---
-      case "getSuiviCandidatures":    return handleGetSuiviCandidatures(params, ss);
-      case "addSuiviCandidature":     return handleAddSuiviCandidature(params, ss);
-      case "updateSuiviCandidature":  return handleUpdateSuiviCandidature(params, ss);
-      case "deleteSuiviCandidature":  return handleDeleteSuiviCandidature(params, ss);
-      case "addSuiviCandidatureNote": return handleAddSuiviCandidatureNote(params, ss);
-      case "uploadCV": return handleUploadCV(params, ss);
-      case "getPartners": return handleGetPartners(params, ss);
-      case "getPartnerHistory": return handleGetPartnerHistory(params, ss);
-      case "addPartner": return handleAddPartner(params, ss); 
-      case "addPartnerNote": return handleAddPartnerNote(params, ss);
-      case "setPartnerAlert": return handleSetPartnerAlert(params, ss);
-      case "updateContact": return handleUpdateContact(params, ss);
-      case "deleteContact": return handleDeleteContact(params, ss);
-      case "updateEnterprise": return handleUpdateEnterprise(params, ss);
-      case "deleteEnterprise": return handleDeleteEnterprise(params, ss);
-      case "getArchives": return handleGetArchives(params, ss);
-      case "restoreArchive": return handleRestoreArchive(params, ss);
-      case "linkMAToStudents": return handleLinkMAToStudents(params, ss);
-      case "confirmFormerAlternant": return handleConfirmFormerAlternant(params, ss);
-      case "removeFormerAlternant": return handleRemoveFormerAlternant(params, ss);
-      case "signalFormerAlternant": return handleSignalFormerAlternant(params, ss);
-      case "detachStudentFromEnterprise": return handleDetachStudentFromEnterprise(params, ss);
+      case "getSuiviCandidatures":    return handleGetSuiviCandidatures_(params, ss);
+      case "addSuiviCandidature":     return handleAddSuiviCandidature_(params, ss);
+      case "updateSuiviCandidature":  return handleUpdateSuiviCandidature_(params, ss);
+      case "deleteSuiviCandidature":  return handleDeleteSuiviCandidature_(params, ss);
+      case "addSuiviCandidatureNote": return handleAddSuiviCandidatureNote_(params, ss);
+      case "uploadCV": return handleUploadCV_(params, ss);
+      case "getPartners": return handleGetPartners_(params, ss);
+      case "getPartnerHistory": return handleGetPartnerHistory_(params, ss);
+      case "addPartner": return handleAddPartner_(params, ss); 
+      case "addPartnerNote": return handleAddPartnerNote_(params, ss);
+      case "setPartnerAlert": return handleSetPartnerAlert_(params, ss);
+      case "updateContact": return handleUpdateContact_(params, ss);
+      case "deleteContact": return handleDeleteContact_(params, ss);
+      case "updateEnterprise": return handleUpdateEnterprise_(params, ss);
+      case "deleteEnterprise": return handleDeleteEnterprise_(params, ss);
+      case "getArchives": return handleGetArchives_(params, ss);
+      case "restoreArchive": return handleRestoreArchive_(params, ss);
+      case "linkMAToStudents": return handleLinkMAToStudents_(params, ss);
+      case "confirmFormerAlternant": return handleConfirmFormerAlternant_(params, ss);
+      case "removeFormerAlternant": return handleRemoveFormerAlternant_(params, ss);
+      case "signalFormerAlternant": return handleSignalFormerAlternant_(params, ss);
+      case "detachStudentFromEnterprise": return handleDetachStudentFromEnterprise_(params, ss);
       case "mergePartners": return handleMergePartners(params, ss);
       case "checkPartnerDuplicate": return handleCheckDuplicate(params, ss);
-      case "getPartnerDetails": return handleGetPartnerDetails(params, ss);
+      case "getPartnerDetails": return handleGetPartnerDetails_(params, ss);
       
-      case "getAllAlerts": return handleGetAllAlerts(params, ss);
-      case "getAlertsHistory": return handleGetAlertsHistory(params, ss);
-      case "completeAlert": return handleCompleteAlert(params, ss);
-      case "updateAlert": return handleUpdateAlert(params, ss);
-      case "cancelAlert": return handleCancelAlert(params, ss);
-      case "testAlert": return handleTestAlert(params, ss);
-      case "setStudentAlert": return handleSetStudentAlert(params, ss);
-      case "getAllStudentAlerts": return handleGetAllStudentAlerts(params, ss);
-      case "completeStudentAlert": return handleCompleteStudentAlert(params, ss);
-      case "updateStudentAlert": return handleUpdateStudentAlert(params, ss);
-      case "cancelStudentAlert": return handleCancelStudentAlert(params, ss);
-      case "getOffres": return handleGetOffres(params, ss);
-      case "addOffreNote": return handleAddOffreNote(params, ss);
-      case "getOffreNotes": return handleGetOffreNotes(params, ss);
-      case "addOffre": return handleAddOffre(params, ss);
-      case "updateOffre": return handleUpdateOffre(params, ss);
-      case "bulkUpdateOffres": return handleBulkUpdateOffres(params, ss);
-      case "deleteOffre": return handleDeleteOffre(params, ss);
-      case "partagerOffre": return handlePartagerOffre(params, ss);
-      case "postulerOffre": return handlePostulerOffre(params, ss);
-      case 'aspirerOffres': return handleAspirerOffresGmail(p, ss);
+      case "getAllAlerts": return handleGetAllAlerts_(params, ss);
+      case "getAlertsHistory": return handleGetAlertsHistory_(params, ss);
+      case "completeAlert": return handleCompleteAlert_(params, ss);
+      case "updateAlert": return handleUpdateAlert_(params, ss);
+      case "cancelAlert": return handleCancelAlert_(params, ss);
+      case "testAlert": return handleTestAlert_(params, ss);
+      case "setStudentAlert": return handleSetStudentAlert_(params, ss);
+      case "getAllStudentAlerts": return handleGetAllStudentAlerts_(params, ss);
+      case "completeStudentAlert": return handleCompleteStudentAlert_(params, ss);
+      case "updateStudentAlert": return handleUpdateStudentAlert_(params, ss);
+      case "cancelStudentAlert": return handleCancelStudentAlert_(params, ss);
+      case "getOffres": return handleGetOffres_(params, ss);
+      case "addOffreNote": return handleAddOffreNote_(params, ss);
+      case "getOffreNotes": return handleGetOffreNotes_(params, ss);
+      case "addOffre": return handleAddOffre_(params, ss);
+      case "updateOffre": return handleUpdateOffre_(params, ss);
+      case "bulkUpdateOffres": return handleBulkUpdateOffres_(params, ss);
+      case "deleteOffre": return handleDeleteOffre_(params, ss);
+      case "partagerOffre": return handlePartagerOffre_(params, ss);
+      case "postulerOffre": return handlePostulerOffre_(params, ss);
+      case 'aspirerOffres': return handleAspirerOffresGmail_(p, ss);
       // --- ROUTES POUR LE MODULE COMMUNICATION ---
-      case "getComEvents": return handleGetComEvents(params, ss);
-      case "saveComEvent": return handleSaveComEvent(params, ss);
-      case "deleteComEvent": return handleDeleteComEvent(params, ss);
-      case "previewComMail": return handlePreviewComMail(params, ss);
-      case "campagneFiltresOptions": return handleCampagneFiltresOptions(params, ss);
-      case "sendComMail": return handleSendComMail(params, ss);
-      case "getClassesList": return handleGetClassesList(ss);
-      case "getMailsLog":   return handleGetMailsLog(params, ss);
-      case "getMailDetail": return handleGetMailDetail(params, ss);
-      case "sendRelanceHebdo":     return handleSendRelanceHebdo(params, ss);
-      case "previewRelanceHebdo":  return handlePreviewRelanceHebdo(params, ss);
-      case "sendOneRelance":       return handleSendOneRelance(params, ss);
-      case "getRelanceConfig":     return handleGetRelanceConfig(params, ss);
-      case "saveRelanceConfig":    return handleSaveRelanceConfig(params, ss);
-      case "installRelanceTrigger": return handleInstallRelanceTrigger(params, ss);
+      case "getComEvents": return handleGetComEvents_(params, ss);
+      case "saveComEvent": return handleSaveComEvent_(params, ss);
+      case "deleteComEvent": return handleDeleteComEvent_(params, ss);
+      case "previewComMail": return handlePreviewComMail_(params, ss);
+      case "campagneFiltresOptions": return handleCampagneFiltresOptions_(params, ss);
+      case "sendComMail": return handleSendComMail_(params, ss);
+      case "getClassesList": return handleGetClassesList_(ss);
+      case "getMailsLog":   return handleGetMailsLog_(params, ss);
+      case "getMailDetail": return handleGetMailDetail_(params, ss);
+      case "sendRelanceHebdo":     return handleSendRelanceHebdo_(params, ss);
+      case "previewRelanceHebdo":  return handlePreviewRelanceHebdo_(params, ss);
+      case "sendOneRelance":       return handleSendOneRelance_(params, ss);
+      case "getRelanceConfig":     return handleGetRelanceConfig_(params, ss);
+      case "saveRelanceConfig":    return handleSaveRelanceConfig_(params, ss);
+      case "installRelanceTrigger": return handleInstallRelanceTrigger_(params, ss);
 
       // --- ROUTES POUR LE MODULE CAMPAGNES (VOTRE ERREUR ÉTAIT ICI) ---
-      case "getCampagnes": return handleGetCampagnes(ss);
-      case "addCampagne": return handleCreateCampaign(params, ss);
-      case "updateCampaign": return handleUpdateCampaign(params, ss);
-      case "deleteCampagne": return handleDeleteCampaign(params, ss);
-      case "duplicateCampaign": return handleDuplicateCampaign(params, ss);
-      case "runCampagne": return handleRunCampagneManual(params, ss);
-      case "testCampaign": return handleTestCampaign(params, ss);
+      case "getCampagnes": return handleGetCampagnes_(ss);
+      case "addCampagne": return handleCreateCampaign_(params, ss);
+      case "updateCampaign": return handleUpdateCampaign_(params, ss);
+      case "deleteCampagne": return handleDeleteCampaign_(params, ss);
+      case "duplicateCampaign": return handleDuplicateCampaign_(params, ss);
+      case "runCampagne": return handleRunCampagneManual_(params, ss);
+      case "testCampaign": return handleTestCampaign_(params, ss);
 
-      case "getSettings": return handleGetSettings(ss);
-      case "saveSettings": return handleSaveSettings(params, ss);
-      case "getStudentsMinList": return handleGetStudentsMinList(ss);
-      case "getEnterprisesMinList": return handleGetEnterprisesMinList(ss);
-      case "attachStudentToEnterprise": return handleAttachStudentToEnterprise(params, ss);
+      case "getSettings": return handleGetSettings_(ss);
+      case "saveSettings": return handleSaveSettings_(params, ss);
+      case "getStudentsMinList": return handleGetStudentsMinList_(ss);
+      case "getEnterprisesMinList": return handleGetEnterprisesMinList_(ss);
+      case "attachStudentToEnterprise": return handleAttachStudentToEnterprise_(params, ss);
       case "getEvents": return handleGetEvents(params, ss);
       case "addEvent": return handleAddEvent(params, ss);
-      case "getParticipants": return handleGetParticipants(params, ss);
-      case "markPresence": return handleMarkPresence(params, ss);
-      case "publicRegister": return handlePublicRegister(params, ss);
-      case "getProspects": return handleGetProspects(params, ss);
-      case "deleteProspect": return handleDeleteProspect(params, ss);
-      case "getTemplateRelance": return handleGetTemplateRelance(params, ss);
-      case "saveTemplateRelance": return handleSaveTemplateRelance(params, ss);
-      case "testTemplateRelance": return handleTestTemplateRelance(params, ss);
+      case "getParticipants": return handleGetParticipants_(params, ss);
+      case "markPresence": return handleMarkPresence_(params, ss);
+      case "publicRegister": return handlePublicRegister_(params, ss);
+      case "getProspects": return handleGetProspects_(params, ss);
+      case "deleteProspect": return handleDeleteProspect_(params, ss);
+      case "getTemplateRelance": return handleGetTemplateRelance_(params, ss);
+      case "saveTemplateRelance": return handleSaveTemplateRelance_(params, ss);
+      case "testTemplateRelance": return handleTestTemplateRelance_(params, ss);
 
-      case 'getHistory': return handleGetHistory(p, ss);
-      case 'getBilanJournalier': return handleGetBilanJournalier(p, ss);
-      case 'getRapportHebdomadaire': return handleGetRapportHebdomadaire(p, ss);
-      case 'getActiviteEtudiants': return handleGetActiviteEtudiants(p, ss);
+      case 'getHistory': return handleGetHistory_(p, ss);
+      case 'getBilanJournalier': return handleGetBilanJournalier_(p, ss);
+      case 'getRapportHebdomadaire': return handleGetRapportHebdomadaire_(p, ss);
+      case 'getActiviteEtudiants': return handleGetActiviteEtudiants_(p, ss);
 
       // --- ROUTES MISSIONS ---
-      case 'getMissions': return handleGetMissions(params, ss);
+      case 'getMissions': return handleGetMissions_(params, ss);
       // --- TÂCHES DE L'ÉQUIPE (voir taches.gs) ---
-      case 'getTaches':         return handleGetTaches(params, ss);
-      case 'getTachesRef':      return handleGetTachesRef(params, ss);
-      case 'saveTache':         return handleSaveTache(params, ss);
-      case 'saveTachesParams':  return handleSaveTachesParams(params, ss);
-      case 'purgeTaches':       return handlePurgeTaches(params, ss);
+      case 'getTaches':         return handleGetTaches_(params, ss);
+      case 'getTachesRef':      return handleGetTachesRef_(params, ss);
+      case 'saveTache':         return handleSaveTache_(params, ss);
+      case 'saveTachesParams':  return handleSaveTachesParams_(params, ss);
+      case 'purgeTaches':       return handlePurgeTaches_(params, ss);
       // --- VIE SCOLAIRE : mémoires, frises, prospects salon (voir vs_extras.gs) ---
-      case 'getMemoires':        return handleGetMemoires(params, ss);
-      case 'saveMemoire':        return handleSaveMemoire(params, ss);
-      case 'uploadMemoireDoc':   return handleUploadMemoireDoc(params, ss);
-      case 'archiveMemoireDoc':  return handleArchiveMemoireDoc(params, ss);
-      case 'saveEchangeMemoire': return handleSaveEchangeMemoire(params, ss);
+      case 'getMemoires':        return handleGetMemoires_(params, ss);
+      case 'saveMemoire':        return handleSaveMemoire_(params, ss);
+      case 'uploadMemoireDoc':   return handleUploadMemoireDoc_(params, ss);
+      case 'archiveMemoireDoc':  return handleArchiveMemoireDoc_(params, ss);
+      case 'saveEchangeMemoire': return handleSaveEchangeMemoire_(params, ss);
       // --- SIRET des entreprises (siret.gs) ---
-      case 'saveSiretEntreprise': return handleSaveSiretEntreprise(params, ss);
-      case 'completerSirets':     return handleCompleterSirets(params, ss);
-      case 'reparerSirets':       return handleReparerSirets(params, ss);
+      case 'saveSiretEntreprise': return handleSaveSiretEntreprise_(params, ss);
+      case 'completerSirets':     return handleCompleterSirets_(params, ss);
+      case 'reparerSirets':       return handleReparerSirets_(params, ss);
       // --- Vie scolaire : RDV en entreprise, comparatif directeurs, examens officiels (vs_suivi.gs) ---
-      case 'getRdv':                  return handleGetRdv(params, ss);
-      case 'saveRdv':                 return handleSaveRdv(params, ss);
-      case 'statutRdv':               return handleStatutRdv(params, ss);
-      case 'saveReferentRdv':         return handleSaveReferentRdv(params, ss);
-      case 'importerRdvCharlemagne':  return handleImporterRdvCharlemagne(params, ss);
-      case 'getRdvParams':            return handleGetRdvParams(params, ss);
-      case 'saveRdvParams':           return handleSaveRdvParams(params, ss);
-      case 'previewMailsRdv':         return handlePreviewMailsRdv(params, ss);
-      case 'sendMailsRdv':            return handleSendMailsRdv(params, ss);
-      case 'getRdvAnalyse':           return handleGetRdvAnalyse(params, ss);
-      case 'harmoniserVisiteurs':     return handleHarmoniserVisiteurs(params, ss);
-      case 'importerRdvExcel':        return handleImporterRdvExcel(params, ss);
-      case 'saveDrapeauRdv':          return handleSaveDrapeauRdv(params, ss);
-      case 'getComparatifDirecteurs': return handleGetComparatifDirecteurs(params, ss);
-      case 'getExamens':              return handleGetExamens(params, ss);
-      case 'getPc':                   return handleGetPc(params, ss);
-      case 'savePc':                  return handleSavePc(params, ss);
-      case 'deletePc':                return handleDeletePc(params, ss);
-      case 'savePcAnnee':             return handleSavePcAnnee(params, ss);
-      case 'importerPc':              return handleImporterPc(params, ss);
-      case 'getPcInventaire':         return handleGetPcInventaire(params, ss);
-      case 'auditLibelleContacts':    return handleAuditLibelleContacts(params, ss);
-      case 'fpDecouverte':            return handleFpDecouverte(params, ss);
-      case 'fpLireFiche':             return handleFpLireFiche(params, ss);
-      case 'fpInventaire':            return handleFpInventaire(params, ss);
-      case 'fpEtudiants':             return handleFpEtudiants(params, ss);
-      case 'fp2':                     return handleFp2(params, ss);
-      case 'signatureHecg':           return handleSignatureHecg(params, ss);
-      case 'workspaceComptes':        return handleWorkspaceComptes(params, ss);
-      case 'pilotage':                return handlePilotage(params, ss);   // pilotage.gs — groupes Workspace + rapatriement GED (Mehdi + Ali)
-      case 'getPresence':             return handleGetPresence(p, ss);       // présence du personnel (presence.gs)
-      case 'getMessagerie':           return handleGetMessagerie(p, ss);     // messagerie instantanée (messagerie.gs)
-      case 'comptesEtudiant':         return handleComptesEtudiant(p, ss);   // comptes_etudiants.gs (Charlemagne / Workspace)
-      case 'charlAgent':              return handleCharlAgent(p, ss);        // agent Charlemagne du PC (clé)
-      case 'savePcInventaire':        return handleSavePcInventaire(params, ss);
-      case 'saveExamen':              return handleSaveExamen(params, ss);
-      case 'uploadExamDoc':           return handleUploadExamDoc(params, ss);
-      case 'archiveExamDoc':          return handleArchiveExamDoc(params, ss);
-      case 'saveMotsClesMemoire': return handleSaveMotsClesMemoire(params, ss);
-      case 'getMemoiresChecklist':  return handleGetMemoiresChecklist(params, ss);
-      case 'saveMemoiresChecklist': return handleSaveMemoiresChecklist(params, ss);
-      case 'getFrises':          return handleGetFrises(params, ss);
-      case 'saveFrise':          return handleSaveFrise(params, ss);
-      case 'dossierFrise':       return handleDossierFrise(params, ss);
-      case 'getMesFrises':       return handleGetMesFrises(params, ss);
-      case 'toggleEtapeFrise':   return handleToggleEtapeFrise(params, ss);
-      case 'getSalonRef':        return handleGetSalonRef(params, ss);
-      case 'addProspectsSalon':  return handleAddProspectsSalon(params, ss);
-      case 'saveSalonEvenement': return handleSaveSalonEvenement(params, ss);
-      case 'updateMissionStatus': return handleUpdateMissionStatus(params, ss);
-      case 'addMissionNote': return handleAddMissionNote(params, ss);
-      case 'aspirerMissionsNow': return handleAspirerMissionsNow(params, ss);
-      case 'updateMissionField': return handleUpdateMissionField(params, ss);
-      case 'addMission': return handleAddMission(params, ss);
+      case 'getRdv':                  return handleGetRdv_(params, ss);
+      case 'saveRdv':                 return handleSaveRdv_(params, ss);
+      case 'statutRdv':               return handleStatutRdv_(params, ss);
+      case 'saveReferentRdv':         return handleSaveReferentRdv_(params, ss);
+      case 'importerRdvCharlemagne':  return handleImporterRdvCharlemagne_(params, ss);
+      case 'getRdvParams':            return handleGetRdvParams_(params, ss);
+      case 'saveRdvParams':           return handleSaveRdvParams_(params, ss);
+      case 'previewMailsRdv':         return handlePreviewMailsRdv_(params, ss);
+      case 'sendMailsRdv':            return handleSendMailsRdv_(params, ss);
+      case 'getRdvAnalyse':           return handleGetRdvAnalyse_(params, ss);
+      case 'harmoniserVisiteurs':     return handleHarmoniserVisiteurs_(params, ss);
+      case 'importerRdvExcel':        return handleImporterRdvExcel_(params, ss);
+      case 'saveDrapeauRdv':          return handleSaveDrapeauRdv_(params, ss);
+      case 'getComparatifDirecteurs': return handleGetComparatifDirecteurs_(params, ss);
+      case 'getExamens':              return handleGetExamens_(params, ss);
+      case 'getPc':                   return handleGetPc_(params, ss);
+      case 'savePc':                  return handleSavePc_(params, ss);
+      case 'deletePc':                return handleDeletePc_(params, ss);
+      case 'savePcAnnee':             return handleSavePcAnnee_(params, ss);
+      case 'importerPc':              return handleImporterPc_(params, ss);
+      case 'getPcInventaire':         return handleGetPcInventaire_(params, ss);
+      case 'auditLibelleContacts':    return handleAuditLibelleContacts_(params, ss);
+      case 'fpDecouverte':            return handleFpDecouverte_(params, ss);
+      case 'fpLireFiche':             return handleFpLireFiche_(params, ss);
+      case 'fpInventaire':            return handleFpInventaire_(params, ss);
+      case 'fpEtudiants':             return handleFpEtudiants_(params, ss);
+      case 'fp2':                     return handleFp2_(params, ss);
+      case 'signatureHecg':           return handleSignatureHecg_(params, ss);
+      case 'workspaceComptes':        return handleWorkspaceComptes_(params, ss);
+      case 'pilotage':                return handlePilotage_(params, ss);   // pilotage.gs — groupes Workspace + rapatriement GED (Mehdi + Ali)
+      case 'getPresence':             return handleGetPresence_(p, ss);       // présence du personnel (presence.gs)
+      case 'getMessagerie':           return handleGetMessagerie_(p, ss);     // messagerie instantanée (messagerie.gs)
+      case 'comptesEtudiant':         return handleComptesEtudiant_(p, ss);   // comptes_etudiants.gs (Charlemagne / Workspace)
+      case 'charlAgent':              return handleCharlAgent_(p, ss);        // agent Charlemagne du PC (clé)
+      case 'savePcInventaire':        return handleSavePcInventaire_(params, ss);
+      case 'saveExamen':              return handleSaveExamen_(params, ss);
+      case 'uploadExamDoc':           return handleUploadExamDoc_(params, ss);
+      case 'archiveExamDoc':          return handleArchiveExamDoc_(params, ss);
+      case 'saveMotsClesMemoire': return handleSaveMotsClesMemoire_(params, ss);
+      case 'getMemoiresChecklist':  return handleGetMemoiresChecklist_(params, ss);
+      case 'saveMemoiresChecklist': return handleSaveMemoiresChecklist_(params, ss);
+      case 'getFrises':          return handleGetFrises_(params, ss);
+      case 'saveFrise':          return handleSaveFrise_(params, ss);
+      case 'dossierFrise':       return handleDossierFrise_(params, ss);
+      case 'getMesFrises':       return handleGetMesFrises_(params, ss);
+      case 'toggleEtapeFrise':   return handleToggleEtapeFrise_(params, ss);
+      case 'getSalonRef':        return handleGetSalonRef_(params, ss);
+      case 'addProspectsSalon':  return handleAddProspectsSalon_(params, ss);
+      case 'saveSalonEvenement': return handleSaveSalonEvenement_(params, ss);
+      case 'updateMissionStatus': return handleUpdateMissionStatus_(params, ss);
+      case 'addMissionNote': return handleAddMissionNote_(params, ss);
+      case 'aspirerMissionsNow': return handleAspirerMissionsNow_(params, ss);
+      case 'updateMissionField': return handleUpdateMissionField_(params, ss);
+      case 'addMission': return handleAddMission_(params, ss);
 
       // --- ROUTES VIE SCOLAIRE ---
-      case 'getReferentielMatieres':     return handleGetReferentielMatieres(p, ss);
-      case 'getNotes':                   return handleGetNotes(p, ss);
-      case 'saveNote':                   return handleSaveNote(p, ss);
-      case 'deleteNote':                 return handleDeleteNote(p, ss);
-      case 'updateResultatNote':         return handleUpdateResultatNote(p, ss);
-      case 'getStatsNotes':              return handleGetStatsNotes(p, ss);
-      case 'getHistoriqueStatutNotes':   return handleGetHistoriqueStatutNotes(p, ss);
-      case 'getClassesInfo':             return handleGetClassesInfo(p, ss);
-      case 'saveClasseInfo':             return handleSaveClasseInfo(p, ss);
-      case 'razClasseInfo':              return handleRazClasseInfo(p, ss);
-      case 'getFormateurs':              return handleGetFormateurs(p, ss);
-      case 'saveFormateur':              return handleSaveFormateur(p, ss);
-      case 'deleteFormateur':            return handleDeleteFormateur(p, ss);
-      case 'getPlanningTaches':          return handleGetPlanningTaches(p, ss);
-      case 'savePlanningTache':          return handleSavePlanningTache(p, ss);
-      case 'deletePlanningTache':        return handleDeletePlanningTache(p, ss);
-      case 'previewInscriptions':        return handlePreviewInscriptions(p, ss);
-      case 'aspirerInscriptions':        return handleAspirerInscriptions(p, ss);
-      case 'gedListFolder':              return handleGedListFolder(p, ss);
-      case 'gedCreateFolder':            return handleGedCreateFolder(p, ss);
-      case 'gedGetDroits':               return handleGedGetDroits(p, ss);
-      case 'gedSetDroits':               return handleGedSetDroits(p, ss);
-      case 'gedUploadFile':              return handleGedUploadFile(p, ss);
-      case 'gedGetStudentDocs':          return handleGedGetStudentDocs(p, ss);
-      case 'gedLinkStudentFolder':       return handleGedLinkStudentFolder(p, ss);
-      case 'gedUploadStudentDoc':        return handleGedUploadStudentDoc(p, ss);
-      case 'gedAutoScanStudents':        return handleGedAutoScanStudents(p, ss);
-      case 'gedScanForStudent':          return handleGedScanForStudent(p, ss);
-      case 'gedGetSubfolder':            return handleGedGetSubfolder(p, ss);
-      case 'getQualiopiPreuves':         return handleGetQualiopiPreuves(p, ss);
-      case 'saveQualiopiPreuve':         return handleSaveQualiopiPreuve(p, ss);
-      case 'deleteQualiopiPreuve':       return handleDeleteQualiopiPreuve(p, ss);
-      case 'updateQualiopiPreuve':       return handleUpdateQualiopiPreuve(p, ss);
-      case 'getQualiopiActions':         return handleGetQualiopiActions(p, ss);
-      case 'saveQualiopiAction':         return handleSaveQualiopiAction(p, ss);
-      case 'getTicketsMaintenance':      return handleGetTicketsMaintenance(p, ss);
-      case 'updateTicketMaintenance':    return handleUpdateTicketMaintenance(p, ss);
-      case 'getFormulaires':             return handleGetFormulaires(p, ss);
-      case 'saveFormulaire':             return handleSaveFormulaire(p, ss);
-      case 'deleteFormulaire':           return handleDeleteFormulaire(p, ss);
-      case 'setFormulaireNotif':         return handleSetFormulaireNotif(p, ss);
-      case 'getFormulaireReponses':      return handleGetFormulaireReponses(p, ss);
-      case 'getAuditRecruteurs':         return handleGetAuditRecruteurs(p, ss);
-      case 'lancerAuditRecruteurs':      return handleLancerAuditRecruteurs(p, ss);
-      case 'saveMdpRecruteurs':          return handleSaveMdpRecruteurs(p, ss);
-      case 'getRelanceCandidatures':     return handleGetRelanceCandidatures(p, ss);
-      case 'saveRelanceCandidatures':    return handleSaveRelanceCandidatures(p, ss);
-      case 'saveNotesBulk':              return handleSaveNotesBulk(p, ss);
-      case 'updateNotesClasse':          return handleUpdateNotesClasse(p, ss);
-      case 'getStatsExclusions':         return handleGetStatsExclusions(p, ss);
-      case 'saveStatsExclusion':         return handleSaveStatsExclusion(p, ss);
-      case 'uploadReleveNote':           return handleUploadReleveNote(p, ss);
-      case 'getReleveNotes':             return handleGetReleveNotes(p, ss);
-      case 'deleteReleveNote':           return handleDeleteReleveNote(p, ss);
-      case 'getPersonnelList':           return handleGetPersonnelList(p, ss);
-      case 'uploadQualiopiFile':         return handleUploadQualiopiFile(p, ss);
-      case 'getQualiopiDossierUrl':      return handleGetQualiopiDossierUrl(p, ss);
-      case 'getQuestionnaireQualiopiStats': return handleGetQuestionnaireQualiopiStats(p, ss);
-      case 'getQuestionnaireQualiopiSuivi': return handleGetQuestionnaireQualiopiSuivi(p, ss);
-      case 'getQuestionnaireLinks':          return handleGetQuestionnaireLinks(p, ss);
-      case 'getRefTaches':               return handleGetRefTaches(p, ss);
-      case 'saveRefTache':               return handleSaveRefTache(p, ss);
-      case 'getPersonnel':               return handleGetPersonnel(p, ss);
-      case 'savePersonnel':              return handleSavePersonnel(p, ss);
-      case 'deletePersonnel':            return handleDeletePersonnel(p, ss);
-      case 'getObjectifsSemaine':        return handleGetObjectifsSemaine(p, ss);
-      case 'saveObjectifSemaine':        return handleSaveObjectifSemaine(p, ss);
-      case 'deleteObjectifSemaine':      return handleDeleteObjectifSemaine(p, ss);
-      case 'updateObjectifEtat':         return handleUpdateObjectifEtat(p, ss);
-      case 'getObjectifsStats':          return handleGetObjectifsStats(p, ss);
-      case 'getObjectifsStatsSemaines':  return handleGetObjectifsStatsSemaines(p, ss);
-      case 'getSyntheseSemaine':         return handleGetSyntheseSemaine(p, ss);
-      case 'saveSyntheseSemaine':        return handleSaveSyntheseSemaine(p, ss);
-      case 'getStatsMatieres':           return handleGetStatsMatieres(p, ss);
+      case 'getReferentielMatieres':     return handleGetReferentielMatieres_(p, ss);
+      case 'getNotes':                   return handleGetNotes_(p, ss);
+      case 'saveNote':                   return handleSaveNote_(p, ss);
+      case 'deleteNote':                 return handleDeleteNote_(p, ss);
+      case 'updateResultatNote':         return handleUpdateResultatNote_(p, ss);
+      case 'getStatsNotes':              return handleGetStatsNotes_(p, ss);
+      case 'getHistoriqueStatutNotes':   return handleGetHistoriqueStatutNotes_(p, ss);
+      case 'getClassesInfo':             return handleGetClassesInfo_(p, ss);
+      case 'saveClasseInfo':             return handleSaveClasseInfo_(p, ss);
+      case 'razClasseInfo':              return handleRazClasseInfo_(p, ss);
+      case 'getFormateurs':              return handleGetFormateurs_(p, ss);
+      case 'saveFormateur':              return handleSaveFormateur_(p, ss);
+      case 'deleteFormateur':            return handleDeleteFormateur_(p, ss);
+      case 'getPlanningTaches':          return handleGetPlanningTaches_(p, ss);
+      case 'savePlanningTache':          return handleSavePlanningTache_(p, ss);
+      case 'deletePlanningTache':        return handleDeletePlanningTache_(p, ss);
+      case 'previewInscriptions':        return handlePreviewInscriptions_(p, ss);
+      case 'aspirerInscriptions':        return handleAspirerInscriptions_(p, ss);
+      case 'gedListFolder':              return handleGedListFolder_(p, ss);
+      case 'gedCreateFolder':            return handleGedCreateFolder_(p, ss);
+      case 'gedGetDroits':               return handleGedGetDroits_(p, ss);
+      case 'gedSetDroits':               return handleGedSetDroits_(p, ss);
+      case 'gedUploadFile':              return handleGedUploadFile_(p, ss);
+      case 'gedGetStudentDocs':          return handleGedGetStudentDocs_(p, ss);
+      case 'gedLinkStudentFolder':       return handleGedLinkStudentFolder_(p, ss);
+      case 'gedUploadStudentDoc':        return handleGedUploadStudentDoc_(p, ss);
+      case 'gedAutoScanStudents':        return handleGedAutoScanStudents_(p, ss);
+      case 'gedScanForStudent':          return handleGedScanForStudent_(p, ss);
+      case 'gedGetSubfolder':            return handleGedGetSubfolder_(p, ss);
+      case 'getQualiopiPreuves':         return handleGetQualiopiPreuves_(p, ss);
+      case 'saveQualiopiPreuve':         return handleSaveQualiopiPreuve_(p, ss);
+      case 'deleteQualiopiPreuve':       return handleDeleteQualiopiPreuve_(p, ss);
+      case 'updateQualiopiPreuve':       return handleUpdateQualiopiPreuve_(p, ss);
+      case 'getQualiopiActions':         return handleGetQualiopiActions_(p, ss);
+      case 'saveQualiopiAction':         return handleSaveQualiopiAction_(p, ss);
+      case 'getTicketsMaintenance':      return handleGetTicketsMaintenance_(p, ss);
+      case 'updateTicketMaintenance':    return handleUpdateTicketMaintenance_(p, ss);
+      case 'getFormulaires':             return handleGetFormulaires_(p, ss);
+      case 'saveFormulaire':             return handleSaveFormulaire_(p, ss);
+      case 'deleteFormulaire':           return handleDeleteFormulaire_(p, ss);
+      case 'setFormulaireNotif':         return handleSetFormulaireNotif_(p, ss);
+      case 'getFormulaireReponses':      return handleGetFormulaireReponses_(p, ss);
+      case 'getAuditRecruteurs':         return handleGetAuditRecruteurs_(p, ss);
+      case 'lancerAuditRecruteurs':      return handleLancerAuditRecruteurs_(p, ss);
+      case 'saveMdpRecruteurs':          return handleSaveMdpRecruteurs_(p, ss);
+      case 'getRelanceCandidatures':     return handleGetRelanceCandidatures_(p, ss);
+      case 'saveRelanceCandidatures':    return handleSaveRelanceCandidatures_(p, ss);
+      case 'saveNotesBulk':              return handleSaveNotesBulk_(p, ss);
+      case 'updateNotesClasse':          return handleUpdateNotesClasse_(p, ss);
+      case 'getStatsExclusions':         return handleGetStatsExclusions_(p, ss);
+      case 'saveStatsExclusion':         return handleSaveStatsExclusion_(p, ss);
+      case 'uploadReleveNote':           return handleUploadReleveNote_(p, ss);
+      case 'getReleveNotes':             return handleGetReleveNotes_(p, ss);
+      case 'deleteReleveNote':           return handleDeleteReleveNote_(p, ss);
+      case 'getPersonnelList':           return handleGetPersonnelList_(p, ss);
+      case 'uploadQualiopiFile':         return handleUploadQualiopiFile_(p, ss);
+      case 'getQualiopiDossierUrl':      return handleGetQualiopiDossierUrl_(p, ss);
+      case 'getQuestionnaireQualiopiStats': return handleGetQuestionnaireQualiopiStats_(p, ss);
+      case 'getQuestionnaireQualiopiSuivi': return handleGetQuestionnaireQualiopiSuivi_(p, ss);
+      case 'getQuestionnaireLinks':          return handleGetQuestionnaireLinks_(p, ss);
+      case 'getRefTaches':               return handleGetRefTaches_(p, ss);
+      case 'saveRefTache':               return handleSaveRefTache_(p, ss);
+      case 'getPersonnel':               return handleGetPersonnel_(p, ss);
+      case 'savePersonnel':              return handleSavePersonnel_(p, ss);
+      case 'deletePersonnel':            return handleDeletePersonnel_(p, ss);
+      case 'getObjectifsSemaine':        return handleGetObjectifsSemaine_(p, ss);
+      case 'saveObjectifSemaine':        return handleSaveObjectifSemaine_(p, ss);
+      case 'deleteObjectifSemaine':      return handleDeleteObjectifSemaine_(p, ss);
+      case 'updateObjectifEtat':         return handleUpdateObjectifEtat_(p, ss);
+      case 'getObjectifsStats':          return handleGetObjectifsStats_(p, ss);
+      case 'getObjectifsStatsSemaines':  return handleGetObjectifsStatsSemaines_(p, ss);
+      case 'getSyntheseSemaine':         return handleGetSyntheseSemaine_(p, ss);
+      case 'saveSyntheseSemaine':        return handleSaveSyntheseSemaine_(p, ss);
+      case 'getStatsMatieres':           return handleGetStatsMatieres_(p, ss);
 
       // --- ROUTES TROPHEES ---
-      case 'migratePlanningWeek': return handleMigratePlanningWeek(p, ss);
-      case 'getTropheeData':    return handleGetTropheeData(p, ss);
-      case 'saveTropheePrefs':  return handleSaveTropheePrefs(p, ss);
-      case 'markTropheesVus':   return handleMarkTropheesVus(p, ss);
-      case 'getActivityStats':  return handleGetActivityStats(p, ss);
+      case 'migratePlanningWeek': return handleMigratePlanningWeek_(p, ss);
+      case 'getTropheeData':    return handleGetTropheeData_(p, ss);
+      case 'saveTropheePrefs':  return handleSaveTropheePrefs_(p, ss);
+      case 'markTropheesVus':   return handleMarkTropheesVus_(p, ss);
+      case 'getActivityStats':  return handleGetActivityStats_(p, ss);
 
       // --- ROUTES SALLES & SIMULATIONS ---
-      case 'getSalles':         return handleGetSalles(p, ss);
-      case 'saveSalle':         return handleSaveSalle(p, ss);
-      case 'getSallePlan':      return handleGetSallePlan(p, ss);
-      case 'saveSallePlan':     return handleSaveSallePlan(p, ss);
-      case 'deleteSalle':       return handleDeleteSalle(p, ss);
-      case 'getSimulations':    return handleGetSimulations(p, ss);
-      case 'saveSimulation':    return handleSaveSimulation(p, ss);
-      case 'deleteSimulation':  return handleDeleteSimulation(p, ss);
-      case 'exsim':             return handleExsim(p, ss);   // simulations d'examens blancs (exsim.gs)
+      case 'getSalles':         return handleGetSalles_(p, ss);
+      case 'saveSalle':         return handleSaveSalle_(p, ss);
+      case 'getSallePlan':      return handleGetSallePlan_(p, ss);
+      case 'saveSallePlan':     return handleSaveSallePlan_(p, ss);
+      case 'deleteSalle':       return handleDeleteSalle_(p, ss);
+      case 'getSimulations':    return handleGetSimulations_(p, ss);
+      case 'saveSimulation':    return handleSaveSimulation_(p, ss);
+      case 'deleteSimulation':  return handleDeleteSimulation_(p, ss);
+      case 'exsim':             return handleExsim_(p, ss);   // simulations d'examens blancs (exsim.gs)
 
       // --- ROUTES SUIVI EXB ---
-      case 'getSuiviEXB':       return handleGetSuiviEXB(p, ss);
-      case 'saveSuiviEXB':      return handleSaveSuiviEXB(p, ss);
-      case 'deleteSuiviEXB':    return handleDeleteSuiviEXB(p, ss);
-      case 'createEXBBatch':       return handleCreateEXBBatch(p, ss);
-      case 'createEXBBatchByTypo': return handleCreateEXBBatchByTypo(p, ss);
-      case 'uploadEXBFile':     return handleUploadEXBFile(p, ss);
-      case 'deleteEXBSession':  return handleDeleteEXBSession(p, ss);
+      case 'getSuiviEXB':       return handleGetSuiviEXB_(p, ss);
+      case 'saveSuiviEXB':      return handleSaveSuiviEXB_(p, ss);
+      case 'deleteSuiviEXB':    return handleDeleteSuiviEXB_(p, ss);
+      case 'createEXBBatch':       return handleCreateEXBBatch_(p, ss);
+      case 'createEXBBatchByTypo': return handleCreateEXBBatchByTypo_(p, ss);
+      case 'uploadEXBFile':     return handleUploadEXBFile_(p, ss);
+      case 'deleteEXBSession':  return handleDeleteEXBSession_(p, ss);
 
       // --- ROUTES MMOK ---
-      case 'getMMOK':           return handleGetMMOK(p, ss);
-      case 'saveMMOK':          return handleSaveMMOK(p, ss);
-      case 'deleteMMOK':        return handleDeleteMMOK(p, ss);
+      case 'getMMOK':           return handleGetMMOK_(p, ss);
+      case 'saveMMOK':          return handleSaveMMOK_(p, ss);
+      case 'deleteMMOK':        return handleDeleteMMOK_(p, ss);
 
       // --- ROUTES SUIVI POST COM ---
-      case 'getSuiviPostCom':    return handleGetSuiviPostCom(p, ss);
-      case 'saveSuiviPostCom':   return handleSaveSuiviPostCom(p, ss);
-      case 'deleteSuiviPostCom': return handleDeleteSuiviPostCom(p, ss);
-      case 'uploadSPCVisual':    return handleUploadSPCVisual(p, ss);
-      case 'uploadMMOKVisual':   return handleUploadMMOKVisual(p, ss);
-      case 'addSPCEchange':      return handleAddSPCEchange(p, ss);
+      case 'getSuiviPostCom':    return handleGetSuiviPostCom_(p, ss);
+      case 'saveSuiviPostCom':   return handleSaveSuiviPostCom_(p, ss);
+      case 'deleteSuiviPostCom': return handleDeleteSuiviPostCom_(p, ss);
+      case 'uploadSPCVisual':    return handleUploadSPCVisual_(p, ss);
+      case 'uploadMMOKVisual':   return handleUploadMMOKVisual_(p, ss);
+      case 'addSPCEchange':      return handleAddSPCEchange_(p, ss);
 
       // --- ROUTES EXPORT ---
-      case 'logExport': return handleLogExport(params, ss);
+      case 'logExport': return handleLogExport_(params, ss);
 
       default:
-        return createJsonResponse({ success: false, message: "Action inconnue : " + action });
+        return createJsonResponse_({ success: false, message: "Action inconnue : " + action });
     } // <--- CETTE ACCOLADE FERME LE SWITCH
   } catch(e) {
     // LE MOUCHARD : Si ça crashe, on force l'écriture de l'erreur dans la case Z1 du 1er onglet
@@ -636,7 +640,7 @@ function doPostInner_(e) {
       sheetSecours.getRange("Z1").setValue("🚨 CRASH SERVEUR : " + e.toString());
     } catch(e2) {} 
     
-    return createJsonResponse({ success: false, message: "Erreur doPost : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur doPost : " + e.toString() });
   }
 }
 
@@ -651,7 +655,7 @@ function doGet(e) {
     const code = e.parameter.code || '';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     temp.code  = code;
-    temp.valid = !!_findFormateurByCode(ss, code);
+    temp.valid = !!_findFormateurByCode_(ss, code);
     return temp.evaluate().setTitle("Questionnaire HECG").addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
   return HtmlService.createHtmlOutput("Portail HECG Prive");
@@ -660,43 +664,48 @@ function doGet(e) {
 // ==========================================
 // AUTHENTIFICATION & ETUDIANTS
 // ==========================================
-function handleLogin(params, ss) {
-  const id = String(params.identifiant).trim(); const mdp = String(params.password).trim();
+function handleLogin_(params, ss) {
+  const id = String(params.identifiant || "").trim(); const mdp = String(params.password || "").trim();
+  if (!id || !mdp) return createJsonResponse_({ success: false, message: "Identifiants incorrects." });
+  if (_loginBloque_(id)) return createJsonResponse_({ success: false, message: "Trop de tentatives : réessayez dans 15 minutes ou contactez m.mokhtari@hecg.fr." });
   const dP = getPersonnelDataCached_(ss);
   for(let i=1; i<dP.length; i++) {
     if((id == String(dP[i][0]) || id == String(dP[i][6])) && mdp == String(dP[i][4])) {
       // Accès révoqué depuis Paramètres → connexion refusée
       if (_persoRevoque_(dP, i)) {
-        try { logAction(String(dP[i][2]||"") + " " + String(dP[i][1]||""), String(dP[i][5]||""), "Action", "Paramètres — Accès", String(dP[i][0]), "Tentative de connexion refusée (accès révoqué)"); } catch (eL) {}
-        return createJsonResponse({ success: false, message: "Votre accès au CRM a été désactivé. Contactez m.mokhtari@hecg.fr." });
+        try { logAction_(String(dP[i][2]||"") + " " + String(dP[i][1]||""), String(dP[i][5]||""), "Action", "Paramètres — Accès", String(dP[i][0]), "Tentative de connexion refusée (accès révoqué)"); } catch (eL) {}
+        return createJsonResponse_({ success: false, message: "Votre accès au CRM a été désactivé. Contactez m.mokhtari@hecg.fr." });
       }
+      _loginOk_(id);
       _paramNoteConnexion_(ss, dP[i][0]);
       const email = String(dP[i][6] || "").trim().toLowerCase();
       const nom = String(dP[i][2]||"") + " " + String(dP[i][1]||"");
       const role = String(dP[i][5]||"");
       const vieScRole = String(dP[i][7] || "").trim();
-      const sessionToken = _createSession(ss, dP[i][0], email, nom.trim(), role, vieScRole);
-      return createJsonResponse({ success: true, role, nom: nom.trim(), ref: dP[i][0], email, vieScRole, sessionToken });
+      const sessionToken = _createSession_(ss, dP[i][0], email, nom.trim(), role, vieScRole);
+      return createJsonResponse_({ success: true, role, nom: nom.trim(), ref: dP[i][0], email, vieScRole, sessionToken });
     }
   }
-  const sE = getSheetSafe(ss, "ETUDIANTS"); const dE = sE.getDataRange().getValues();
+  const sE = getSheetSafe_(ss, "ETUDIANTS"); const dE = sE.getDataRange().getValues();
   for(let j=1; j<dE.length; j++) if(id == String(dE[j][0]) && mdp == String(dE[j][1])) {
     // Espace étudiant fermé aux étudiants SORTIS et aux PROSPECTS, même avec les bons identifiants
     const refus = _etuMotifRefus_(dE[j]);
     if (refus) {
-      try { logAction(dE[j][3] + " " + dE[j][2], "Etudiant", "Action", "Espace étudiant — connexion refusée", String(dE[j][0]), "Connexion refusée : " + refus); } catch (eL) {}
-      return createJsonResponse({ success: false, message: refus === "sorti"
+      try { logAction_(dE[j][3] + " " + dE[j][2], "Etudiant", "Action", "Espace étudiant — connexion refusée", String(dE[j][0]), "Connexion refusée : " + refus); } catch (eL) {}
+      return createJsonResponse_({ success: false, message: refus === "sorti"
         ? "Votre espace étudiant est fermé car vous ne faites plus partie des effectifs HECG. Pour toute question : m.mokhtari@hecg.fr."
         : "Votre espace étudiant n'est pas encore ouvert (inscription non finalisée). Pour toute question : m.mokhtari@hecg.fr." });
     }
-    const studentToken = _createSession(ss, dE[j][0], String(dE[j][4]||""), dE[j][3]+" "+dE[j][2], "Etudiant", "");
-    return createJsonResponse({ success: true, role: "Etudiant", nom: dE[j][3]+" "+dE[j][2], ref: dE[j][0], sessionToken: studentToken });
+    _loginOk_(id);
+    const studentToken = _createSession_(ss, dE[j][0], String(dE[j][4]||""), dE[j][3]+" "+dE[j][2], "Etudiant", "");
+    return createJsonResponse_({ success: true, role: "Etudiant", nom: dE[j][3]+" "+dE[j][2], ref: dE[j][0], sessionToken: studentToken });
   }
-  return createJsonResponse({ success: false, message: "Identifiants incorrects." });
+  _loginEchec_(id);
+  return createJsonResponse_({ success: false, message: "Identifiants incorrects." });
 }
 
 // Motif de fermeture de l'espace étudiant ("" = accès autorisé) — ligne ETUDIANTS complète.
-// Même règle que la typologie (calculerTypoEtu) : date de sortie renseignée = SORTI (si c'est une
+// Même règle que la typologie (calculerTypoEtu_) : date de sortie renseignée = SORTI (si c'est une
 // date future, l'accès reste ouvert jusqu'à ce jour-là) ; pas de classe = PROSPECT.
 function _etuMotifRefus_(row) {
   const sortie = row[18], classe = String(row[14] || "").trim();
@@ -720,7 +729,7 @@ function _etuAccesFerme_(ss, idEtu) {
   const cache = CacheService.getScriptCache();
   let liste = cache.get("etu_acces_fermes_v1");
   if (liste === null) {
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     const ids = [];
     for (let j = 1; j < dE.length; j++) if (dE[j][0] && _etuMotifRefus_(dE[j])) ids.push(String(dE[j][0]).trim().toUpperCase());
     liste = "|" + ids.join("|") + "|";
@@ -732,7 +741,7 @@ function _etuAccesFerme_(ss, idEtu) {
 // Sortie en fin d'études (motif « Fin de parcours / Diplôme obtenu » ou « … Échoué ») → statut ALUMNI
 function _estFinEtudes_(motif) { var m = String(motif || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return /fin de parcours|diplome (obtenu|echoue)/.test(m); }
 
-function calculerTypoEtu(entree, sortie, classe) {
+function calculerTypoEtu_(entree, sortie, classe) {
   if (sortie && String(sortie).trim() !== "") return "SORTIE";
   if (!classe || String(classe).trim() === "") return "PROSPECT";
   var dEntree = new Date(); var strEntree = String(entree).toLowerCase().trim();
@@ -742,13 +751,13 @@ function calculerTypoEtu(entree, sortie, classe) {
   return "INSCRIT";
 }
 
-function handleDashboardData(params, ss) {
+function handleDashboardData_(params, ss) {
   const role = params.role;
   // Réponse identique pour tout le monde à un même rôle : mise en cache 20s pour absorber
   // les chargements/rafraîchissements concurrents (endpoint public très sollicité).
   return getCachedJsonResponse_('dash_v1_' + role, 20, function() {
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-    const dC = getSheetSafe(ss, "Carnet_route").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+    const dC = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues();
     const dP = getPersonnelDataCached_(ss);
     const dernierEchangeMap = {};
     for (let i = 1; i < dC.length; i++) {
@@ -774,7 +783,7 @@ function handleDashboardData(params, ss) {
     }
     const referents = [];
     for(let r=1; r<dP.length; r++) if(dP[r][0]) referents.push({ ref: dP[r][0], nom: dP[r][2] + " " + dP[r][1] });
-    return createJsonResponse({ success: true, data: list, referents: referents });
+    return createJsonResponse_({ success: true, data: list, referents: referents });
   });
 }
 
@@ -782,9 +791,9 @@ function handleDashboardData(params, ss) {
  * Historique complet du carnet d'échange, groupé par étudiant (le plus récent en premier).
  * Utilisé notamment par l'export étudiants pour joindre les derniers échanges.
  */
-function handleGetCarnetHistorique(params, ss) {
+function handleGetCarnetHistorique_(params, ss) {
   return getCachedJsonResponse_('carnet_hist_v1', 20, function() {
-    const dC = getSheetSafe(ss, "Carnet_route").getDataRange().getValues();
+    const dC = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues();
     const map = {};
     for (let i = 1; i < dC.length; i++) {
       const etuId = String(dC[i][0] || "").trim();
@@ -793,7 +802,7 @@ function handleGetCarnetHistorique(params, ss) {
       map[etuId].push({ auteur: String(dC[i][1] || ""), date: dC[i][2], texte: String(dC[i][3] || "") });
     }
     for (const id in map) map[id].sort(function(a, b) { return new Date(b.date) - new Date(a.date); });
-    return createJsonResponse({ success: true, data: map });
+    return createJsonResponse_({ success: true, data: map });
   });
 }
 
@@ -802,7 +811,7 @@ function handleGetCarnetHistorique(params, ss) {
  * envoie une copie du fichier exporté à m.mokhtari@hecg.fr avec l'identité de l'auteur.
  * L'action n'est pas publique afin que emailAuteur/nomAuteur proviennent de la session validée.
  */
-function handleLogExport(params, ss) {
+function handleLogExport_(params, ss) {
   try {
     const exportType = String(params.exportType || "Export").trim();
     const fileName = String(params.fileName || (exportType.replace(/\s+/g, '_') + '.csv')).trim();
@@ -835,11 +844,11 @@ function handleLogExport(params, ss) {
       htmlBody: htmlBody,
       attachments: [blob]
     });
-    try { logAction(auteur, String(params.roleAuteur || ""), "Export", exportType + " — Export", fileName, (rowCount ? rowCount + " ligne(s)" : "")); } catch (eLog) {}
+    try { logAction_(auteur, String(params.roleAuteur || ""), "Export", exportType + " — Export", fileName, (rowCount ? rowCount + " ligne(s)" : "")); } catch (eLog) {}
 
-    return createJsonResponse({ success: true });
+    return createJsonResponse_({ success: true });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur envoi export : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur envoi export : " + e.toString() });
   }
 }
 
@@ -891,8 +900,8 @@ function _formatDateCreation_(v) {
   return String(v).trim();
 }
 
-function handleAddStudent(p, ss) {
-  const ws = getSheetSafe(ss, "ETUDIANTS");
+function handleAddStudent_(p, ss) {
+  const ws = getSheetSafe_(ss, "ETUDIANTS");
   const id = "ETU" + new Date().getTime().toString().slice(-5);
   
   const typoAAppliquer = String(p.forceTypo || "PROSPECT").trim().toUpperCase();
@@ -928,54 +937,54 @@ function handleAddStudent(p, ss) {
   ];
   ws.appendRow(_withDateCreation_(ws, newRow));
 
-  logAction(p.idAuteur, p.roleAuteur, "Création", "Dossier étudiant", id, "A créé la fiche de " + p.prenom);
+  logAction_(p.idAuteur, p.roleAuteur, "Création", "Dossier étudiant", id, "A créé la fiche de " + p.prenom);
   if (p.id_ent) { _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(p.id_ent); } // affecte le compteur d'alternants de l'entreprise
 
-  return createJsonResponse({ success: true });
+  return createJsonResponse_({ success: true });
 }
 
 
 
 
 
-function handleDeleteStudent(p, ss) {
+function handleDeleteStudent_(p, ss) {
   const targetId = String(p.id_etu || p.id || "").trim();
-  if (!targetId) return createJsonResponse({ success: false, message: "ID étudiant manquant" });
-  if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Le motif de suppression est obligatoire." });
+  if (!targetId) return createJsonResponse_({ success: false, message: "ID étudiant manquant" });
+  if (!String(p.motif || "").trim()) return createJsonResponse_({ success: false, message: "Le motif de suppression est obligatoire." });
   try {
-    const ws = getSheetSafe(ss, "ETUDIANTS");
+    const ws = getSheetSafe_(ss, "ETUDIANTS");
     const d = ws.getDataRange().getValues();
     for (let i = 1; i < d.length; i++) {
       if (String(d[i][0]).trim() === targetId) {
         const nomEtu = (d[i][3] || "") + " " + (d[i][2] || "");
         const classeEtu = d[i][14] || "?";
         const statutEtu = d[i][13] || "?";
-        try { _archiveItem(ss, "Etudiant", p.emailAuteur || p.idAuteur, p.motif || "", targetId, { row: d[i], nomEtudiant: nomEtu.trim(), classe: classeEtu, statut: statutEtu }); } catch(eArch) {}
+        try { _archiveItem_(ss, "Etudiant", p.emailAuteur || p.idAuteur, p.motif || "", targetId, { row: d[i], nomEtudiant: nomEtu.trim(), classe: classeEtu, statut: statutEtu }); } catch(eArch) {}
         ws.deleteRow(i + 1);
         try {
           const logDetail = "A supprimé la fiche de " + nomEtu.trim() + " (Classe: " + classeEtu + ", Statut: " + statutEtu + ") — Motif : " + (p.motif || "Non précisé");
-          logAction(p.idAuteur, p.roleAuteur, "Suppression", "Dossier étudiant", targetId, logDetail);
-          notifierSuppression(p.idAuteur, p.roleAuteur, "Étudiant supprimé", nomEtu.trim() + " — Classe : " + classeEtu + " — Motif : " + (p.motif || "Non précisé"));
+          logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Dossier étudiant", targetId, logDetail);
+          notifierSuppression_(p.idAuteur, p.roleAuteur, "Étudiant supprimé", nomEtu.trim() + " — Classe : " + classeEtu + " — Motif : " + (p.motif || "Non précisé"));
         } catch(eLog) {}
         _invalidatePartnersCache_();
         if (d[i][11]) _invalidatePartnerDetailsCache_(d[i][11]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Étudiant introuvable (ID : " + targetId + ")" });
+    return createJsonResponse_({ success: false, message: "Étudiant introuvable (ID : " + targetId + ")" });
   } catch(e) {
-    return createJsonResponse({ success: false, message: "Erreur suppression étudiant : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur suppression étudiant : " + e.toString() });
   }
 }
 
-function handleStudentDetails(params, ss) {
+function handleStudentDetails_(params, ss) {
   const id = params.targetId;
   const isEtudiant = params.requesterRole === "Etudiant";
   // Cache par étudiant (20s) : cette fiche lit ~6 feuilles complètes à chaque ouverture,
   // ce qui rendait l'ouverture directe d'un dossier lente. Clé incluant le rôle demandeur
   // car la visibilité des notes diffère (isEtudiant filtre les notes non visibles).
   return getEntityCachedJsonResponse_('student_details', id + '_' + (isEtudiant ? 'etu' : 'staff'), 20, function() {
-  const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   let prof = null;
   const colDateCrea = (dE[0] || []).findIndex(h => String(h || "").trim().toLowerCase() === DATE_CREATION_HEADER.toLowerCase());
   // Colonne « Événements » (salons / JPO où l'étudiant a été rencontré — remplie par salon.html)
@@ -999,14 +1008,14 @@ function handleStudentDetails(params, ss) {
     } catch(eRef) {}
   }
   const idUpper = String(id).trim().toUpperCase();
-  const allNotes = getSheetSafe(ss, "Carnet_route").getDataRange().getValues().filter(r => String(r[0]).trim().toUpperCase() === idUpper);
+  const allNotes = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues().filter(r => String(r[0]).trim().toUpperCase() === idUpper);
   const notes = allNotes
     .filter(r => !isEtudiant || r[4] !== false)
     .map(r => ({ auteur: r[1], date: r[2], texte: r[3], visible: r[4] !== false }));
 
   // --- RÉCUPÉRATION DES OFFRES PARTAGÉES ---
-  const dP = getSheetSafe(ss, "PARTAGES").getDataRange().getValues();
-  const dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
+  const dP = getSheetSafe_(ss, "PARTAGES").getDataRange().getValues();
+  const dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
   const offersMap = {};
   // Perf : on ne classe (alternance / stage…) que les offres partagées à cet étudiant,
   // et non toute la feuille OFFRES à chaque ouverture de dossier.
@@ -1048,7 +1057,7 @@ function handleStudentDetails(params, ss) {
     const wsA = ss.getSheetByName("ANCIENS_ALTERNANTS");
     if (wsA && wsA.getLastRow() > 1) {
       const dA = wsA.getDataRange().getValues();
-      const dPart = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+      const dPart = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
       // Map entreprise : idEnt → {nom, contact}
       const entMap = {}, contactMap = {};
       for (let i = 1; i < dPart.length; i++) {
@@ -1094,10 +1103,10 @@ function handleStudentDetails(params, ss) {
   // --- Suivi des candidatures (onglet TSUIVI) ---
   let suiviCandidatures = [];
   try {
-    const dTS = _getTsuiviSheet(ss).getDataRange().getValues();
+    const dTS = _getTsuiviSheet_(ss).getDataRange().getValues();
     for (let t = 1; t < dTS.length; t++) {
       if (String(dTS[t][0] || "").trim() !== String(id).trim()) continue;
-      suiviCandidatures.push(_tsRowToObj(dTS[t], t + 1));
+      suiviCandidatures.push(_tsRowToObj_(dTS[t], t + 1));
     }
     suiviCandidatures.sort((a, b) => {
       const da = a.priseContact || "0", db = b.priseContact || "0";
@@ -1106,7 +1115,7 @@ function handleStudentDetails(params, ss) {
     });
   } catch (eTS) { /* onglet TSUIVI absent : section masquée côté front */ }
 
-  return createJsonResponse({ success: true, profil: prof, notes: notes.reverse(), offres: studentOffers, alternanceHistory: alternanceHistory, suiviCandidatures: suiviCandidatures, suiviTypes: TSUIVI_TYPES_CANDIDATURE });
+  return createJsonResponse_({ success: true, profil: prof, notes: notes.reverse(), offres: studentOffers, alternanceHistory: alternanceHistory, suiviCandidatures: suiviCandidatures, suiviTypes: TSUIVI_TYPES_CANDIDATURE });
   });
 }
 
@@ -1141,20 +1150,20 @@ function _resoudreEtuPartage_(idx, raw) {
 /**
  * CONTRÔLE + RÉPARATION RÉTROACTIVE DES PARTAGES D'OFFRES
  * À exécuter depuis l'éditeur Apps Script (▶ Exécuter). Par défaut : contrôle seul (aucune écriture).
- *   reparerPartagesOffres()       → rapport dans les journaux d'exécution + mail à m.mokhtari@hecg.fr
- *   reparerPartagesOffresAppliquer() → applique les corrections :
+ *   reparerPartagesOffres_()       → rapport dans les journaux d'exécution + mail à m.mokhtari@hecg.fr
+ *   reparerPartagesOffresAppliquer_() → applique les corrections :
  *     - col A « EXT-mail » / casse différente → remplacée par le vrai ID étudiant ;
  *     - doublons (même étudiant + même offre) supprimés (on garde « Postulée » si présent) ;
  *     - col N (État) des offres partagées remise à « Partagée » si elle avait été écrasée.
  * Les partages orphelins (étudiant ou offre introuvable) ne sont jamais supprimés : ils sont listés.
  */
-function reparerPartagesOffres(appliquer) {
+function reparerPartagesOffres_(appliquer) {
   appliquer = appliquer === true;
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const wsP = getSheetSafe(ss, "PARTAGES");
+  const wsP = getSheetSafe_(ss, "PARTAGES");
   const dP = wsP.getDataRange().getValues();
-  const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-  const wsO = getSheetSafe(ss, "OFFRES");
+  const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+  const wsO = getSheetSafe_(ss, "OFFRES");
   const dO = wsO.getDataRange().getValues();
   const idx = _indexEtudiantsPourPartages_(dE);
   const offreRow = {};
@@ -1222,9 +1231,9 @@ function reparerPartagesOffres(appliquer) {
   try { MailApp.sendEmail("m.mokhtari@hecg.fr", "[CRM] " + (appliquer ? "Réparation" : "Contrôle") + " des partages d'offres", texte); } catch (eMail) { Logger.log("Mail rapport non envoyé : " + eMail); }
   return rapport;
 }
-function reparerPartagesOffresAppliquer() { return reparerPartagesOffres(true); }
+function reparerPartagesOffresAppliquer_() { return reparerPartagesOffres_(true); }
 
-// Invalide le cache de handleStudentDetails pour un étudiant précis (les deux variantes
+// Invalide le cache de handleStudentDetails_ pour un étudiant précis (les deux variantes
 // de clé, vue staff et vue étudiant, puisqu'on ne sait pas laquelle est en cache).
 function _invalidateStudentDetailsCache_(id) {
   if (!id) return;
@@ -1234,24 +1243,24 @@ function _invalidateStudentDetailsCache_(id) {
 
 // NB : les écritures d'un étudiant dans son propre dossier (carnet de route, suivi de
 // candidatures...) ne déclenchent plus d'alerte mail (décision direction — trop de bruit).
-// Chaque écriture reste tracée via logAction() dans HISTORIQUE ; elle est visible dans
+// Chaque écriture reste tracée via logAction_() dans HISTORIQUE ; elle est visible dans
 // l'onglet Historique (panneau "Activité étudiants") et resynthétisée chaque jour dans
 // le rapport Top 10 envoyé à polepedagogique@hecg.fr — voir sendRapportActiviteEtudiantsAuto().
 
-function handleAddNote(p, ss) {
+function handleAddNote_(p, ss) {
   const visibleEtudiant = p.visibleEtudiant !== false;
-  getSheetSafe(ss, "Carnet_route").appendRow([p.targetId, p.idAuteur || "Inconnu", new Date(), p.contenu, visibleEtudiant]);
+  getSheetSafe_(ss, "Carnet_route").appendRow([p.targetId, p.idAuteur || "Inconnu", new Date(), p.contenu, visibleEtudiant]);
   const apercu = p.contenu ? String(p.contenu).substring(0, 80) + (p.contenu.length > 80 ? "…" : "") : "";
-  logAction(p.idAuteur, p.roleAuteur, "Création", "Carnet de route", p.targetId, "Note ajoutée : « " + apercu + " »");
+  logAction_(p.idAuteur, p.roleAuteur, "Création", "Carnet de route", p.targetId, "Note ajoutée : « " + apercu + " »");
   _invalidateStudentDetailsCache_(p.targetId);
 
   // Note : plus d'alerte mail au référent quand c'est l'étudiant qui écrit (voir
-  // logAction ci-dessus + panneau "Activité étudiants" de l'Historique).
+  // logAction_ ci-dessus + panneau "Activité étudiants" de l'Historique).
 
   // Si c'est un responsable qui écrit ET que la note est visible par l'étudiant, on notifie l'étudiant
   if (!p.isStudentNote && visibleEtudiant) {
     try {
-      const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       const dP = getPersonnelDataCached_(ss);
 
       // 1. Trouver l'email de l'étudiant cible
@@ -1289,12 +1298,12 @@ function handleAddNote(p, ss) {
           <p style="font-size:11px;color:#aaa;">HECG — Espace étudiant. Ne pas répondre directement à cet e-mail.</p>
         </div>`;
         GmailApp.sendEmail(mailEtu, subject, "", { htmlBody: body, from: SENDER_EMAIL });
-        try { logMailDetail(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), { auteur: p.idAuteur || "Référent", categorie: "Échange étudiant", sousCat: "Carnet de route — notif. étudiant", objet: subject, destinataires: [mailEtu], corps: body, sourceId: p.targetId || "" }); } catch(eLog) {}
+        try { logMailDetail_(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), { auteur: p.idAuteur || "Référent", categorie: "Échange étudiant", sousCat: "Carnet de route — notif. étudiant", objet: subject, destinataires: [mailEtu], corps: body, sourceId: p.targetId || "" }); } catch(eLog) {}
       }
     } catch(eNotif) { console.error("Erreur notif etudiant : " + eNotif.toString()); }
   }
 
-  return createJsonResponse({ success: true });
+  return createJsonResponse_({ success: true });
 }
 
 // ==========================================
@@ -1308,7 +1317,7 @@ function handleAddNote(p, ss) {
 // ==========================================
 var TSUIVI_TYPES_CANDIDATURE = ["Spontanée", "Offre reçu HECG", "Offre internet", "Bouche à oreille"];
 
-function _getTsuiviSheet(ss) {
+function _getTsuiviSheet_(ss) {
   var ws = ss.getSheetByName("TSUIVI") || ss.getSheetByName("Tsuivi") || ss.getSheetByName("tsuivi");
   if (!ws) throw new Error("Onglet 'TSUIVI' introuvable.");
   // Garantit les colonnes techniques L–O (id_ligne, dates, auteur) même si le
@@ -1350,7 +1359,7 @@ function setupTsuiviSheet() {
   Logger.log("Onglet TSUIVI prêt.");
 }
 
-function _tsParseJournal(raw) {
+function _tsParseJournal_(raw) {
   var s = String(raw == null ? "" : raw).trim();
   if (!s) return [];
   try {
@@ -1362,30 +1371,30 @@ function _tsParseJournal(raw) {
   return [{ date: "", auteur: "", texte: s }];
 }
 
-function _tsFmtDate(v) {
+function _tsFmtDate_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd");
   return String(v == null ? "" : v).trim();
 }
 
-function _tsNormDeplacement(v) {
+function _tsNormDeplacement_(v) {
   return String(v || "").trim().toLowerCase().indexOf("oui") === 0 ? "Oui" : "Non";
 }
 
-function _tsRowToObj(row, rowNumber) {
+function _tsRowToObj_(row, rowNumber) {
   return {
     id:            String(row[11] || "").trim() || ("TSR-" + rowNumber),
     id_etu:        String(row[0] || "").trim(),
-    priseContact:  _tsFmtDate(row[1]),
+    priseContact:  _tsFmtDate_(row[1]),
     type:          String(row[2] || "").trim(),
     societe:       String(row[3] || "").trim(),
     activite:      String(row[4] || "").trim(),
     interlocuteur: String(row[5] || "").trim(),
     fonction:      String(row[6] || "").trim(),
     coordonnees:   String(row[7] || "").trim(),
-    suivi:         _tsParseJournal(row[8]),
-    reponses:      _tsParseJournal(row[9]),
-    deplacement:   _tsNormDeplacement(row[10]),
-    creeLe:        _tsFmtDate(row[12]),
+    suivi:         _tsParseJournal_(row[8]),
+    reponses:      _tsParseJournal_(row[9]),
+    deplacement:   _tsNormDeplacement_(row[10]),
+    creeLe:        _tsFmtDate_(row[12]),
     majLe:         row[13] instanceof Date ? Utilities.formatDate(row[13], Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm") : String(row[13] || ""),
     _row:          rowNumber
   };
@@ -1394,33 +1403,33 @@ function _tsRowToObj(row, rowNumber) {
 // Un étudiant (rôle validé par token) ne peut agir que sur SES lignes ; tout le staff peut tout.
 // Ces routes ne sont pas publiques : l'appelant est donc déjà authentifié (session ou
 // personnel connu). Tout ce qui n'est pas explicitement "Etudiant" est du staff.
-function _tsIsStaff(p) {
+function _tsIsStaff_(p) {
   var role = String(p.roleAuteurValide || p.roleAuteur || "").trim();
   return role !== "Etudiant";
 }
-function _tsCanAccess(p, idEtu) {
-  if (_tsIsStaff(p)) return true;
+function _tsCanAccess_(p, idEtu) {
+  if (_tsIsStaff_(p)) return true;
   var mine = String(p.refAuteur || "").trim();
   return mine !== "" && mine === String(idEtu || "").trim();
 }
 
-function _tsAuteurLabel(p) {
-  if (_tsIsStaff(p)) return String(p.nomAuteur || p.idAuteur || "Référent");
+function _tsAuteurLabel_(p) {
+  if (_tsIsStaff_(p)) return String(p.nomAuteur || p.idAuteur || "Référent");
   return String(p.nomAuteur || p.idAuteur || "Étudiant");
 }
 
-function handleGetSuiviCandidatures(p, ss) {
+function handleGetSuiviCandidatures_(p, ss) {
   try {
     var targetId = String(p.targetId || p.refAuteur || "").trim();
-    if (!targetId) return createJsonResponse({ success: false, message: "Étudiant non précisé." });
-    if (!_tsCanAccess(p, targetId)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!targetId) return createJsonResponse_({ success: false, message: "Étudiant non précisé." });
+    if (!_tsCanAccess_(p, targetId)) return createJsonResponse_({ success: false, message: "Accès refusé." });
 
-    var ws = _getTsuiviSheet(ss);
+    var ws = _getTsuiviSheet_(ss);
     var data = ws.getDataRange().getValues();
     var rows = [];
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0] || "").trim() !== targetId) continue;
-      rows.push(_tsRowToObj(data[i], i + 1));
+      rows.push(_tsRowToObj_(data[i], i + 1));
     }
     // Plus récentes en premier (par date de prise de contact puis ligne)
     rows.sort(function(a, b) {
@@ -1428,20 +1437,20 @@ function handleGetSuiviCandidatures(p, ss) {
       if (da !== db) return da < db ? 1 : -1;
       return b._row - a._row;
     });
-    return createJsonResponse({ success: true, data: rows, types: TSUIVI_TYPES_CANDIDATURE });
+    return createJsonResponse_({ success: true, data: rows, types: TSUIVI_TYPES_CANDIDATURE });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
-function handleAddSuiviCandidature(p, ss) {
+function handleAddSuiviCandidature_(p, ss) {
   try {
     var targetId = String(p.targetId || p.refAuteur || "").trim();
-    if (!targetId) return createJsonResponse({ success: false, message: "Étudiant non précisé." });
-    if (!_tsCanAccess(p, targetId)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!targetId) return createJsonResponse_({ success: false, message: "Étudiant non précisé." });
+    if (!_tsCanAccess_(p, targetId)) return createJsonResponse_({ success: false, message: "Accès refusé." });
 
     var lock = _tsLock_();
-    var ws = _getTsuiviSheet(ss);
+    var ws = _getTsuiviSheet_(ss);
     var idLigne = "TS-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd-HHmmss") + "-" + Math.floor(Math.random() * 900 + 100);
     var type = TSUIVI_TYPES_CANDIDATURE.indexOf(String(p.type || "").trim()) >= 0 ? String(p.type).trim() : "";
     var now = new Date();
@@ -1457,26 +1466,26 @@ function handleAddSuiviCandidature(p, ss) {
       String(p.coordonnees || "").trim(),
       "[]",
       "[]",
-      _tsNormDeplacement(p.deplacement),
+      _tsNormDeplacement_(p.deplacement),
       idLigne,
       now,
       now,
-      _tsAuteurLabel(p)
+      _tsAuteurLabel_(p)
     ];
     ws.appendRow(ligne);
     var rowNum = ws.getLastRow();
     lock.releaseLock();
 
     _invalidateStudentDetailsCache_(targetId);
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Suivi candidatures", targetId,
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Suivi candidatures", targetId,
       "Nouvelle candidature : " + (String(p.societe || "").trim() || "sans société"));
-    return createJsonResponse({ success: true, id: idLigne, item: _tsRowToObj(ligne, rowNum) });
+    return createJsonResponse_({ success: true, id: idLigne, item: _tsRowToObj_(ligne, rowNum) });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
-function _tsFindRowByIdLigne(ws, idLigne) {
+function _tsFindRowByIdLigne_(ws, idLigne) {
   var data = ws.getDataRange().getValues();
   var needle = String(idLigne || "").trim();
   for (var i = 1; i < data.length; i++) {
@@ -1498,14 +1507,14 @@ function _tsFindRowByIdLigne(ws, idLigne) {
 }
 function _tsLock_() { var l = LockService.getScriptLock(); l.waitLock(15000); return l; }
 
-function handleUpdateSuiviCandidature(p, ss) {
+function handleUpdateSuiviCandidature_(p, ss) {
   try {
     var lock = _tsLock_();
-    var ws = _getTsuiviSheet(ss);
-    var found = _tsFindRowByIdLigne(ws, p.id);
-    if (!found) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Ligne introuvable." }); }
+    var ws = _getTsuiviSheet_(ss);
+    var found = _tsFindRowByIdLigne_(ws, p.id);
+    if (!found) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Ligne introuvable." }); }
     var idEtu = String(found.row[0] || "").trim();
-    if (!_tsCanAccess(p, idEtu)) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Accès refusé." }); }
+    if (!_tsCanAccess_(p, idEtu)) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Accès refusé." }); }
 
     // Champs structurés modifiables (les deux journaux ont leur propre route).
     var map = {
@@ -1518,12 +1527,12 @@ function handleUpdateSuiviCandidature(p, ss) {
       var col = map[k];
       var val = p[k];
       if (k === "type") val = TSUIVI_TYPES_CANDIDATURE.indexOf(String(val || "").trim()) >= 0 ? String(val).trim() : "";
-      if (k === "deplacement") val = _tsNormDeplacement(val);
+      if (k === "deplacement") val = _tsNormDeplacement_(val);
       else val = String(val == null ? "" : val).trim();
       found.row[col - 1] = val;
       changed.push(k);
     });
-    if (changed.length === 0) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Rien à mettre à jour." }); }
+    if (changed.length === 0) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Rien à mettre à jour." }); }
 
     // Perf : B-H en une seule écriture (au lieu d'une écriture par champ) ; K à part (I-J = journaux, non touchés)
     var majLe = new Date();
@@ -1533,90 +1542,90 @@ function handleUpdateSuiviCandidature(p, ss) {
     found.row[13] = majLe;
     lock.releaseLock();
     _invalidateStudentDetailsCache_(idEtu);
-    logAction(p.idAuteur, p.roleAuteur, "Modification", "Suivi candidatures", idEtu,
+    logAction_(p.idAuteur, p.roleAuteur, "Modification", "Suivi candidatures", idEtu,
       "Candidature « " + (String(found.row[3] || "").trim() || p.id) + " » — champs : " + changed.join(", "));
-    return createJsonResponse({ success: true, item: _tsRowToObj(found.row, found.rowNumber) });
+    return createJsonResponse_({ success: true, item: _tsRowToObj_(found.row, found.rowNumber) });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
-function handleDeleteSuiviCandidature(p, ss) {
+function handleDeleteSuiviCandidature_(p, ss) {
   try {
     var lock = _tsLock_();
-    var ws = _getTsuiviSheet(ss);
-    var found = _tsFindRowByIdLigne(ws, p.id);
-    if (!found) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Ligne introuvable." }); }
+    var ws = _getTsuiviSheet_(ss);
+    var found = _tsFindRowByIdLigne_(ws, p.id);
+    if (!found) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Ligne introuvable." }); }
     var idEtu = String(found.row[0] || "").trim();
-    if (!_tsCanAccess(p, idEtu)) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Accès refusé." }); }
+    if (!_tsCanAccess_(p, idEtu)) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Accès refusé." }); }
 
     var nomSoc = String(found.row[3] || "").trim();
     ws.deleteRow(found.rowNumber);
     lock.releaseLock();
     _invalidateStudentDetailsCache_(idEtu);
-    logAction(p.idAuteur, p.roleAuteur, "Suppression", "Suivi candidatures", idEtu,
+    logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Suivi candidatures", idEtu,
       "Candidature supprimée : " + (nomSoc || p.id));
-    return createJsonResponse({ success: true });
+    return createJsonResponse_({ success: true });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
 // Ajoute une entrée horodatée dans l'un des deux journaux (colonne I ou J).
-function handleAddSuiviCandidatureNote(p, ss) {
+function handleAddSuiviCandidatureNote_(p, ss) {
   try {
     var texte = String(p.texte || "").trim();
-    if (!texte) return createJsonResponse({ success: false, message: "Message vide." });
+    if (!texte) return createJsonResponse_({ success: false, message: "Message vide." });
     var lock = _tsLock_();
-    var ws = _getTsuiviSheet(ss);
-    var found = _tsFindRowByIdLigne(ws, p.id);
-    if (!found) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Ligne introuvable." }); }
+    var ws = _getTsuiviSheet_(ss);
+    var found = _tsFindRowByIdLigne_(ws, p.id);
+    if (!found) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Ligne introuvable." }); }
     var idEtu = String(found.row[0] || "").trim();
-    if (!_tsCanAccess(p, idEtu)) { lock.releaseLock(); return createJsonResponse({ success: false, message: "Accès refusé." }); }
+    if (!_tsCanAccess_(p, idEtu)) { lock.releaseLock(); return createJsonResponse_({ success: false, message: "Accès refusé." }); }
 
     var champ = String(p.champ || "suivi").trim().toLowerCase();
     var col = (champ === "reponses" || champ === "réponses") ? 10 : 9; // J ou I
-    var journal = _tsParseJournal(found.row[col - 1]);
+    var journal = _tsParseJournal_(found.row[col - 1]);
     journal.push({
       date:   Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm"),
-      auteur: _tsAuteurLabel(p),
+      auteur: _tsAuteurLabel_(p),
       texte:  texte
     });
     ws.getRange(found.rowNumber, col).setValue(JSON.stringify(journal));
     ws.getRange(found.rowNumber, 14).setValue(new Date());
     lock.releaseLock();
     _invalidateStudentDetailsCache_(idEtu);
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Suivi candidatures", idEtu,
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Suivi candidatures", idEtu,
       (col === 10 ? "Réponse/remarque" : "Relance") + " sur « " + (String(found.row[3] || "").trim() || p.id) + " »");
-    return createJsonResponse({ success: true, journal: journal, nouvelId: found.nouvelId || "" });
+    return createJsonResponse_({ success: true, journal: journal, nouvelId: found.nouvelId || "" });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
-function handleUploadCV(p, ss) {
+function handleUploadCV_(p, ss) {
   const folderId = (p.userId === 'FLYER' || p.userId === 'PJ') ? FOLDER_ID_COM : FOLDER_ID_CV;
   const file = DriveApp.getFolderById(folderId).createFile(Utilities.newBlob(Utilities.base64Decode(p.base64Data), p.mimeType, p.fileName)); 
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); 
   if (p.userId !== 'FLYER' && p.userId !== 'PJ') {
-    const ws = getSheetSafe(ss, "ETUDIANTS"); const d = ws.getDataRange().getValues(); 
+    const ws = getSheetSafe_(ss, "ETUDIANTS"); const d = ws.getDataRange().getValues(); 
     for (let i = 1; i < d.length; i++) if (String(d[i][0]) === p.userId) { ws.getRange(i+1, 7).setValue(file.getUrl()); break; }
   }
   const typeDoc = (p.userId === 'FLYER' || p.userId === 'PJ') ? "Document com" : "CV";
-  logAction(p.idAuteur, p.roleAuteur, "Création", "Documents", p.userId || p.targetId, "Fichier uploadé : " + p.fileName + " (" + typeDoc + ")");
+  logAction_(p.idAuteur, p.roleAuteur, "Création", "Documents", p.userId || p.targetId, "Fichier uploadé : " + p.fileName + " (" + typeDoc + ")");
   if (p.userId !== 'FLYER' && p.userId !== 'PJ') _invalidateStudentDetailsCache_(p.userId);
-  return createJsonResponse({ success: true, url: file.getUrl() });
+  return createJsonResponse_({ success: true, url: file.getUrl() });
 }
 
 // ==========================================
 // STATISTIQUES & B2B
 // ==========================================
-function handleGetStats(params, ss) {
+function handleGetStats_(params, ss) {
   // Réponse indépendante de l'utilisateur : mise en cache 30s (endpoint public très sollicité).
   return getCachedJsonResponse_('stats_v1', 30, function() {
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-    const dP = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
-    const dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+    const dP = getSheetSafe_(ss, "Partenariat").getDataRange().getValues();
+    const dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
     const stats = { inscrits: [], preinscrits: [], prospects: [], sorties: [], partenaires_avec: [], partenaires_sans: [], offres_actives: [], offres_non_partagees: [], offres_non_postulees: [] };
     const entAccueil = new Set(); const today = new Date(); today.setHours(0,0,0,0);
     for (let i = 1; i < dE.length; i++) {
@@ -1639,27 +1648,27 @@ function handleGetStats(params, ss) {
       if (!ents[n]) ents[n] = { nom: dP[j][2], nbContacts: 1 }; else ents[n].nbContacts++;
     }
     for (const k in ents) { if (entAccueil.has(k)) stats.partenaires_avec.push(ents[k]); else stats.partenaires_sans.push(ents[k]); }
-    return createJsonResponse({ success: true, data: stats });
+    return createJsonResponse_({ success: true, data: stats });
   });
 }
 
-// Invalide le cache de handleGetPartners après toute écriture affectant Partenariat/
+// Invalide le cache de handleGetPartners_ après toute écriture affectant Partenariat/
 // contacts/alternants (entreprises, contacts, liens étudiant↔entreprise, échanges, alertes).
 function _invalidatePartnersCache_() {
   try { CacheService.getScriptCache().remove('partners_v1'); } catch(e) {}
 }
 
-function handleGetPartners(params, ss) {
+function handleGetPartners_(params, ss) {
   // Réponse identique pour tout le monde : mise en cache 20s. Cet endpoint n'avait
   // aucun cache alors qu'il recalcule scores/alternants/échanges sur 4 feuilles à
   // chaque appel — cause probable de la lenteur de chargement de la base entreprise.
   return getCachedJsonResponse_('partners_v1', 20, function() {
-  const wsP = getSheetSafe(ss, "Partenariat"); const wsE = getSheetSafe(ss, "ETUDIANTS");
+  const wsP = getSheetSafe_(ss, "Partenariat"); const wsE = getSheetSafe_(ss, "ETUDIANTS");
   const dP = wsP.getDataRange().getValues(); const dE = wsE.getDataRange().getValues();
   const _cabActivite_ = (dP[0] || []).map(h => String(h || "").trim()).indexOf("Activité");
   const entreprises = {};
   // Date de création de l'entreprise = plus ancienne date de ses contacts, seulement si tous
-  // ses contacts en ont une (même règle que handleGetPartnerDetails)
+  // ses contacts en ont une (même règle que handleGetPartnerDetails_)
   const colDateCrea = (dP[0] || []).findIndex(h => String(h || "").trim().toLowerCase() === DATE_CREATION_HEADER.toLowerCase());
   const creaMin = {}, creaIncomplete = {};
   const adrC = _adrColsLecture_(dP[0]), adrLignes = {};   // une seule adresse par entreprise (adresses.gs)
@@ -1742,7 +1751,7 @@ function handleGetPartners(params, ss) {
       });
     }
   } catch(eSuivi) {}
-  return createJsonResponse({ success: true, data: Object.values(entreprises) });
+  return createJsonResponse_({ success: true, data: Object.values(entreprises) });
   });
 }
 
@@ -1762,7 +1771,7 @@ function handleGetPartners(params, ss) {
 var SCORE_BONUS_ACCUEIL = 100, SCORE_PTS_JOUR = 5, SCORE_COEF_SUPP = 0.25, SCORE_RATTRAPAGE_MAX = 7;
 var SCORE_HEADERS = ["ID_Entreprise", "Score", "DernierCalcul", "Bonus accueil le", "Alternants (dernier calcul)", "Points du dernier jour"];
 
-function _getOrCreateScoreEntreprisesSheet(ss) {
+function _getOrCreateScoreEntreprisesSheet_(ss) {
   let s = ss.getSheetByName("SCORE_ENTREPRISES");
   if (!s) {
     s = ss.insertSheet("SCORE_ENTREPRISES");
@@ -1776,7 +1785,7 @@ function _getOrCreateScoreEntreprisesSheet(ss) {
 
 // Lit le score accumulé de chaque entreprise sous forme de map { ID_EN_MAJUSCULES: score }
 function _getScoreEntreprisesMap_(ss) {
-  const s = _getOrCreateScoreEntreprisesSheet(ss);
+  const s = _getOrCreateScoreEntreprisesSheet_(ss);
   const data = s.getDataRange().getValues();
   const map = {};
   for (let i = 1; i < data.length; i++) {
@@ -1796,7 +1805,7 @@ function calculerScoreQuotidienEntreprises() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error("score entreprises : verrou occupé, nouvel essai au prochain passage");
   try {
-    const ws = _getOrCreateScoreEntreprisesSheet(ss);
+    const ws = _getOrCreateScoreEntreprisesSheet_(ss);
     const lastRow = ws.getLastRow();
     const rows = lastRow > 1 ? ws.getRange(2, 1, lastRow - 1, SCORE_HEADERS.length).getValues() : [];
     const idx = {};
@@ -1807,7 +1816,7 @@ function calculerScoreQuotidienEntreprises() {
     });
 
     // alternants par entreprise
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     const nb = {};
     for (let j = 1; j < dE.length; j++) {
       const idEnt = String(dE[j][11] || "").trim().toUpperCase();
@@ -1845,7 +1854,7 @@ function calculerScoreQuotidienEntreprises() {
       ws.getRange(2, 1, rows.length, SCORE_HEADERS.length).setValues(rows.map(function (r) { return [r[0], r[1], String(r[2] instanceof Date ? Utilities.formatDate(r[2], tz, "yyyy-MM-dd") : (r[2] || "")), String(r[3] instanceof Date ? Utilities.formatDate(r[3], tz, "yyyy-MM-dd") : (r[3] || "")), r[4], r[5]]; }));
     }
     _invalidatePartnersCache_();
-    try { logAction("Système", "", "Calcul", "Entreprises — Score", "-", maj + " entreprise(s) créditée(s), " + bonus + " bonus d'accueil, " + Math.round(total) + " points distribués (" + todayStr + ")"); } catch (eL) {}
+    try { logAction_("Système", "", "Calcul", "Entreprises — Score", "-", maj + " entreprise(s) créditée(s), " + bonus + " bonus d'accueil, " + Math.round(total) + " points distribués (" + todayStr + ")"); } catch (eL) {}
     Logger.log("Score entreprises : " + maj + " entreprise(s), " + bonus + " bonus, " + total + " pts — " + todayStr);
   } finally { lock.releaseLock(); }
 }
@@ -1871,7 +1880,7 @@ function creerTriggerScoreEntreprises() {
   ScriptApp.newTrigger("calculerScoreQuotidienEntreprises").timeBased().everyDays(1).atHour(5).create();
 }
 
-function _getOrCreateAnciensSheet(ss) {
+function _getOrCreateAnciensSheet_(ss) {
   let s = ss.getSheetByName("ANCIENS_ALTERNANTS");
   if (!s) {
     s = ss.insertSheet("ANCIENS_ALTERNANTS");
@@ -1882,8 +1891,8 @@ function _getOrCreateAnciensSheet(ss) {
 }
 
 // Enregistre un lien historique étudiant ↔ entreprise (évite les doublons actifs)
-function _saveAncienLien(ss, data) {
-  var ws = _getOrCreateAnciensSheet(ss);
+function _saveAncienLien_(ss, data) {
+  var ws = _getOrCreateAnciensSheet_(ss);
   var idEtu = String(data.idEtu||"").trim();
   var idEnt = String(data.idEnt||"").trim().toUpperCase();
   if (!idEtu || !idEnt) return false;
@@ -1910,19 +1919,19 @@ function _saveAncienLien(ss, data) {
   return true;
 }
 
-function handleSignalFormerAlternant(p, ss) {
+function handleSignalFormerAlternant_(p, ss) {
   try {
-    const s = _getOrCreateAnciensSheet(ss);
+    const s = _getOrCreateAnciensSheet_(ss);
     const idEnt = String(p.idEntreprise || "").trim().toUpperCase();
     const idEtu = String(p.idEtudiant || "").trim().toUpperCase();
 
     // Vérifier doublon
     const existing = s.getDataRange().getValues().slice(1);
     const doublon = existing.some(r => String(r[1]).trim().toUpperCase() === idEnt && String(r[2]).trim() === idEtu && String(r[6]) !== "Erreur");
-    if (doublon) return createJsonResponse({ success: false, message: "Un mouvement est déjà en cours pour cet alternant." });
+    if (doublon) return createJsonResponse_({ success: false, message: "Un mouvement est déjà en cours pour cet alternant." });
 
     // Récupérer classe, campus, nomEnt depuis ETUDIANTS
-    const sheetEtu = getSheetSafe(ss, "ETUDIANTS");
+    const sheetEtu = getSheetSafe_(ss, "ETUDIANTS");
     const dataEtu = sheetEtu.getDataRange().getValues();
     let rowEtu = -1, classe = "", campus = "";
     for (let i = 1; i < dataEtu.length; i++) {
@@ -1937,7 +1946,7 @@ function handleSignalFormerAlternant(p, ss) {
     // Nom de l'entreprise depuis PARTENARIAT
     let nomEnt = "";
     try {
-      const dPart = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+      const dPart = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
       for (let i = 1; i < dPart.length; i++) {
         if (String(dPart[i][1]).trim().toUpperCase() === idEnt) { nomEnt = String(dPart[i][2] || "").trim(); break; }
       }
@@ -1950,50 +1959,50 @@ function handleSignalFormerAlternant(p, ss) {
     if (rowEtu !== -1) {
       sheetEtu.getRange(rowEtu, 12, 1, 2).setValues([["", ""]]);
       sheetEtu.getRange(rowEtu, 22).setValue("");
-      logAction(p.idAuteur, p.roleAuteur, "Modification", "Dossier étudiant", idEtu, "Entreprise « " + nomEnt + " » retirée automatiquement (départ signalé depuis dossier entreprise)");
+      logAction_(p.idAuteur, p.roleAuteur, "Modification", "Dossier étudiant", idEtu, "Entreprise « " + nomEnt + " » retirée automatiquement (départ signalé depuis dossier entreprise)");
     }
 
-    logAction(p.idAuteur, p.roleAuteur, "Création", "AncienAlternant", idEtu, (p.prenom||"") + " " + (p.nom||"") + " — départ de « " + nomEnt + " » enregistré");
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "AncienAlternant", idEtu, (p.prenom||"") + " " + (p.nom||"") + " — départ de « " + nomEnt + " » enregistré");
     _invalidatePartnersCache_();
     _invalidatePartnerDetailsCache_(idEnt);
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleConfirmFormerAlternant(p, ss) {
-  const s = _getOrCreateAnciensSheet(ss);
+function handleConfirmFormerAlternant_(p, ss) {
+  const s = _getOrCreateAnciensSheet_(ss);
   const data = s.getDataRange().getValues();
   for (let i = 1; i < data.length; i++) {
-    if (String(data[i][0]) === String(p.id)) { s.getRange(i + 1, 7).setValue("Confirmé"); _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(data[i][1]); return createJsonResponse({ success: true }); }
+    if (String(data[i][0]) === String(p.id)) { s.getRange(i + 1, 7).setValue("Confirmé"); _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(data[i][1]); return createJsonResponse_({ success: true }); }
   }
-  return createJsonResponse({ success: false, message: "Entrée introuvable" });
+  return createJsonResponse_({ success: false, message: "Entrée introuvable" });
 }
 
-function handleRemoveFormerAlternant(p, ss) {
-  const s = _getOrCreateAnciensSheet(ss);
+function handleRemoveFormerAlternant_(p, ss) {
+  const s = _getOrCreateAnciensSheet_(ss);
   const data = s.getDataRange().getValues();
   for (let i = 1; i < data.length; i++) {
-    if (String(data[i][0]) === String(p.id)) { s.getRange(i + 1, 7).setValue("Erreur"); _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(data[i][1]); return createJsonResponse({ success: true }); }
+    if (String(data[i][0]) === String(p.id)) { s.getRange(i + 1, 7).setValue("Erreur"); _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(data[i][1]); return createJsonResponse_({ success: true }); }
   }
-  return createJsonResponse({ success: false, message: "Entrée introuvable" });
+  return createJsonResponse_({ success: false, message: "Entrée introuvable" });
 }
 
 // ==========================================
 // OFFRES
 // ==========================================
-function handleGetOffres(p, ss) {
+function handleGetOffres_(p, ss) {
   // Réponse identique pour tout le monde : mise en cache 20s (endpoint sans cache
   // jusqu'ici, contrairement au dashboard/stats, alors qu'il est aussi très sollicité).
   return getCachedJsonResponse_('offres_v2', 20, function() {
   try {
-    const dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
-    const dP = getSheetSafe(ss, "PARTAGES").getDataRange().getValues();
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
+    const dP = getSheetSafe_(ss, "PARTAGES").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
 
     // Derniere note tracee par offre (SUIVI_OFFRES)
     const lastNoteMap = {};
     try {
-      const dSO = _getSuiviOffresSheet(ss).getDataRange().getValues();
+      const dSO = _getSuiviOffresSheet_(ss).getDataRange().getValues();
       for (let s = 1; s < dSO.length; s++) {
         const idO = String(dSO[s][1] || "").trim().toUpperCase();
         if (!idO) continue;
@@ -2049,17 +2058,17 @@ function handleGetOffres(p, ss) {
         });
       }
     }
-    return createJsonResponse({ success: true, data: res });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: res });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
-// Invalide le cache de handleGetOffres après toute écriture sur OFFRES/PARTAGES/SUIVI_OFFRES
+// Invalide le cache de handleGetOffres_ après toute écriture sur OFFRES/PARTAGES/SUIVI_OFFRES
 function _invalidateOffresCache_() {
   try { CacheService.getScriptCache().remove('offres_v2'); } catch(e) {}
 }
 
-function handleAddOffre(p, ss) {
-  getSheetSafe(ss, "OFFRES").appendRow([
+function handleAddOffre_(p, ss) {
+  getSheetSafe_(ss, "OFFRES").appendRow([
     "OFR" + new Date().getTime().toString() + Math.floor(100 + Math.random() * 900), // A : ID (timestamp complet + suffixe aléatoire pour éviter toute collision)
     p.url,              // B : Lien
     new Date(),         // C : Date
@@ -2073,21 +2082,21 @@ function handleAddOffre(p, ss) {
     "",                 // K
     "",                 // L
     "",                 // M
-    "Non partagée",              // N : Etat_offre (Index 13) — géré automatiquement par handlePartagerOffre
+    "Non partagée",              // N : Etat_offre (Index 13) — géré automatiquement par handlePartagerOffre_
     p.poste             // O : Poste
   ]); 
 
-  logAction(p.idAuteur, p.roleAuteur, "Création", "Offres", "Nouvelle Offre", "A ajouté l'offre : " + p.poste + " chez " + p.entreprise + " (" + (p.plateforme || "?") + ") — " + (p.ville || "Ville ?") + " — Statut: À qualifier");
+  logAction_(p.idAuteur, p.roleAuteur, "Création", "Offres", "Nouvelle Offre", "A ajouté l'offre : " + p.poste + " chez " + p.entreprise + " (" + (p.plateforme || "?") + ") — " + (p.ville || "Ville ?") + " — Statut: À qualifier");
   _invalidateOffresCache_();
-  return createJsonResponse({ success: true });
+  return createJsonResponse_({ success: true });
 }
 
 
 
 // --- MISE À JOUR D'UNE OFFRE EXISTANTE ---
-function handleUpdateOffre(p, ss) {
+function handleUpdateOffre_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "OFFRES");
+    const sheet = getSheetSafe_(ss, "OFFRES");
     const data = sheet.getDataRange().getValues();
 
     for (let i = 1; i < data.length; i++) {
@@ -2107,7 +2116,7 @@ function handleUpdateOffre(p, ss) {
         const newMissions = String(p.missions || "").trim();
         if (newMissions && newMissions !== oldMissions) {
           try {
-            const wsNote = _getSuiviOffresSheet(ss);
+            const wsNote = _getSuiviOffresSheet_(ss);
             wsNote.appendRow(["ON-" + Date.now(), String(p.id).trim(), p.idAuteur || "Inconnu", new Date(), "📝 Notes internes : " + newMissions]);
           } catch(eN) {}
           changes.push("Notes internes modifiées");
@@ -2127,7 +2136,7 @@ function handleUpdateOffre(p, ss) {
         if (p.etat) rowCopy[13] = p.etat;
         // Offre déjà partagée : jamais « Non partagée », et qualité au moins « Vérifiée » (sauf Obsolète)
         try {
-          const dejaPartagee = getSheetSafe(ss, "PARTAGES").getDataRange().getValues().some(r => String(r[1]).trim() === String(p.id).trim());
+          const dejaPartagee = getSheetSafe_(ss, "PARTAGES").getDataRange().getValues().some(r => String(r[1]).trim() === String(p.id).trim());
           if (dejaPartagee) {
             if (String(rowCopy[13] || "").indexOf("Partagée") === -1) rowCopy[13] = "Partagée";
             if (String(rowCopy[9] || "").trim() !== "Obsolète") rowCopy[9] = "Vérifiée";
@@ -2138,36 +2147,36 @@ function handleUpdateOffre(p, ss) {
         const logDetail = changes.length > 0
           ? "Offre " + (oldRow[14] || p.poste) + " | " + changes.join(" | ")
           : "Mise à jour offre " + (p.poste || p.id);
-        logAction(p.idAuteur, p.roleAuteur, "Modification", "Offres", p.id, logDetail);
+        logAction_(p.idAuteur, p.roleAuteur, "Modification", "Offres", p.id, logDetail);
         _invalidateOffresCache_();
         // Invalide aussi le cache des dossiers des étudiants à qui cette offre a été partagée,
         // sinon le lien/l'état affichés côté dossier peuvent rester périmés jusqu'à 20s.
         try {
-          const dataPartages = getSheetSafe(ss, "PARTAGES").getDataRange().getValues();
+          const dataPartages = getSheetSafe_(ss, "PARTAGES").getDataRange().getValues();
           dataPartages.forEach(r => {
             if (String(r[1]).trim() === String(p.id).trim()) _invalidateStudentDetailsCache_(r[0]);
           });
         } catch(eCache) {}
-        return createJsonResponse({ success: true, message: "Offre mise à jour !" });
+        return createJsonResponse_({ success: true, message: "Offre mise à jour !" });
       }
     }
-    return createJsonResponse({ success: false, message: "Offre introuvable dans le tableur." });
+    return createJsonResponse_({ success: false, message: "Offre introuvable dans le tableur." });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 // --- CHANGEMENT GROUPÉ DE QUALITÉ / ÉTAT SUR PLUSIEURS OFFRES ---
 // Ne touche QUE les colonnes Qualité (J) et/ou État (N) des offres sélectionnées,
-// sans réécrire les autres champs (contrairement à handleUpdateOffre qui suppose une
+// sans réécrire les autres champs (contrairement à handleUpdateOffre_ qui suppose une
 // fiche complète) — pense à sélection multiple + action groupée côté offres.html.
-function handleBulkUpdateOffres(p, ss) {
+function handleBulkUpdateOffres_(p, ss) {
   try {
     const ids = Array.isArray(p.ids) ? p.ids.map(id => String(id).trim()).filter(Boolean) : [];
-    if (!ids.length) return createJsonResponse({ success: false, message: "Aucune offre sélectionnée." });
-    if (!p.qualite && !p.etat) return createJsonResponse({ success: false, message: "Aucun changement demandé." });
+    if (!ids.length) return createJsonResponse_({ success: false, message: "Aucune offre sélectionnée." });
+    if (!p.qualite && !p.etat) return createJsonResponse_({ success: false, message: "Aucun changement demandé." });
 
-    const sheet = getSheetSafe(ss, "OFFRES");
+    const sheet = getSheetSafe_(ss, "OFFRES");
     const data = sheet.getDataRange().getValues();
     const idSet = new Set(ids);
     const libelles = [];
@@ -2182,22 +2191,22 @@ function handleBulkUpdateOffres(p, ss) {
       count++;
     }
 
-    if (count === 0) return createJsonResponse({ success: false, message: "Aucune des offres sélectionnées n'a été trouvée." });
+    if (count === 0) return createJsonResponse_({ success: false, message: "Aucune des offres sélectionnées n'a été trouvée." });
 
     const changement = [p.qualite ? "Qualité → " + p.qualite : null, p.etat ? "État → " + p.etat : null].filter(Boolean).join(", ");
-    logAction(p.idAuteur, p.roleAuteur, "Modification", "Offres", count + " offre(s)",
+    logAction_(p.idAuteur, p.roleAuteur, "Modification", "Offres", count + " offre(s)",
       "Changement groupé (" + changement + ") sur " + count + " offre(s) : " + libelles.slice(0, 15).join(" ; ") + (libelles.length > 15 ? "…" : ""));
 
     _invalidateOffresCache_();
-    return createJsonResponse({ success: true, count: count });
+    return createJsonResponse_({ success: true, count: count });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 // ==========================================
 // COMMUNICATION & CAMPAGNES
 // ==========================================
-// Invalide le cache de handleGetCampagnes après toute écriture sur CAMPAGNES.
+// Invalide le cache de handleGetCampagnes_ après toute écriture sur CAMPAGNES.
 function _invalidateCampagnesCache_() {
   try { CacheService.getScriptCache().remove('campagnes_v1'); } catch(e) {}
 }
@@ -2207,11 +2216,11 @@ function _invalidateCampagnesCache_() {
 //  | G(6) DernierEnvoi | H(7) Statut | I(8) PJ_URL | J(9) EmailsManuels | K(10) EmailsExclus
 var CAMP_COL = { ID:0, NOM:1, OBJET:2, CORPS:3, CIBLE:4, FREQ:5, DERNIER:6, STATUT:7, PJ:8, MANUELS:9, EXCLUS:10, FILTRES:11 }; // L(11) Filtres avancés JSON (campagnes_filtres.gs)
 
-function handleGetCampagnes(ss) {
+function handleGetCampagnes_(ss) {
   // Mise en cache 20s : évite de relire toute la feuille CAMPAGNES à chaque ouverture.
   return getCachedJsonResponse_('campagnes_v1', 20, function() {
   try {
-    const sheet = getSheetSafe(ss, "CAMPAGNES");
+    const sheet = getSheetSafe_(ss, "CAMPAGNES");
     const data = sheet.getDataRange().getValues();
     const campaigns = [];
     for (let i = 1; i < data.length; i++) {
@@ -2226,8 +2235,8 @@ function handleGetCampagnes(ss) {
         filtres: _campNormFiltres_(data[i][CAMP_COL.FILTRES]), filtresResume: _campFiltresResume_(data[i][CAMP_COL.FILTRES])
       });
     }
-    return createJsonResponse({ success: true, data: campaigns });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: campaigns });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -2248,22 +2257,22 @@ function setupCampagnesSheet() {
   Logger.log("En-tête CAMPAGNES mis à jour.");
 }
 
-function handleGetSettings(ss) {
+function handleGetSettings_(ss) {
   if (!ss) ss = SpreadsheetApp.getActiveSpreadsheet();
-  const data = getSheetSafe(ss, "CONFIG").getDataRange().getValues();
+  const data = getSheetSafe_(ss, "CONFIG").getDataRange().getValues();
   let emailTest = "mokhtarimehdi.pro@gmail.com";
   for(let i=1; i<data.length; i++) if(String(data[i][0]).trim() === "email_test") emailTest = data[i][1]; 
-  return createJsonResponse({ success: true, email_test: emailTest });
+  return createJsonResponse_({ success: true, email_test: emailTest });
 }
 
-function handleSaveSettings(p, ss) {
-  const ws = getSheetSafe(ss, "CONFIG"); const data = ws.getDataRange().getValues();
-  for(let i=1; i<data.length; i++) if(String(data[i][0]).trim() === "email_test") { ws.getRange(i+1, 2).setValue(p.email_test); return createJsonResponse({ success: true }); }
-  ws.appendRow(["email_test", p.email_test]); return createJsonResponse({ success: true });
+function handleSaveSettings_(p, ss) {
+  const ws = getSheetSafe_(ss, "CONFIG"); const data = ws.getDataRange().getValues();
+  for(let i=1; i<data.length; i++) if(String(data[i][0]).trim() === "email_test") { ws.getRange(i+1, 2).setValue(p.email_test); return createJsonResponse_({ success: true }); }
+  ws.appendRow(["email_test", p.email_test]); return createJsonResponse_({ success: true });
 }
 
-function handleSaveCampaign(p, ss) {
-  const ws = getSheetSafe(ss, "CAMPAGNES");
+function handleSaveCampaign_(p, ss) {
+  const ws = getSheetSafe_(ss, "CAMPAGNES");
   const isNew = !p.id;
   const id = isNew ? "CMP" + new Date().getTime() : p.id;
   
@@ -2295,12 +2304,12 @@ function handleSaveCampaign(p, ss) {
       }
     }
   }
-  return createJsonResponse({ success: true, message: "Campagne sauvegardée avec succès." });
+  return createJsonResponse_({ success: true, message: "Campagne sauvegardée avec succès." });
 }
 
-function handleDeleteCampaign(p, ss) {
+function handleDeleteCampaign_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "CAMPAGNES");
+    const sheet = getSheetSafe_(ss, "CAMPAGNES");
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][CAMP_COL.ID]) === String(p.id || p.campaignId)) {
@@ -2309,8 +2318,8 @@ function handleDeleteCampaign(p, ss) {
       }
     }
     _invalidateCampagnesCache_();
-    return createJsonResponse({ success: true, message: "Campagne rangée dans l'historique." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: "Campagne rangée dans l'historique." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
@@ -2319,7 +2328,7 @@ function handleDeleteCampaign(p, ss) {
 /**
  * ÉTAPE 2 : MOTEUR D'ENVOI INTELLIGENT HECG
  */
-function handleSendComMail(p, ss) {
+function handleSendComMail_(p, ss) {
   const isTest = p.isTest;
   const cmpId = p.id;
   const type = p.type;
@@ -2333,7 +2342,7 @@ function handleSendComMail(p, ss) {
     emailsArray = p.finalEmails || [];
   }
 
-  if (emailsArray.length === 0) return createJsonResponse({ success: false, message: "Aucun destinataire validé pour l'envoi." });
+  if (emailsArray.length === 0) return createJsonResponse_({ success: false, message: "Aucun destinataire validé pour l'envoi." });
 
 
 
@@ -2401,13 +2410,13 @@ function handleSendComMail(p, ss) {
   }
 
   if (sentCount === 0 && errorsList.length > 0) {
-    return createJsonResponse({ success: false, message: "Envoi totalement échoué.\n" + errorsList.join("\n") });
+    return createJsonResponse_({ success: false, message: "Envoi totalement échoué.\n" + errorsList.join("\n") });
   }
 
   // Mise à jour statut dès qu'au moins un mail est parti (ou si test réussi)
   if (!isTest) {
     try {
-      const ws = getSheetSafe(ss, "CAMPAGNES_COM");
+      const ws = getSheetSafe_(ss, "CAMPAGNES_COM");
       const d = ws.getDataRange().getValues();
       for(let i = 1; i < d.length; i++) {
         if(String(d[i][0]) === cmpId) {
@@ -2422,8 +2431,8 @@ function handleSendComMail(p, ss) {
 
   const modeDiffusion = isTest ? "Test" : "Envoi réel";
   const logDetail = modeDiffusion + " — " + (p.nom || p.type || "Campagne") + " | Objet: « " + (p.objet || subject || "?") + " » | " + sentCount + "/" + emailsArray.length + " envoyé(s)" + (errorsList.length > 0 ? " | " + errorsList.length + " lot(s) en erreur" : "");
-  logAction(p.idAuteur, p.roleAuteur, "Action", "Campagne", cmpId, logDetail);
-  logMailDetail(ss, {
+  logAction_(p.idAuteur, p.roleAuteur, "Action", "Campagne", cmpId, logDetail);
+  logMailDetail_(ss, {
     auteur: p.idAuteur || "Système",
     categorie: "Com & Événement",
     sousCat: (isTest ? "[TEST] " : "") + (p.type || "Campagne"),
@@ -2435,7 +2444,7 @@ function handleSendComMail(p, ss) {
 
   const partialSuccess = errorsList.length > 0 && sentCount > 0;
   const msgBase = isTest ? "Mail de test envoyé !" : (partialSuccess ? "Envoi partiel : " + sentCount + "/" + emailsArray.length + " contacts atteints." : "Campagne diffusée avec succès à " + sentCount + " contacts.");
-  return createJsonResponse({
+  return createJsonResponse_({
     success: true,
     partialSuccess: partialSuccess,
     sent: sentCount,
@@ -3054,7 +3063,7 @@ function getTemplateSalon() {
 // ==========================================
 // PROSPECTS & INSCRIPTIONS
 // ==========================================
-function handlePublicRegister(p, ss) {
+function handlePublicRegister_(p, ss) {
   // 1. On cherche l'événement dans le NOUVEL onglet
   const sheetCom = ss.getSheetByName("CAMPAGNES_COM");
   const dataCom = sheetCom.getDataRange().getValues();
@@ -3068,7 +3077,7 @@ function handlePublicRegister(p, ss) {
   }
 
   // 2. On ajoute le prospect dans l'onglet PROSPECTS
-  const sheetPros = getSheetSafe(ss, "PROSPECTS");
+  const sheetPros = getSheetSafe_(ss, "PROSPECTS");
   const newId = "PR" + new Date().getTime();
   
   sheetPros.appendRow([
@@ -3083,37 +3092,37 @@ function handlePublicRegister(p, ss) {
   ]);
   _invalidateProspectsCache_();
 
-  return createJsonResponse({ success: true, message: "Inscription validée" });
+  return createJsonResponse_({ success: true, message: "Inscription validée" });
 }
 
-// Invalide le cache de handleGetProspects après toute écriture sur PROSPECTS.
+// Invalide le cache de handleGetProspects_ après toute écriture sur PROSPECTS.
 function _invalidateProspectsCache_() {
   try { CacheService.getScriptCache().remove('prospects_v1'); } catch(e) {}
 }
 
-function handleGetProspects(params, ss) {
+function handleGetProspects_(params, ss) {
   // Mise en cache 20s : évite de relire toute la feuille PROSPECTS à chaque ouverture de page.
   return getCachedJsonResponse_('prospects_v1', 20, function() {
-    const data = getSheetSafe(ss, "PROSPECTS").getDataRange().getValues();
+    const data = getSheetSafe_(ss, "PROSPECTS").getDataRange().getValues();
     const list = [];
     for(let i=1; i<data.length; i++) if(data[i][0]) list.push({ id: data[i][0], nom: data[i][1], prenom: data[i][2], mail: data[i][3], tel: data[i][4], source: data[i][5], comm: data[i][6] });
-    return createJsonResponse({ success: true, data: list.reverse() });
+    return createJsonResponse_({ success: true, data: list.reverse() });
   });
 }
 
-function handleDeleteProspect(params, ss) {
-  const ws = getSheetSafe(ss, "PROSPECTS"); const d = ws.getDataRange().getValues();
+function handleDeleteProspect_(params, ss) {
+  const ws = getSheetSafe_(ss, "PROSPECTS"); const d = ws.getDataRange().getValues();
   for(let i=1; i<d.length; i++) {
     if(String(d[i][0]) === params.id) {
       const label = (d[i][2]||"") + " " + (d[i][1]||"") + " — " + (d[i][3]||"");
-      _archiveItem(ss, "Prospect", params.emailAuteur || params.idAuteur, params.motif || "", params.id, { row: d[i], label: label.trim() });
+      _archiveItem_(ss, "Prospect", params.emailAuteur || params.idAuteur, params.motif || "", params.id, { row: d[i], label: label.trim() });
       ws.deleteRow(i+1);
-      logAction(params.idAuteur, params.roleAuteur, "Suppression", "Prospects", params.id, "Prospect supprimé : " + label.trim() + " — Motif : " + (params.motif || "Non précisé"));
+      logAction_(params.idAuteur, params.roleAuteur, "Suppression", "Prospects", params.id, "Prospect supprimé : " + label.trim() + " — Motif : " + (params.motif || "Non précisé"));
       _invalidateProspectsCache_();
-      return createJsonResponse({success: true});
+      return createJsonResponse_({success: true});
     }
   }
-  return createJsonResponse({success: false});
+  return createJsonResponse_({success: false});
 }
 
 // ==========================================
@@ -3726,9 +3735,9 @@ function getTemplateSalon() {
 // ==========================================
 // VALIDATION DES PRÉSENCES ET MISE À JOUR AUTO
 // ==========================================
-function handleMarkPresence(p, ss) {
+function handleMarkPresence_(p, ss) {
   // 1. Mise à jour de l'onglet INSCRIPTIONS (Le Pointage)
-  const sI = getSheetSafe(ss, "INSCRIPTIONS");
+  const sI = getSheetSafe_(ss, "INSCRIPTIONS");
   const dI = sI.getDataRange().getValues();
   let participantTrouve = false;
 
@@ -3742,7 +3751,7 @@ function handleMarkPresence(p, ss) {
   }
 
   // 2. Rapprochement et mise à jour de l'onglet ETUDIANTS
-  const sE = getSheetSafe(ss, "ETUDIANTS");
+  const sE = getSheetSafe_(ss, "ETUDIANTS");
   const dE = sE.getDataRange().getValues();
   let etudiantMisAJour = false;
   
@@ -3764,7 +3773,7 @@ function handleMarkPresence(p, ss) {
       }
       
       // On ajoute une petite note dans son carnet de route pour garder l'historique
-      getSheetSafe(ss, "Carnet_route").appendRow([dE[j][0], "Système Auto", new Date(), `📍 A participé à l'événement : ${typeEvt}. Profil mis à jour.`]);
+      getSheetSafe_(ss, "Carnet_route").appendRow([dE[j][0], "Système Auto", new Date(), `📍 A participé à l'événement : ${typeEvt}. Profil mis à jour.`]);
       
       etudiantMisAJour = true;
       break;
@@ -3774,24 +3783,24 @@ function handleMarkPresence(p, ss) {
   // 3. Retour d'information à l'interface
   if (participantTrouve) {
     if (etudiantMisAJour) {
-      return createJsonResponse({ success: true, message: "Présence validée et profil étudiant mis à jour avec succès !" });
+      return createJsonResponse_({ success: true, message: "Présence validée et profil étudiant mis à jour avec succès !" });
     } else {
-      return createJsonResponse({ success: true, message: "Présence validée (Prospect externe ou étudiant non trouvé dans la base)." });
+      return createJsonResponse_({ success: true, message: "Présence validée (Prospect externe ou étudiant non trouvé dans la base)." });
     }
   } else {
-    return createJsonResponse({ success: false, message: "Inscrit introuvable pour cet événement." });
+    return createJsonResponse_({ success: false, message: "Inscrit introuvable pour cet événement." });
   }
 }
-// Invalide le cache de handleGetComEvents après toute écriture sur CAMPAGNES_COM.
+// Invalide le cache de handleGetComEvents_ après toute écriture sur CAMPAGNES_COM.
 function _invalidateComEventsCache_() {
   try { CacheService.getScriptCache().remove('com_events_v1'); } catch(e) {}
 }
 
-function handleGetComEvents(p, ss) {
+function handleGetComEvents_(p, ss) {
   // Mise en cache 20s : évite de relire toute la feuille CAMPAGNES_COM à chaque ouverture.
   return getCachedJsonResponse_('com_events_v1', 20, function() {
   const sheet = ss.getSheetByName("CAMPAGNES_COM");
-  if (!sheet) return createJsonResponse({ success: true, data: [] });
+  if (!sheet) return createJsonResponse_({ success: true, data: [] });
 
   const data = sheet.getDataRange().getValues();
   const list = [];
@@ -3815,11 +3824,11 @@ function handleGetComEvents(p, ss) {
                 accroche: row[15] // <-- AJOUTÉ ICI (Colonne P)
             });
   }
-  return createJsonResponse({ success: true, data: list.reverse() });
+  return createJsonResponse_({ success: true, data: list.reverse() });
   });
 }
 
-function handleSaveComEvent(p, ss) {
+function handleSaveComEvent_(p, ss) {
   let sheet = ss.getSheetByName("CAMPAGNES_COM");
   if (!sheet) {
     sheet = ss.insertSheet("CAMPAGNES_COM");
@@ -3850,15 +3859,15 @@ function handleSaveComEvent(p, ss) {
   }
   const evtDateStr = p.dateEvt ? new Date(p.dateEvt).toLocaleDateString('fr-FR') : "sans date";
   const logDetail = (p.nom || "Événement") + " | Type: " + (p.type || "?") + " | Date: " + evtDateStr + " | Statut: " + (p.statut || "Brouillon");
-  logAction(p.idAuteur, p.roleAuteur, isNew ? "Création" : "Modification", "Com & Événements", id, logDetail);
+  logAction_(p.idAuteur, p.roleAuteur, isNew ? "Création" : "Modification", "Com & Événements", id, logDetail);
   _invalidateComEventsCache_();
-  return createJsonResponse({ success: true, message: "Événement enregistré avec succès." });
+  return createJsonResponse_({ success: true, message: "Événement enregistré avec succès." });
 }
 
 // CETTE FONCTION EST LE POINT D'ENTRÉE UNIQUE POUR LE FORMULAIRE
 function doPostManual(json) {
   try {
-    var p = JSON.parse(json);
+    var p = _sansFormule_(_sansBalises_(JSON.parse(json)));
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     
     // On récupère le nom de l'événement dans CAMPAGNES_COM
@@ -3897,10 +3906,10 @@ function doPostManual(json) {
     throw new Error("Erreur lors de l'inscription : " + e.toString());
   }
 }
-function handleGetParticipants(p, ss) {
+function handleGetParticipants_(p, ss) {
   try {
     const sheetPros = ss.getSheetByName("PROSPECTS");
-    if (!sheetPros) return createJsonResponse({ success: true, data: [] });
+    if (!sheetPros) return createJsonResponse_({ success: true, data: [] });
 
     const dataPros = sheetPros.getDataRange().getValues();
     const sheetEtu = ss.getSheetByName("ETUDIANTS");
@@ -3938,12 +3947,12 @@ function handleGetParticipants(p, ss) {
       }
     }
 
-    return createJsonResponse({ success: true, data: participants });
+    return createJsonResponse_({ success: true, data: participants });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
-function handleGetStudentsMinList(ss) {
+function handleGetStudentsMinList_(ss) {
   // Mise en cache 20s : ETUDIANTS a de nombreux écrivains dispersés (comme stats_v1),
   // un TTL court suffit plutôt qu'une invalidation ciblée.
   return getCachedJsonResponse_('students_min_v2', 20, function() {
@@ -3968,13 +3977,13 @@ function handleGetStudentsMinList(ss) {
     }
   }
   list.sort((a, b) => a.nom.localeCompare(b.nom));
-  return createJsonResponse({ success: true, data: list });
+  return createJsonResponse_({ success: true, data: list });
   });
 }
 
-function handleGetEnterprisesMinList(ss) {
+function handleGetEnterprisesMinList_(ss) {
   try {
-    var sheet = getSheetSafe(ss, "PARTENARIAT");
+    var sheet = getSheetSafe_(ss, "PARTENARIAT");
     var data = sheet.getDataRange().getValues();
     var seen = {};
     var result = [];
@@ -3987,18 +3996,18 @@ function handleGetEnterprisesMinList(ss) {
       }
     }
     result.sort(function(a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
-    return createJsonResponse({ success: true, data: result });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: result });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleAttachStudentToEnterprise(p, ss) {
+function handleAttachStudentToEnterprise_(p, ss) {
   try {
     var idEtu = String(p.idEtu || "").trim();
     var idEnt = String(p.idEntreprise || "").trim().toUpperCase();
     var nomEnt = String(p.nomEntreprise || "").trim();
     var type = String(p.type || "actif");
 
-    var sheetEtu = getSheetSafe(ss, "ETUDIANTS");
+    var sheetEtu = getSheetSafe_(ss, "ETUDIANTS");
     var dataEtu = sheetEtu.getDataRange().getValues();
     var rowIdx = -1, nom = "", prenom = "", classe = "", campus = "";
     for (var i = 1; i < dataEtu.length; i++) {
@@ -4011,7 +4020,7 @@ function handleAttachStudentToEnterprise(p, ss) {
         break;
       }
     }
-    if (rowIdx === -1) return createJsonResponse({ success: false, message: "Étudiant introuvable" });
+    if (rowIdx === -1) return createJsonResponse_({ success: false, message: "Étudiant introuvable" });
 
     if (type === "actif") {
       sheetEtu.getRange(rowIdx, 12).setValue(idEnt);
@@ -4021,24 +4030,24 @@ function handleAttachStudentToEnterprise(p, ss) {
       if (!currentStatut.includes("altern") && !currentStatut.includes("apprenti")) {
         sheetEtu.getRange(rowIdx, 14).setValue("Alternant");
       }
-      logAction(p.idAuteur, p.roleAuteur, "Liaison manuelle", "Etudiant", idEtu, prenom + " " + nom + " → rattaché à " + nomEnt);
+      logAction_(p.idAuteur, p.roleAuteur, "Liaison manuelle", "Etudiant", idEtu, prenom + " " + nom + " → rattaché à " + nomEnt);
     } else {
-      var ws = _getOrCreateAnciensSheet(ss);
+      var ws = _getOrCreateAnciensSheet_(ss);
       var existing = ws.getDataRange().getValues();
       var doublon = existing.slice(1).some(function(r) {
         return String(r[1]).trim().toUpperCase() === idEnt && String(r[2]).trim() === idEtu && String(r[6]) !== "Erreur";
       });
-      if (doublon) return createJsonResponse({ success: false, message: "Un lien existe déjà pour cet étudiant et cette entreprise." });
+      if (doublon) return createJsonResponse_({ success: false, message: "Un lien existe déjà pour cet étudiant et cette entreprise." });
       ws.appendRow(["ANC-" + Date.now(), idEnt, idEtu, nom, prenom, new Date(), "Confirmé", nomEnt, classe, campus, "Ajout manuel"]);
-      logAction(p.idAuteur, p.roleAuteur, "Liaison passée", "AncienAlternant", idEtu, prenom + " " + nom + " — ancienne entreprise « " + nomEnt + " » ajoutée");
+      logAction_(p.idAuteur, p.roleAuteur, "Liaison passée", "AncienAlternant", idEtu, prenom + " " + nom + " — ancienne entreprise « " + nomEnt + " » ajoutée");
     }
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handlePreviewComMail(p, ss) {
+function handlePreviewComMail_(p, ss) {
   try {
-    const wsEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const wsEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     let contactsList = [];
 
     let cnf = p.cible || {};
@@ -4088,7 +4097,7 @@ function handlePreviewComMail(p, ss) {
         });
       }
       const unique = contactsList.filter(function(v, i, a) { return a.findIndex(function(t) { return t.email === v.email; }) === i; });
-      return createJsonResponse({ success: true, data: unique });
+      return createJsonResponse_({ success: true, data: unique });
     }
 
     // 1-2. ÉTUDIANTS + ENTREPRISES : même moteur que l'envoi des campagnes (campagnes_filtres.gs),
@@ -4106,17 +4115,17 @@ function handlePreviewComMail(p, ss) {
     // Suppression des doublons (la 1re occurrence gagne : un étudiant ciblé
     // prime sur le même email ressaisi manuellement)
     const unique = contactsList.filter((v, i, a) => a.findIndex(t => t.email === v.email) === i);
-    return createJsonResponse({ success: true, data: unique });
+    return createJsonResponse_({ success: true, data: unique });
 
   } catch(e) {
-    return createJsonResponse({ success: false, message: "Erreur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur : " + e.toString() });
   }
 }
 
 
 
-function handleDeleteComEvent(p, ss) {
-  const ws = getSheetSafe(ss, "CAMPAGNES_COM");
+function handleDeleteComEvent_(p, ss) {
+  const ws = getSheetSafe_(ss, "CAMPAGNES_COM");
   const data = ws.getDataRange().getValues();
 
   for (let i = 1; i < data.length; i++) {
@@ -4124,12 +4133,12 @@ function handleDeleteComEvent(p, ss) {
       const nomEvt = data[i][1] || "?";
       const typeEvt = data[i][5] || "?";
       ws.getRange(i + 1, 8).setValue("Archivé");
-      logAction(p.idAuteur, p.roleAuteur, "Suppression", "Com & Événements", p.id, "Événement archivé : " + nomEvt + " (" + typeEvt + ")");
+      logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Com & Événements", p.id, "Événement archivé : " + nomEvt + " (" + typeEvt + ")");
       _invalidateComEventsCache_();
       break;
     }
   }
-  return createJsonResponse({ success: true, message: "Événement rangé dans l'historique." });
+  return createJsonResponse_({ success: true, message: "Événement rangé dans l'historique." });
 }
 
 
@@ -4238,9 +4247,9 @@ function processWeeklyCampagnes() {
 
 // Créer une campagne — écrit dans le schéma CAMP_COL
 // A ID | B Nom | C Objet | D Corps | E Cible | F Fréquence | G DernierEnvoi | H Statut | I PJ_URL | J EmailsManuels | K EmailsExclus
-function handleCreateCampaign(p, ss) {
+function handleCreateCampaign_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "CAMPAGNES");
+    const sheet = getSheetSafe_(ss, "CAMPAGNES");
     const newId = "CMP-" + Math.floor(10000 + Math.random() * 90000);
     // Le front envoie la clé "cible" (tableau) ; on tolère aussi l'ancienne "cibles".
     const ciblesCampagne = p.cible || p.cibles || "";
@@ -4250,10 +4259,10 @@ function handleCreateCampaign(p, ss) {
     // Le formulaire campagnes.html envoie la clé "corps" ; on tolère aussi "message".
     const messageCampagne = (p.corps !== undefined && p.corps !== "") ? p.corps : (p.message || p.corps || "");
     if (!String(messageCampagne).trim()) {
-      return createJsonResponse({ success: false, message: "Le message de la campagne est vide." });
+      return createJsonResponse_({ success: false, message: "Le message de la campagne est vide." });
     }
     if (String(messageCampagne).length > 48000) {
-      return createJsonResponse({ success: false, message: "Message trop long pour être enregistré (max ~48 000 caractères). Allégez le HTML ou hébergez les images ailleurs." });
+      return createJsonResponse_({ success: false, message: "Message trop long pour être enregistré (max ~48 000 caractères). Allégez le HTML ou hébergez les images ailleurs." });
     }
     const newRow = [];
     newRow[CAMP_COL.ID]      = newId;
@@ -4274,19 +4283,19 @@ function handleCreateCampaign(p, ss) {
     _invalidateCampagnesCache_();
     try {
       var resumeF = _campFiltresResume_(p.filtres);
-      logAction(p.idAuteur, p.roleAuteur, "Création", "Campagnes — ciblage", newId,
+      logAction_(p.idAuteur, p.roleAuteur, "Création", "Campagnes — ciblage", newId,
         "Campagne « " + (p.nom || "Sans nom") + " » créée — cibles : " + (cibleStr || "aucune") + (resumeF ? " · filtres : " + resumeF : ""));
     } catch (eL) {}
-    return createJsonResponse({ success: true, message: "Campagne créée !", id: newId });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: "Campagne créée !", id: newId });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Mettre à jour (Modifier) — fusion : ne réécrit QUE les champs réellement fournis
 // (l'ancienne version écrasait objet/message/cible avec "undefined" quand la modale
 // d'édition n'envoyait que nom / fréquence / statut).
-function handleUpdateCampaign(p, ss) {
+function handleUpdateCampaign_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "CAMPAGNES");
+    const sheet = getSheetSafe_(ss, "CAMPAGNES");
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][CAMP_COL.ID]) === String(p.id)) {
@@ -4298,7 +4307,7 @@ function handleUpdateCampaign(p, ss) {
         var nouveauMessage = (p.message !== undefined) ? p.message : (p.corps !== undefined ? p.corps : undefined);
         if (nouveauMessage !== undefined) {
           if (String(nouveauMessage).length > 48000) {
-            return createJsonResponse({ success: false, message: "Message trop long pour être enregistré (max ~48 000 caractères). Allégez le HTML ou hébergez les images ailleurs." });
+            return createJsonResponse_({ success: false, message: "Message trop long pour être enregistré (max ~48 000 caractères). Allégez le HTML ou hébergez les images ailleurs." });
           }
           row[CAMP_COL.CORPS] = nouveauMessage;
         }
@@ -4315,7 +4324,7 @@ function handleUpdateCampaign(p, ss) {
           _campEnteteFiltres_(sheet);
           try {
             var resumeU = _campFiltresResume_(p.filtres);
-            logAction(p.idAuteur, p.roleAuteur, "Modification", "Campagnes — ciblage", String(p.id),
+            logAction_(p.idAuteur, p.roleAuteur, "Modification", "Campagnes — ciblage", String(p.id),
               "Campagne « " + row[CAMP_COL.NOM] + " » modifiée — cibles : " + (row[CAMP_COL.CIBLE] || "aucune") + " · filtres : " + (resumeU || "aucun"));
           } catch (eL) {}
         }
@@ -4326,8 +4335,8 @@ function handleUpdateCampaign(p, ss) {
       }
     }
     _invalidateCampagnesCache_();
-    return createJsonResponse({ success: true, message: "Campagne mise à jour !" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: "Campagne mise à jour !" });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -4422,7 +4431,7 @@ function _envoyerCampagne_(ss, camp, overrideRecipients) {
   });
 
   try {
-    logMailDetail(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), {
+    logMailDetail_(SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ"), {
       auteur: "CRM — Campagnes", categorie: "Campagne", sousCat: "Envoi — " + nom,
       objet: objet, destinataires: recipients.map(function(r) { return r.email; }),
       corps: corps, sourceId: String(camp[0] || "")
@@ -4433,30 +4442,30 @@ function _envoyerCampagne_(ss, camp, overrideRecipients) {
 }
 
 // Fonction pour lancer manuellement la campagne depuis le bouton 🚀
-function handleRunCampagneManual(p, ss) {
+function handleRunCampagneManual_(p, ss) {
   try {
-    var sheet = getSheetSafe(ss, "CAMPAGNES");
+    var sheet = getSheetSafe_(ss, "CAMPAGNES");
     var data = sheet.getDataRange().getValues();
     var campId = String(p.id || p.campaignId || "").trim();
     var rowIdx = -1;
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim() === campId) { rowIdx = i; break; }
     }
-    if (rowIdx === -1) return createJsonResponse({ success: false, message: "Campagne introuvable." });
+    if (rowIdx === -1) return createJsonResponse_({ success: false, message: "Campagne introuvable." });
 
     var camp = data[rowIdx];
     var res = _envoyerCampagne_(ss, camp);
-    if (!res.recipients.length) return createJsonResponse({ success: false, message: res.reason || "Aucun destinataire." });
+    if (!res.recipients.length) return createJsonResponse_({ success: false, message: res.reason || "Aucun destinataire." });
 
     var freq = String(camp[CAMP_COL.FREQ] || "Une fois");
     sheet.getRange(rowIdx + 1, CAMP_COL.DERNIER + 1).setValue(new Date());                            // G : dernier envoi
     sheet.getRange(rowIdx + 1, CAMP_COL.STATUT + 1).setValue(freq === "Une fois" ? "Terminée" : "Active"); // H : statut
     _invalidateCampagnesCache_();
-    logAction(p.idAuteur, p.roleAuteur, "Envoi", "Campagnes", campId,
+    logAction_(p.idAuteur, p.roleAuteur, "Envoi", "Campagnes", campId,
       "Campagne « " + camp[CAMP_COL.NOM] + " » lancée — " + res.sent + " envoi(s)" + (res.errors ? ", " + res.errors + " échec(s)" : "")
       + (_campFiltresResume_(camp[CAMP_COL.FILTRES]) ? " · filtres : " + _campFiltresResume_(camp[CAMP_COL.FILTRES]) : ""));
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true,
       count: res.sent,
       message: res.sent + " email(s) envoyé(s)"
@@ -4464,14 +4473,14 @@ function handleRunCampagneManual(p, ss) {
         + (res.quotaStop ? " · quota d'envoi Gmail atteint, le reste partira demain" : "")
     });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 // Fonction pour envoyer un test (à l'adresse de l'utilisateur connecté par défaut)
-function handleTestCampaign(p, ss) {
+function handleTestCampaign_(p, ss) {
   try {
-    var sheet = getSheetSafe(ss, "CAMPAGNES");
+    var sheet = getSheetSafe_(ss, "CAMPAGNES");
     var data = sheet.getDataRange().getValues();
     var campId = String(p.campaignId || p.id || "").trim();
     var camp = null;
@@ -4480,26 +4489,26 @@ function handleTestCampaign(p, ss) {
     }
     if (!camp) throw new Error("Campagne introuvable.");
 
-    var settings = JSON.parse(handleGetSettings(ss).getContent());
+    var settings = JSON.parse(handleGetSettings_(ss).getContent());
     var dest = String(p.testEmail || p.emailAuteur || settings.email_test || SENDER_EMAIL).trim();
 
     var campTest = camp.slice();
     campTest[CAMP_COL.OBJET] = "[TEST] " + String(camp[CAMP_COL.OBJET] || "");
     var res = _envoyerCampagne_(ss, campTest, [{ email: dest, nom: dest, prenom: "" }]);
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: res.sent > 0,
       message: res.sent > 0 ? ("Email de test envoyé à " + dest) : "Échec de l'envoi du test."
     });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 // Fonction pour dupliquer une campagne existante
-function handleDuplicateCampaign(p, ss) {
+function handleDuplicateCampaign_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "CAMPAGNES");
+    const sheet = getSheetSafe_(ss, "CAMPAGNES");
     const data = sheet.getDataRange().getValues();
     const original = data.find(r => String(r[0]) === String(p.campaignId));
     
@@ -4514,15 +4523,15 @@ function handleDuplicateCampaign(p, ss) {
 
     sheet.appendRow(newRow);
     _invalidateCampagnesCache_();
-    return createJsonResponse({ success: true, message: "Campagne dupliquée !" });
+    return createJsonResponse_({ success: true, message: "Campagne dupliquée !" });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 function runScheduledCampaigns() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheetCamp = getSheetSafe(ss, "CAMPAGNES");
+  const sheetCamp = getSheetSafe_(ss, "CAMPAGNES");
   const dataCamp = sheetCamp.getDataRange().getValues();
 
   // Normalisation à minuit pour éviter les décalages d'heure dus au trigger
@@ -4576,24 +4585,24 @@ function runScheduledCampaigns() {
     }
   }
 
-  logExecutionAuto(ss, "runScheduledCampaigns", nbLancees, nbIgnorees, nbErreurs, erreurDetails.join(" | "));
+  logExecutionAuto_(ss, "runScheduledCampaigns", nbLancees, nbIgnorees, nbErreurs, erreurDetails.join(" | "));
 }
 // ==========================================
 // MOTEUR DES ALERTES PARTENAIRES
 // ==========================================
 
 // 1. Lire et afficher les alertes actives
-// Invalide le cache de handleGetAllAlerts après toute écriture sur ALERTES_PARTENAIRES.
+// Invalide le cache de handleGetAllAlerts_ après toute écriture sur ALERTES_PARTENAIRES.
 function _invalidatePartnerAlertsCache_() {
   try { CacheService.getScriptCache().remove('alerts_partners_v1'); } catch(e) {}
 }
 
-function handleGetAllAlerts(p, ss) {
+function handleGetAllAlerts_(p, ss) {
   // Mise en cache 20s : évite de relire ALERTES_PARTENAIRES + PARTENARIAT à chaque ouverture.
   return getCachedJsonResponse_('alerts_partners_v1', 20, function() {
   try {
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
-    const sP = getSheetSafe(ss, "PARTENARIAT");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
+    const sP = getSheetSafe_(ss, "PARTENARIAT");
     const dA = sA.getDataRange().getValues();
     const dP = sP.getDataRange().getValues();
 
@@ -4630,13 +4639,13 @@ function handleGetAllAlerts(p, ss) {
     // On trie pour avoir les plus urgentes en premier
     list.sort((a, b) => new Date(a.dateRaw) - new Date(b.dateRaw));
 
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
 // 1b. Historique complet de toutes les alertes (y compris Terminé/Annulé)
-function handleGetAlertsHistory(p, ss) {
+function handleGetAlertsHistory_(p, ss) {
   try {
     const list = [];
 
@@ -4674,7 +4683,7 @@ function handleGetAlertsHistory(p, ss) {
     const sE = ss.getSheetByName("ALERTES_ETUDIANTS");
     if (sE) {
       const dAE = sE.getDataRange().getValues();
-      const dEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      const dEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       const etuMap = {};
       for (let j = 1; j < dEtu.length; j++) {
         const eid = String(dEtu[j][0] || "").trim();
@@ -4698,14 +4707,14 @@ function handleGetAlertsHistory(p, ss) {
     }
 
     list.sort((a, b) => new Date(b.dateRaw) - new Date(a.dateRaw));
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // 2. Marquer comme Terminé (ou relancer si récurrent)
-function handleCompleteAlert(p, ss) {
+function handleCompleteAlert_(p, ss) {
   try {
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
     const dA = sA.getDataRange().getValues();
 
     for(let i = 1; i < dA.length; i++) {
@@ -4714,28 +4723,28 @@ function handleCompleteAlert(p, ss) {
         const msgAlerte = String(dA[i][3] || "").substring(0, 60);
         if(dA[i][4] === "Unique") {
           sA.getRange(i+1, 6).setValue("Terminé");
-          logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte marquée Terminée : « " + msgAlerte + " »");
+          logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte marquée Terminée : « " + msgAlerte + " »");
         } else {
           let oldDate = new Date(dA[i][2]);
           if(dA[i][4] === "Hebdomadaire") oldDate.setDate(oldDate.getDate() + 7);
           if(dA[i][4] === "Mensuelle") oldDate.setMonth(oldDate.getMonth() + 1);
           if(dA[i][4] === "Trimestrielle") oldDate.setMonth(oldDate.getMonth() + 3);
           sA.getRange(i+1, 3).setValue(oldDate);
-          logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte récurrente complétée, prochaine: " + oldDate.toLocaleDateString('fr-FR') + " : « " + msgAlerte + " »");
+          logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte récurrente complétée, prochaine: " + oldDate.toLocaleDateString('fr-FR') + " : « " + msgAlerte + " »");
         }
-        notifierMMOKEtCreerMission(ss, p, "Partenaire", idPart, "cloture", msgAlerte);
+        notifierMMOKEtCreerMission_(ss, p, "Partenaire", idPart, "cloture", msgAlerte);
         _invalidatePartnerAlertsCache_();
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Alerte non trouvée" });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Alerte non trouvée" });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // 3. Modifier l'alerte
-function handleUpdateAlert(p, ss) {
+function handleUpdateAlert_(p, ss) {
   try {
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
     const dA = sA.getDataRange().getValues();
 
     for(let i = 1; i < dA.length; i++) {
@@ -4746,19 +4755,19 @@ function handleUpdateAlert(p, ss) {
         sA.getRange(i+1, 5).setValue(p.freq);
         sA.getRange(i+1, 7).setValue(p.destinataire);
         const newDate = p.date ? new Date(p.date).toLocaleDateString('fr-FR') : "?";
-        logAction(p.idAuteur, p.roleAuteur, "Modification", "Alertes Partenaires", idPart, "Alerte modifiée → Date: " + newDate + " | « " + String(p.msg || "").substring(0, 60) + " »");
+        logAction_(p.idAuteur, p.roleAuteur, "Modification", "Alertes Partenaires", idPart, "Alerte modifiée → Date: " + newDate + " | « " + String(p.msg || "").substring(0, 60) + " »");
         _invalidatePartnerAlertsCache_();
-        return createJsonResponse({ success: true, message: "Alerte mise à jour avec succès !" });
+        return createJsonResponse_({ success: true, message: "Alerte mise à jour avec succès !" });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // 4. Annuler l'alerte
-function handleCancelAlert(p, ss) {
+function handleCancelAlert_(p, ss) {
   try {
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
     const dA = sA.getDataRange().getValues();
 
     for(let i = 1; i < dA.length; i++) {
@@ -4766,20 +4775,20 @@ function handleCancelAlert(p, ss) {
         const idPart = String(dA[i][1]);
         const msgAlerte = String(dA[i][3] || "").substring(0, 60);
         sA.getRange(i+1, 6).setValue("Annulé");
-        logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte annulée : « " + msgAlerte + " »");
+        logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Partenaires", idPart, "Alerte annulée : « " + msgAlerte + " »");
         _invalidatePartnerAlertsCache_();
-        return createJsonResponse({ success: true, message: "Alerte annulée" });
+        return createJsonResponse_({ success: true, message: "Alerte annulée" });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // 5. Tester l'alerte (Envoi du Mail)
-function handleTestAlert(p, ss) {
+function handleTestAlert_(p, ss) {
   try {
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
-    const sP = getSheetSafe(ss, "PARTENARIAT");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
+    const sP = getSheetSafe_(ss, "PARTENARIAT");
     const dA = sA.getDataRange().getValues();
     
     let alertRow = dA.find(r => String(r[0]) === String(p.id));
@@ -4804,8 +4813,8 @@ function handleTestAlert(p, ss) {
                   </div>`;
     
     GmailApp.sendEmail(mailDest, subject, "", { htmlBody: body });
-    return createJsonResponse({ success: true, message: "Un email de test a été envoyé à " + mailDest });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: "Un email de test a été envoyé à " + mailDest });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -4814,8 +4823,8 @@ function handleTestAlert(p, ss) {
 function envoyerAlertesPartenaires() {
   try {
     const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-    const sA = getSheetSafe(ss, "ALERTES_PARTENAIRES");
-    const sP = getSheetSafe(ss, "PARTENARIAT");
+    const sA = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
+    const sP = getSheetSafe_(ss, "PARTENARIAT");
     const dA = sA.getDataRange().getValues();
     const dP = sP.getDataRange().getValues();
 
@@ -4855,7 +4864,7 @@ function envoyerAlertesPartenaires() {
       try {
         GmailApp.sendEmail(mailDest, subject, "", { htmlBody: body });
         nbEnvoyes++;
-        try { logMailDetail(ss, { auteur: "Système (CRON)", categorie: "Alerte", sousCat: "Alerte partenaire — " + (dA[i][4] || "Unique"), objet: subject, destinataires: [mailDest], corps: body, sourceId: String(dA[i][0] || "") }); } catch(eLog) {}
+        try { logMailDetail_(ss, { auteur: "Système (CRON)", categorie: "Alerte", sousCat: "Alerte partenaire — " + (dA[i][4] || "Unique"), objet: subject, destinataires: [mailDest], corps: body, sourceId: String(dA[i][0] || "") }); } catch(eLog) {}
         if (dA[i][4] === "Unique") {
           sA.getRange(i + 1, 6).setValue("Terminé");
         } else {
@@ -4869,11 +4878,11 @@ function envoyerAlertesPartenaires() {
         erreurs += mailDest + ": " + eEnvoi.toString() + "; ";
       }
     }
-    logExecutionAuto(ss, "envoyerAlertesPartenaires", nbEnvoyes, nbIgnores, erreurs ? 1 : 0, erreurs);
+    logExecutionAuto_(ss, "envoyerAlertesPartenaires", nbEnvoyes, nbIgnores, erreurs ? 1 : 0, erreurs);
   } catch (e) {
     try {
       const ss2 = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-      logExecutionAuto(ss2, "envoyerAlertesPartenaires", 0, 0, 1, "CRASH : " + e.toString());
+      logExecutionAuto_(ss2, "envoyerAlertesPartenaires", 0, 0, 1, "CRASH : " + e.toString());
     } catch(e2) {}
   }
 }
@@ -4896,7 +4905,7 @@ function createAlertsTrigger() {
  * quand un collaborateur (≠ m.mokhtari@hecg.fr) crée ou clôture une alerte.
  * @param {string} action  "creation" | "cloture"
  */
-function notifierMMOKEtCreerMission(ss, p, typeAlerte, idCible, action, msgAlerte) {
+function notifierMMOKEtCreerMission_(ss, p, typeAlerte, idCible, action, msgAlerte) {
   let emailAuteur = String(p.emailAuteur || "").trim().toLowerCase();
 
   // Fallback : résolution de l'email via p.ref (Personnel col A → col G)
@@ -4937,7 +4946,7 @@ function notifierMMOKEtCreerMission(ss, p, typeAlerte, idCible, action, msgAlert
 
   // --- 2. Mission pour l'auteur ---
   let sheet;
-  try { sheet = getSheetSafe(ss, "MISSIONS"); }
+  try { sheet = getSheetSafe_(ss, "MISSIONS"); }
   catch(e) {
     sheet = ss.insertSheet("MISSIONS");
     sheet.appendRow(["ID","Date","Heure","Email_Dest","Nom_Collab","CC","Objet","Corps","Statut","Notes","Date_Maj"]);
@@ -4957,17 +4966,17 @@ function notifierMMOKEtCreerMission(ss, p, typeAlerte, idCible, action, msgAlert
   const idMsn  = "MSN-" + now.getTime() + "-" + Math.floor(Math.random() * 1000);
   const objet  = "[" + (action === "creation" ? "Alerte créée" : "Alerte clôturée") + "] " + typeAlerte + " " + idCible + " – " + msgAlerte.substring(0, 50);
   sheet.appendRow([idMsn, dateStr, heureStr, emailAuteur, nomCollab, "", objet, msgAlerte, "Attribué", "", now, "", "", String(p.emailAuteur || emailAuteur)]);
-  logAction(p.idAuteur || "Système", p.roleAuteur || "Auto", "Création", "Missions", idCible,
+  logAction_(p.idAuteur || "Système", p.roleAuteur || "Auto", "Création", "Missions", idCible,
     "Mission auto créée (" + action + " alerte " + typeAlerte + ") pour " + nomAuteur);
 }
 
-function handleSetPartnerAlert(p, ss) {
+function handleSetPartnerAlert_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "ALERTES_PARTENAIRES");
+    const sheet = getSheetSafe_(ss, "ALERTES_PARTENAIRES");
     const newId = "AL" + Math.floor(1000 + Math.random() * 9000);
 
     const idPartenaire = String(p.targetId || p.partnerId || p.id_partenaire || p.id || "").trim().toUpperCase();
-    if (!idPartenaire) return createJsonResponse({ success: false, message: "Impossible de créer une alerte sans nom d'entreprise. Veuillez sélectionner un partenaire valide." });
+    if (!idPartenaire) return createJsonResponse_({ success: false, message: "Impossible de créer une alerte sans nom d'entreprise. Veuillez sélectionner un partenaire valide." });
     
     const newRow = [
       newId,
@@ -4983,24 +4992,24 @@ function handleSetPartnerAlert(p, ss) {
     sheet.appendRow(newRow);
     const dateAlerte = (p.date || p.dateAlerte) ? new Date(p.date || p.dateAlerte).toLocaleDateString('fr-FR') : "?";
     const msgApercu = (p.message || p.msg || "Relance").substring(0, 60);
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Alertes Partenaires", idPartenaire, "Alerte programmée le " + dateAlerte + " : « " + msgApercu + " » (" + (p.frequence || p.freq || "Unique") + ")");
-    const msnId = creerMissionDepuisAlerte(ss, p, "Partenaire", idPartenaire);
-    notifierMMOKEtCreerMission(ss, p, "Partenaire", idPartenaire, "creation", p.message || p.msg || "Relance");
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Alertes Partenaires", idPartenaire, "Alerte programmée le " + dateAlerte + " : « " + msgApercu + " » (" + (p.frequence || p.freq || "Unique") + ")");
+    const msnId = creerMissionDepuisAlerte_(ss, p, "Partenaire", idPartenaire);
+    notifierMMOKEtCreerMission_(ss, p, "Partenaire", idPartenaire, "creation", p.message || p.msg || "Relance");
     _invalidatePartnerAlertsCache_();
     const msgRetour = msnId ? "Alerte créée + Mission " + msnId + " déclenchée !" : "Alerte créée avec succès dans la base !";
-    return createJsonResponse({ success: true, message: msgRetour, missionId: msnId || null });
+    return createJsonResponse_({ success: true, message: msgRetour, missionId: msnId || null });
   } catch(e) {
-    return createJsonResponse({ success: false, message: "Erreur Serveur : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur Serveur : " + e.toString() });
   }
 }
 // FONCTION POUR RÉCUPÉRER TOUS LES DÉTAILS D'UN PARTENAIRE (HISTORIQUE, ALTERNANTS, ETC.)
-function handleGetPartnerDetails(params, ss) {
+function handleGetPartnerDetails_(params, ss) {
   const id = String(params.targetId || "").trim().toUpperCase();
   // Cache par entreprise (20s) : cette fiche lit ~6 feuilles complètes à chaque
   // ouverture, ce qui rendait l'ouverture directe d'un dossier entreprise lente.
   return getEntityCachedJsonResponse_('partner_details', id, 20, function() {
   try {
-    const sheetPart = getSheetSafe(ss, "PARTENARIAT");
+    const sheetPart = getSheetSafe_(ss, "PARTENARIAT");
     const dP = sheetPart.getDataRange().getValues();
     let info = null;
     const contacts = [];
@@ -5031,13 +5040,13 @@ function handleGetPartnerDetails(params, ss) {
       }
     }
 
-    if (!info) return createJsonResponse({ success: false, message: "Entreprise introuvable" });
+    if (!info) return createJsonResponse_({ success: false, message: "Entreprise introuvable" });
     info.dateCreation = (dateCreaEnt && dateCreaEntComplete) ? _formatDateCreation_(dateCreaEnt) : "";
     const adrRef = _adrReference_(info._lignesAdr);
     delete info._lignesAdr;
     Object.assign(info, { adresse: adrRef.adresse, cp: adrRef.cp, ville: adrRef.ville, complement: adrRef.complement, lat: adrRef.lat, lon: adrRef.lon, adrStatut: adrRef.statut, siret: adrRef.siret });
 
-    const dataEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dataEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     const nomEntLower = info.entreprise.toLowerCase();
     const alternants = dataEtu
       .filter(r => {
@@ -5051,7 +5060,7 @@ function handleGetPartnerDetails(params, ss) {
       .map(r => ({ id: String(r[0]).trim(), nom: r[3] + " " + r[2], prenom: String(r[3]).trim(), nomFamille: String(r[2]).trim(), classe: r[14] }));
     
     // --- LA CORRECTION EST ICI : ON UTILISE SUIVI_PARTENARIAT ---
-    const suivi = getSheetSafe(ss, "SUIVI_PARTENARIAT").getDataRange().getValues()
+    const suivi = getSheetSafe_(ss, "SUIVI_PARTENARIAT").getDataRange().getValues()
       .filter(r => String(r[0]).trim().toUpperCase() === id)
       .map(r => ({ 
         auteur: r[1], // Colonne B
@@ -5061,9 +5070,9 @@ function handleGetPartnerDetails(params, ss) {
       .reverse(); // Pour avoir les plus récents en haut
     
     let alertes = [];
-    try { alertes = getSheetSafe(ss, "ALERTES_PARTENAIRES").getDataRange().getValues().filter(r => String(r[1]).trim().toUpperCase() === id).map(r => ({ date: r[2], msg: r[3], freq: r[4], statut: r[5] })); } catch(eA) {}
+    try { alertes = getSheetSafe_(ss, "ALERTES_PARTENAIRES").getDataRange().getValues().filter(r => String(r[1]).trim().toUpperCase() === id).map(r => ({ date: r[2], msg: r[3], freq: r[4], statut: r[5] })); } catch(eA) {}
     let offres = [];
-    try { offres = getSheetSafe(ss, "OFFRES").getDataRange().getValues().filter(r => String(r[4]).trim().toLowerCase() === info.entreprise.toLowerCase()).map(r => ({ poste: r[14], url: r[1], etat: r[9] })); } catch(eO) {}
+    try { offres = getSheetSafe_(ss, "OFFRES").getDataRange().getValues().filter(r => String(r[4]).trim().toLowerCase() === info.entreprise.toLowerCase()).map(r => ({ poste: r[14], url: r[1], etat: r[9] })); } catch(eO) {}
 
     let anciensAlternants = [];
     try {
@@ -5103,30 +5112,30 @@ function handleGetPartnerDetails(params, ss) {
       }
     } catch(eAnc) {}
 
-    // Score quotidien (identique à handleGetPartners) : +1 point/jour tant que
+    // Score quotidien (identique à handleGetPartners_) : +1 point/jour tant que
     // l'entreprise a au moins un étudiant Inscrit/Préinscrit, calculé une fois par jour
     // par calculerScoreQuotidienEntreprises(). On se contente ici de le lire.
     let score = 0, scoreNbAlt = 0, scorePtsJour = 0;
     try {
-      const dS = _getOrCreateScoreEntreprisesSheet(ss).getDataRange().getValues();
+      const dS = _getOrCreateScoreEntreprisesSheet_(ss).getDataRange().getValues();
       for (let i = 1; i < dS.length; i++) if (String(dS[i][0] || "").trim().toUpperCase() === id) { score = Math.round(Number(dS[i][1]) || 0); scoreNbAlt = Number(dS[i][4]) || 0; scorePtsJour = Number(dS[i][5]) || 0; break; }
     } catch (eS) {}
 
-    return createJsonResponse({ success: true, data: { info, contacts, alternants, suivi, alertes, offres, anciensAlternants, score, scoreNbAlt, scorePtsJour } });
+    return createJsonResponse_({ success: true, data: { info, contacts, alternants, suivi, alertes, offres, anciensAlternants, score, scoreNbAlt, scorePtsJour } });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
   });
 }
 
-// Invalide le cache de handleGetPartnerDetails pour une entreprise précise
+// Invalide le cache de handleGetPartnerDetails_ pour une entreprise précise
 function _invalidatePartnerDetailsCache_(id) {
   bumpEntityCacheVersion_('partner_details', String(id || "").trim().toUpperCase());
 }
 
-function handleUpdateEnterprise(p, ss) {
+function handleUpdateEnterprise_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "PARTENARIAT");
     const data = sheet.getDataRange().getValues();
     const idCible = String(p.id_entreprise).trim().toUpperCase();
     let found = false;
@@ -5170,18 +5179,18 @@ function handleUpdateEnterprise(p, ss) {
     });
     if (found) {
       const logDetail = changes.length > 0 ? changes.join(" | ") : "Mise à jour fiche entreprise";
-      logAction(p.idAuteur, p.roleAuteur, "Modification", majAdresse ? "Entreprise — adresse" : "Entreprise", idCible, logDetail);
+      logAction_(p.idAuteur, p.roleAuteur, "Modification", majAdresse ? "Entreprise — adresse" : "Entreprise", idCible, logDetail);
       _invalidatePartnersCache_();
       _invalidatePartnerDetailsCache_(idCible);
-      return createJsonResponse({ success: true, adresse: adrNew });
+      return createJsonResponse_({ success: true, adresse: adrNew });
     }
-    return createJsonResponse({ success: false, message: "ID non trouvé" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "ID non trouvé" });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUpdateContact(p, ss) {
+function handleUpdateContact_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "PARTENARIAT");
     const data = sheet.getDataRange().getValues();
     const idCible = String(p.id_contact).trim();
     for (let i = 1; i < data.length; i++) {
@@ -5209,50 +5218,50 @@ function handleUpdateContact(p, ss) {
         sheet.getRange(i + 1, 1, 1, rowCopy.length).setValues([rowCopy]);
 
         const logDetail = "Contact " + nomComplet.trim() + (changes.length > 0 ? " | " + changes.join(" | ") : " — coordonnées mises à jour");
-        logAction(p.idAuteur, p.roleAuteur, "Modification", "Contact", idCible, logDetail);
+        logAction_(p.idAuteur, p.roleAuteur, "Modification", "Contact", idCible, logDetail);
         _invalidatePartnersCache_();
         _invalidatePartnerDetailsCache_(oldRow[1]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Contact introuvable" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Contact introuvable" });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteContact(p, ss) {
-  if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Le motif de suppression est obligatoire." });
+function handleDeleteContact_(p, ss) {
+  if (!String(p.motif || "").trim()) return createJsonResponse_({ success: false, message: "Le motif de suppression est obligatoire." });
   try {
-    const sheet = getSheetSafe(ss, "PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "PARTENARIAT");
     const data = sheet.getDataRange().getValues();
     const idCible = String(p.id_contact).trim();
     for (let i = data.length - 1; i >= 1; i--) {
       if (String(data[i][0]).trim() === idCible) {
         const nomContact = (data[i][4] || "") + " " + (data[i][3] || "");
         const nomEnt = data[i][2] || "?";
-        _archiveItem(ss, "Contact", p.emailAuteur || p.idAuteur, p.motif || "", idCible, { row: data[i], nomContact: nomContact.trim(), nomEntreprise: nomEnt });
+        _archiveItem_(ss, "Contact", p.emailAuteur || p.idAuteur, p.motif || "", idCible, { row: data[i], nomContact: nomContact.trim(), nomEntreprise: nomEnt });
         sheet.deleteRow(i + 1);
-        logAction(p.idAuteur, p.roleAuteur, "Suppression", "Contact", idCible, "A supprimé le contact " + nomContact.trim() + " (Entreprise : " + nomEnt + ") — Motif : " + (p.motif || "Non précisé"));
-        notifierSuppression(p.idAuteur, p.roleAuteur, "Contact entreprise supprimé", nomContact.trim() + " — " + nomEnt + " — Motif : " + (p.motif || "Non précisé"));
+        logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Contact", idCible, "A supprimé le contact " + nomContact.trim() + " (Entreprise : " + nomEnt + ") — Motif : " + (p.motif || "Non précisé"));
+        notifierSuppression_(p.idAuteur, p.roleAuteur, "Contact entreprise supprimé", nomContact.trim() + " — " + nomEnt + " — Motif : " + (p.motif || "Non précisé"));
         _invalidatePartnersCache_();
         _invalidatePartnerDetailsCache_(data[i][1]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Contact introuvable" });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Contact introuvable" });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // 1. FONCTION POUR PARTAGER UNE OFFRE À UN ÉTUDIANT
-function handlePartagerOffre(p, ss) {
+function handlePartagerOffre_(p, ss) {
   try {
-    const sheetPartages = getSheetSafe(ss, "PARTAGES");
+    const sheetPartages = getSheetSafe_(ss, "PARTAGES");
     const dataPartages = sheetPartages.getDataRange().getValues();
-    const sheetOffres = getSheetSafe(ss, "OFFRES");
+    const sheetOffres = getSheetSafe_(ss, "OFFRES");
     const dataOffres = sheetOffres.getDataRange().getValues();
-    const dataEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dataEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
 
     const offreRow = dataOffres.find(r => String(r[0]).trim() === String(p.id_offre).trim());
-    if (!offreRow) return createJsonResponse({ success: false, message: "Offre introuvable." });
+    if (!offreRow) return createJsonResponse_({ success: false, message: "Offre introuvable." });
 
     const infoMail = { poste: offreRow[14] || "Offre", ent: offreRow[4] || "Entreprise", url: offreRow[1] };
     let cibles = [];
@@ -5300,7 +5309,7 @@ function handlePartagerOffre(p, ss) {
       }
     }
 
-    if (cibles.length === 0) return createJsonResponse({ success: false, message: "Aucun étudiant ne correspond aux critères (Inscrit/Préinscrit en recherche de cette classe)." });
+    if (cibles.length === 0) return createJsonResponse_({ success: false, message: "Aucun étudiant ne correspond aux critères (Inscrit/Préinscrit en recherche de cette classe)." });
 
     // Mise à jour du statut AVANT l'envoi : si le script time out pendant les emails,
     // le statut est déjà correct dans le sheet.
@@ -5360,7 +5369,7 @@ function handlePartagerOffre(p, ss) {
         nbAjoutes++;
       }
     });
-    logAction(p.idAuteur, p.roleAuteur, "Action", "Offres", p.id_offre, "A partagé l'offre avec " + nbAjoutes + " étudiant(s) — offre passée en Vérifiée / Partagée" + (emetteurMail ? " — récapitulatif unique à l'émetteur (" + emetteurMail + ")" : ""));
+    logAction_(p.idAuteur, p.roleAuteur, "Action", "Offres", p.id_offre, "A partagé l'offre avec " + nbAjoutes + " étudiant(s) — offre passée en Vérifiée / Partagée" + (emetteurMail ? " — récapitulatif unique à l'émetteur (" + emetteurMail + ")" : ""));
     // Récapitulatif unique envoyé à l'émetteur (remplace les copies par étudiant)
     if (recap.length > 0 && emetteurMail.indexOf("@") > 0) {
       try {
@@ -5370,11 +5379,11 @@ function handlePartagerOffre(p, ss) {
         const nbOk = recap.filter(r => r.ok).length;
         const corpsRecap = `<div style="font-family:Arial;padding:20px"><h2 style="color:#1A4E8A;margin:0 0 10px">Récapitulatif de partage</h2><p>Bonjour ${esc(emetteurNom.split(" ")[0] || "")},</p><p>Vous avez partagé l'offre <b>${esc(infoMail.poste)}</b> (${esc(infoMail.ent)}) avec <b>${nbOk}</b> étudiant(s)${nbOk < recap.length ? " — " + (recap.length - nbOk) + " échec(s)" : ""}. L'offre est passée en « Vérifiée » et « Partagée ».</p><table style="border-collapse:collapse;font-size:13px;width:100%"><thead><tr style="background:#f1f5f9;text-align:left"><th style="padding:6px 10px">Étudiant</th><th style="padding:6px 10px">Classe</th><th style="padding:6px 10px">Mail</th><th style="padding:6px 10px">Envoi</th></tr></thead><tbody>${lignes}</tbody></table>${infoMail.url ? `<p style="margin-top:14px"><a href="${infoMail.url}" style="color:#1A4E8A">Voir l'annonce</a></p>` : ""}</div>`;
         GmailApp.sendEmail(emetteurMail, "Récapitulatif — offre partagée : " + infoMail.poste + " (" + nbOk + " étudiant" + (nbOk > 1 ? "s" : "") + ")", "", { htmlBody: corpsRecap + getSignatureHTML() });
-        logAction(p.idAuteur, p.roleAuteur, "Action", "Offres — Récapitulatif partage", p.id_offre, "Récapitulatif envoyé à " + emetteurMail + " (" + nbOk + "/" + recap.length + ")");
+        logAction_(p.idAuteur, p.roleAuteur, "Action", "Offres — Récapitulatif partage", p.id_offre, "Récapitulatif envoyé à " + emetteurMail + " (" + nbOk + "/" + recap.length + ")");
       } catch (eRecap) {}
     }
     if (mailsEnvoyes.length > 0) {
-      logMailDetail(ss, {
+      logMailDetail_(ss, {
         auteur: p.idAuteur || "Système",
         categorie: "Offre partagée",
         sousCat: infoMail.poste + " — " + infoMail.ent,
@@ -5384,27 +5393,27 @@ function handlePartagerOffre(p, ss) {
         sourceId: p.id_offre
       });
     }
-    return createJsonResponse({ success: true, message: nbAjoutes + " partage(s) effectué(s). L'offre est passée en « Vérifiée » et « Partagée »." + (emetteurMail ? " Vous êtes en copie des mails et recevez un récapitulatif." : "") });
-  } catch(e) { return createJsonResponse({ success: false, message: "Erreur serveur : " + e.toString() }); }
+    return createJsonResponse_({ success: true, message: nbAjoutes + " partage(s) effectué(s). L'offre est passée en « Vérifiée » et « Partagée »." + (emetteurMail ? " Vous êtes en copie des mails et recevez un récapitulatif." : "") });
+  } catch(e) { return createJsonResponse_({ success: false, message: "Erreur serveur : " + e.toString() }); }
 }
 
 // 2. FONCTION POUR ENREGISTRER QUAND UN ÉTUDIANT CLIQUE SUR "POSTULER"
-function handlePostulerOffre(p, ss) {
+function handlePostulerOffre_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "PARTAGES");
+    const sheet = getSheetSafe_(ss, "PARTAGES");
     const data = sheet.getDataRange().getValues();
-    const idx = _indexEtudiantsPourPartages_(getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues());
+    const idx = _indexEtudiantsPourPartages_(getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues());
     const idEtu = String(p.id_etu || "").trim().toUpperCase();
     for (let i = 1; i < data.length; i++) {
       if (String(_resoudreEtuPartage_(idx, data[i][0]) || "").toUpperCase() === idEtu && String(data[i][1]).trim() === String(p.id_offre).trim()) {
         sheet.getRange(i + 1, 4).setValue("Postulée");
         _invalidateStudentDetailsCache_(String(p.id_etu).trim());
-        logAction(p.idAuteur, p.roleAuteur, "Action", "Candidature", p.id_etu, "L'étudiant a cliqué sur POSTULER pour l'offre " + p.id_offre);
-        return createJsonResponse({ success: true });
+        logAction_(p.idAuteur, p.roleAuteur, "Action", "Candidature", p.id_etu, "L'étudiant a cliqué sur POSTULER pour l'offre " + p.id_offre);
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 // Toute offre parue il y a plus de 14 jours passe en « Obsolète » (col J), partagée ou non
 // (décision direction 18/12/2026). Les offres partagées restent visibles dans les dossiers,
@@ -5418,7 +5427,7 @@ function _dateOffre_(v) {
 }
 function nettoyerOffresPerimees() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
   const data = sheet.getDataRange().getValues();
   if (data.length < 2) return 0;
   const limite = Date.now() - 14 * 24 * 3600 * 1000;
@@ -5438,45 +5447,45 @@ function nettoyerOffresPerimees() {
   _invalidateOffresCache_();
   // Dossiers étudiants ayant reçu une de ces offres : vider leur cache pour afficher « expirée »
   try {
-    const idx = _indexEtudiantsPourPartages_(getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues());
+    const idx = _indexEtudiantsPourPartages_(getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues());
     const vus = {};
-    getSheetSafe(ss, "PARTAGES").getDataRange().getValues().forEach(r => {
+    getSheetSafe_(ss, "PARTAGES").getDataRange().getValues().forEach(r => {
       if (!ids[String(r[1] || "").trim()]) return;
       const etu = String(_resoudreEtuPartage_(idx, r[0]) || r[0] || "").trim();
       if (etu && !vus[etu]) { vus[etu] = true; _invalidateStudentDetailsCache_(etu); }
     });
   } catch (eC) { console.log("Invalidation caches dossiers : " + eC); }
-  try { logAction("Système", "Auto", "Action", "Offres — obsolescence auto", "OFFRES", nb + " offre(s) de plus de 14 jours passée(s) en Obsolète : " + exemples.join(" · ") + (nb > exemples.length ? "…" : "")); } catch (eL) {}
+  try { logAction_("Système", "Auto", "Action", "Offres — obsolescence auto", "OFFRES", nb + " offre(s) de plus de 14 jours passée(s) en Obsolète : " + exemples.join(" · ") + (nb > exemples.length ? "…" : "")); } catch (eL) {}
   console.log("Obsolescence : " + nb + " offre(s) passée(s) en Obsolète");
   return nb;
 }
-function handleDeleteOffre(p, ss) {
-  if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Le motif de suppression est obligatoire." });
+function handleDeleteOffre_(p, ss) {
+  if (!String(p.motif || "").trim()) return createJsonResponse_({ success: false, message: "Le motif de suppression est obligatoire." });
   try {
-    const sheet = getSheetSafe(ss, "OFFRES");
+    const sheet = getSheetSafe_(ss, "OFFRES");
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         const oldRow = data[i];
         const infoLog = (oldRow[14] || "?") + " chez " + (oldRow[4] || "?") + " (" + (oldRow[9] || "?") + ")";
-        _archiveItem(ss, "Offre", p.emailAuteur || p.idAuteur, p.motif || "", p.id, { row: oldRow, label: infoLog });
+        _archiveItem_(ss, "Offre", p.emailAuteur || p.idAuteur, p.motif || "", p.id, { row: oldRow, label: infoLog });
         sheet.deleteRow(i + 1);
-        const sheetP = getSheetSafe(ss, "PARTAGES");
+        const sheetP = getSheetSafe_(ss, "PARTAGES");
         const dataP = sheetP.getDataRange().getValues();
         for (let j = dataP.length - 1; j >= 1; j--) {
           if (String(dataP[j][1]) === String(p.id)) sheetP.deleteRow(j + 1);
         }
-        logAction(p.idAuteur, p.roleAuteur, "Suppression", "Offres", p.id, "A supprimé l'offre : " + infoLog + " — Motif : " + (p.motif || "Non précisé"));
+        logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Offres", p.id, "A supprimé l'offre : " + infoLog + " — Motif : " + (p.motif || "Non précisé"));
         _invalidateOffresCache_();
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // --- JOURNAL TRACÉ DES OFFRES ---
-function _getSuiviOffresSheet(ss) {
+function _getSuiviOffresSheet_(ss) {
   let ws = ss.getSheetByName("SUIVI_OFFRES");
   if (!ws) {
     ws = ss.insertSheet("SUIVI_OFFRES");
@@ -5486,21 +5495,21 @@ function _getSuiviOffresSheet(ss) {
   return ws;
 }
 
-function handleAddOffreNote(p, ss) {
+function handleAddOffreNote_(p, ss) {
   try {
-    if (!p.id_offre || !p.texte) return createJsonResponse({ success: false, message: "Paramètres manquants." });
-    const ws = _getSuiviOffresSheet(ss);
+    if (!p.id_offre || !p.texte) return createJsonResponse_({ success: false, message: "Paramètres manquants." });
+    const ws = _getSuiviOffresSheet_(ss);
     const id = "ON-" + Date.now();
     ws.appendRow([id, String(p.id_offre).trim(), p.idAuteur || "Inconnu", new Date(), String(p.texte).trim()]);
-    logAction(p.idAuteur, p.roleAuteur, "Note", "Offres", p.id_offre, "Note ajoutée : " + String(p.texte).substring(0, 80));
+    logAction_(p.idAuteur, p.roleAuteur, "Note", "Offres", p.id_offre, "Note ajoutée : " + String(p.texte).substring(0, 80));
     _invalidateOffresCache_(); // la note ajoutée doit apparaître dans le "dernier échange" de getOffres
-    return createJsonResponse({ success: true, id });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetOffreNotes(p, ss) {
+function handleGetOffreNotes_(p, ss) {
   try {
-    const ws = _getSuiviOffresSheet(ss);
+    const ws = _getSuiviOffresSheet_(ss);
     const data = ws.getDataRange().getValues();
     const idCible = String(p.id_offre || "").trim().toUpperCase();
     const notes = [];
@@ -5516,15 +5525,15 @@ function handleGetOffreNotes(p, ss) {
       }
     }
     notes.reverse();
-    return createJsonResponse({ success: true, data: notes });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: notes });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // --- CRÉATION D'UNE ENTREPRISE ET D'UN CONTACT ---
-function handleAddPartner(p, ss) {
+function handleAddPartner_(p, ss) {
   try {
     // 1. On cible l'unique onglet qui gère les entreprises et les contacts
-    const sheetPart = getSheetSafe(ss, "PARTENARIAT"); 
+    const sheetPart = getSheetSafe_(ss, "PARTENARIAT"); 
 
     let idEnt = p.id_entreprise;
 
@@ -5571,21 +5580,21 @@ function handleAddPartner(p, ss) {
     const roleReconnu = p.roleAuteur || p.role || "N/A";
     const isNewEnt = !p.id_entreprise || String(p.id_entreprise).trim() === "";
     const logDetail = (isNewEnt ? "Nouvelle entreprise : " : "Nouveau contact ajouté à : ") + (p.nom_entreprise || "?") + " | Contact : " + (p.prenom || "") + " " + (p.nom || "") + (p.mail1 ? " <" + p.mail1 + ">" : "") + (adr.ville ? " — " + _adrTexte_(adr) + " [" + (adr.statut || "sans adresse") + "]" : "") + (p.poste ? " | Poste : " + p.poste : "");
-    logAction(auteurReconnu, roleReconnu, "Création", isNewEnt ? "Entreprise" : "Contact", idEnt, logDetail);
+    logAction_(auteurReconnu, roleReconnu, "Création", isNewEnt ? "Entreprise" : "Contact", idEnt, logDetail);
     _invalidatePartnersCache_();
     _invalidatePartnerDetailsCache_(idEnt);
 
-    return createJsonResponse({ success: true, message: "Interlocuteur (et entreprise) ajouté avec succès !", id_contact: idCont, id_entreprise: idEnt });
+    return createJsonResponse_({ success: true, message: "Interlocuteur (et entreprise) ajouté avec succès !", id_contact: idCont, id_entreprise: idEnt });
 
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur d'ajout : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur d'ajout : " + e.toString() });
   }
 }
 
-function handleDeleteEnterprise(p, ss) {
-  if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Le motif de suppression est obligatoire." });
+function handleDeleteEnterprise_(p, ss) {
+  if (!String(p.motif || "").trim()) return createJsonResponse_({ success: false, message: "Le motif de suppression est obligatoire." });
   try {
-    const sheet = getSheetSafe(ss, "PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "PARTENARIAT");
     const data = sheet.getDataRange().getValues();
     const idCible = String(p.id_entreprise).trim().toUpperCase();
     let nomEnt = "";
@@ -5598,21 +5607,21 @@ function handleDeleteEnterprise(p, ss) {
         indices.push(i);
       }
     }
-    if (indices.length === 0) return createJsonResponse({ success: false, message: "Entreprise introuvable" });
-    _archiveItem(ss, "Entreprise", p.emailAuteur || p.idAuteur, p.motif || "", idCible, { rows: rowsToArchive, nomEntreprise: nomEnt });
+    if (indices.length === 0) return createJsonResponse_({ success: false, message: "Entreprise introuvable" });
+    _archiveItem_(ss, "Entreprise", p.emailAuteur || p.idAuteur, p.motif || "", idCible, { rows: rowsToArchive, nomEntreprise: nomEnt });
     for (let i = 0; i < indices.length; i++) sheet.deleteRow(indices[i] + 1);
-    logAction(p.idAuteur, p.roleAuteur, "Suppression", "Entreprise", idCible, "A supprimé «" + nomEnt + "» et ses " + indices.length + " contact(s) — Motif : " + (p.motif || "Non précisé"));
-    notifierSuppression(p.idAuteur, p.roleAuteur, "Entreprise supprimée", nomEnt + " (ID : " + idCible + ") — Motif : " + (p.motif || "Non précisé"));
+    logAction_(p.idAuteur, p.roleAuteur, "Suppression", "Entreprise", idCible, "A supprimé «" + nomEnt + "» et ses " + indices.length + " contact(s) — Motif : " + (p.motif || "Non précisé"));
+    notifierSuppression_(p.idAuteur, p.roleAuteur, "Entreprise supprimée", nomEnt + " (ID : " + idCible + ") — Motif : " + (p.motif || "Non précisé"));
     _invalidatePartnersCache_();
     _invalidatePartnerDetailsCache_(idCible);
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // SYSTÈME D'ARCHIVAGE
 // ==========================================
-function _archiveItem(ss, type, auteur, motif, idOriginal, donneesObj) {
+function _archiveItem_(ss, type, auteur, motif, idOriginal, donneesObj) {
   try {
     var ws = ss.getSheetByName("ARCHIVES");
     if (!ws) {
@@ -5629,16 +5638,17 @@ function _archiveItem(ss, type, auteur, motif, idOriginal, donneesObj) {
   } catch(e) { Logger.log("Archive error: " + e); return null; }
 }
 
-function handleGetArchives(p, ss) {
+function handleGetArchives_(p, ss) {
   try {
     var ws = ss.getSheetByName("ARCHIVES");
-    if (!ws || ws.getLastRow() <= 1) return createJsonResponse({ success: true, data: [] });
+    if (!ws || ws.getLastRow() <= 1) return createJsonResponse_({ success: true, data: [] });
     var data = ws.getDataRange().getValues();
     var list = [];
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
       var donnees = {};
       try { donnees = JSON.parse(String(data[i][7] || "{}")); } catch(eP) { donnees = {}; }
+      if (/^Etudiant/.test(String(data[i][1])) && Array.isArray(donnees.row)) donnees.row[1] = "";   // mot de passe jamais renvoyé (la restauration relit la feuille)
       list.push({
         id: String(data[i][0]), type: String(data[i][1]),
         date: String(data[i][2]), heure: String(data[i][3]),
@@ -5647,14 +5657,14 @@ function handleGetArchives(p, ss) {
       });
     }
     list.reverse();
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleRestoreArchive(p, ss) {
+function handleRestoreArchive_(p, ss) {
   try {
     var ws = ss.getSheetByName("ARCHIVES");
-    if (!ws) return createJsonResponse({ success: false, message: "Aucune archive" });
+    if (!ws) return createJsonResponse_({ success: false, message: "Aucune archive" });
     var data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]) !== String(p.id_archive)) continue;
@@ -5662,32 +5672,32 @@ function handleRestoreArchive(p, ss) {
       var donnees = {};
       try { donnees = JSON.parse(String(data[i][7])); } catch(eP) {}
       if (type === "Contact" && donnees.row) {
-        getSheetSafe(ss, "PARTENARIAT").appendRow(donnees.row);
+        getSheetSafe_(ss, "PARTENARIAT").appendRow(donnees.row);
       } else if (type === "Entreprise" && donnees.rows) {
-        var wsP = getSheetSafe(ss, "PARTENARIAT");
+        var wsP = getSheetSafe_(ss, "PARTENARIAT");
         donnees.rows.forEach(function(row) { wsP.appendRow(row); });
       } else if (type === "Etudiant" && donnees.row) {
-        getSheetSafe(ss, "ETUDIANTS").appendRow(donnees.row);
+        getSheetSafe_(ss, "ETUDIANTS").appendRow(donnees.row);
       } else if (type === "Offre" && donnees.row) {
-        getSheetSafe(ss, "OFFRES").appendRow(donnees.row);
+        getSheetSafe_(ss, "OFFRES").appendRow(donnees.row);
       } else if (type === "Prospect" && donnees.row) {
-        getSheetSafe(ss, "PROSPECTS").appendRow(donnees.row);
+        getSheetSafe_(ss, "PROSPECTS").appendRow(donnees.row);
         _invalidateProspectsCache_();
       } else {
-        return createJsonResponse({ success: false, message: "Données d'archive manquantes ou type non supporté" });
+        return createJsonResponse_({ success: false, message: "Données d'archive manquantes ou type non supporté" });
       }
       ws.getRange(i + 1, 2).setValue(type + " (Restauré)");
       var label = donnees.nomContact || donnees.nomEntreprise || donnees.nomEtudiant || data[i][6];
-      logAction(p.idAuteur, p.roleAuteur, "Restauration", "Archives", data[i][6], type + " restauré : " + label);
-      return createJsonResponse({ success: true });
+      logAction_(p.idAuteur, p.roleAuteur, "Restauration", "Archives", data[i][6], type + " restauré : " + label);
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Archive introuvable" });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Archive introuvable" });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleLinkMAToStudents(p, ss) {
+function handleLinkMAToStudents_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ETUDIANTS");
     const data = sheet.getDataRange().getValues();
     const ids = Array.isArray(p.ids_etudiants) ? p.ids_etudiants : [];
     const idEnt = String(p.id_entreprise || "").trim();
@@ -5701,14 +5711,14 @@ function handleLinkMAToStudents(p, ss) {
         updated++;
       }
     }
-    logAction(p.idAuteur, p.roleAuteur, "Liaison MA", "Contact", idCont, "MA rattaché à " + updated + " étudiant(s) de " + nomEnt);
+    logAction_(p.idAuteur, p.roleAuteur, "Liaison MA", "Contact", idCont, "MA rattaché à " + updated + " étudiant(s) de " + nomEnt);
     if (updated > 0) { _invalidatePartnersCache_(); _invalidatePartnerDetailsCache_(idEnt); }
-    return createJsonResponse({ success: true, updated });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, updated });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // --- PETIT BLOC A : CALCUL DATE EXPIRATION ---
-function calculerDateExpiration(jours) {
+function calculerDateExpiration_(jours) {
   var date = new Date();
   date.setDate(date.getDate() + jours);
   return date;
@@ -5716,14 +5726,14 @@ function calculerDateExpiration(jours) {
 
 function aspirerLinkedIn() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
   const label = GmailApp.getUserLabelByName("Alertes/LINKEDIN_ALERTES");
   if (!label) return;
   const threads = label.getThreads();
 
   // --- MÉMOIRE GLOBALE ---
   const data = sheet.getDataRange().getValues();
-  const urlsExistantes = data.map(r => nettoyerURL(String(r[1])));
+  const urlsExistantes = data.map(r => nettoyerURL_(String(r[1])));
   const postesEntreprises = data.map(r => _cleOffreActive_(r).toLowerCase().trim());
 
   threads.forEach(thread => {
@@ -5732,7 +5742,7 @@ function aspirerLinkedIn() {
     let match;
 
     while ((match = regex.exec(htmlBody)) !== null) {
-      let urlOffre = nettoyerURL(match[1]);
+      let urlOffre = nettoyerURL_(match[1]);
       let poste = match[2].replace(/<[^>]*>/g, '').trim();
       let entreprise = match[3].trim();
       let identifiantUnique = (poste + entreprise).toLowerCase().trim();
@@ -5741,7 +5751,7 @@ function aspirerLinkedIn() {
       const clsLk = _classerContratOffre_("LK-", "LinkedIn", poste, "", "");
       if (clsLk.code === "non") { _offresEcartees_.push("LinkedIn : " + poste + " (" + clsLk.raison + ")"); continue; } // pas une alternance → non importée
       if (!urlsExistantes.includes(urlOffre) && !postesEntreprises.includes(identifiantUnique)) {
-        sheet.appendRow(["LK-"+Date.now(), urlOffre, new Date(), "LinkedIn", entreprise, "", "", "", "", "À qualifier", "", "", "", "", poste, _typeContratAspire_(clsLk), "Détail sur lien", calculerDateExpiration(15)]);
+        sheet.appendRow(_sansFormule_(_sansBalises_(["LK-"+Date.now(), urlOffre, new Date(), "LinkedIn", entreprise, "", "", "", "", "À qualifier", "", "", "", "", poste, _typeContratAspire_(clsLk), "Détail sur lien", calculerDateExpiration_(15)])));
         urlsExistantes.push(urlOffre);
         postesEntreprises.push(identifiantUnique);
       }
@@ -5752,7 +5762,7 @@ function aspirerLinkedIn() {
 
 function aspirerGoogleAlerts() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
   
   // 1. RECHERCHE
   const threads = GmailApp.search('from:(notify-noreply@google.com OR googlealerts-noreply@google.com)', 0, 20);
@@ -5799,7 +5809,7 @@ function aspirerGoogleAlerts() {
             const idOffre = "GO-" + Date.now() + "-" + Math.floor(Math.random() * 100);
             
             // On range tout proprement dans les bonnes colonnes
-            sheet.appendRow([
+            sheet.appendRow(_sansFormule_(_sansBalises_([
               idOffre, 
               lienIntelligent, // La colonne URL
               new Date(), 
@@ -5809,7 +5819,7 @@ function aspirerGoogleAlerts() {
               poste, // Colonne O
               _typeContratAspire_(clsGo),
               "Alerte Google"
-            ]);
+            ])));
             
             offresExistantes.push(cleDoublon);
             nbNouveautes++;
@@ -5822,10 +5832,9 @@ function aspirerGoogleAlerts() {
   console.log("--- TERMINÉ : " + nbNouveautes + " nouvelles offres ajoutées ---");
 }
 
-const FT_CLIENT_ID = "PAR_crmhecg_9ac657d456ba54feb599d45ab15c33a98ddc114b41990d3c87bd04814fb55623";
-const FT_CLIENT_SECRET = "fa072af71be48f94e3040ff6abca9724dbe6e5363652c4f35560029ba7ade169";
+// FT_CLIENT_ID / FT_CLIENT_SECRET : dans _secrets.gs (jamais publié)
 
-function getFranceTravailToken() {
+function getFranceTravailToken_() {
   const url = "https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=%2Fpartenaire";
   const payload = { 
     "grant_type": "client_credentials", 
@@ -5854,8 +5863,8 @@ function getFranceTravailToken() {
 // --- 3. LA FONCTION PRINCIPALE D'ASPIRATION ---
 function aspirerFranceTravail() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
-  const token = getFranceTravailToken();
+  const sheet = getSheetSafe_(ss, "OFFRES");
+  const token = getFranceTravailToken_();
 
   // Recherches = mots-clés × (alternance, apprentissage) × communes (Marseille 13055, Aix 13001, +20 km).
   // « secretaire » couvre aussi secrétaire médicale / dentaire / juridique (recherche plein texte).
@@ -5904,7 +5913,7 @@ function aspirerFranceTravail() {
           if (!urlsExistantes.includes(job.origineOffre.urlOrigine) && !clesExistantes.includes(cle)) {
             clesExistantes.push(cle);
             
-            sheet.appendRow([
+            sheet.appendRow(_sansFormule_(_sansBalises_([
               "FT-" + job.id,           // A : ID
               job.origineOffre.urlOrigine, // B : URL
               now,                      // C : Date Parution
@@ -5917,7 +5926,7 @@ function aspirerFranceTravail() {
               (clsFt.code === "stage" ? "Stage" : "Alternance") + " — " + (job.natureContrat || job.typeContratLibelle || ""), // P : Type
               String(job.description || "").slice(0, 500) + "...", // Q : Missions
               dateExp                   // R : Date Expiration J+15
-            ]);
+            ])));
             
             urlsExistantes.push(job.origineOffre.urlOrigine);
             totalAjoutees++;
@@ -5932,12 +5941,12 @@ function aspirerFranceTravail() {
   });
 
   Logger.log("=== FIN : " + totalAjoutees + " offres ajoutées au total (" + nbHorsAlternance + " écartées : ni alternance ni stage) ===");
-  try { logAction("Système", "Auto", "Action", "Offres — aspiration", "France Travail", totalAjoutees + " offre(s) ajoutée(s) sur " + recherches.length + " recherches (" + nbHorsAlternance + " écartées hors alternance/stage)"); } catch (eLog) {}
+  try { logAction_("Système", "Auto", "Action", "Offres — aspiration", "France Travail", totalAjoutees + " offre(s) ajoutée(s) sur " + recherches.length + " recherches (" + nbHorsAlternance + " écartées hors alternance/stage)"); } catch (eLog) {}
 }
 
 function aspirerLaBonneAlternance() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
 
   // Endpoint v1 public (pas de clé API requise) — sources=matcha,peJob pour exclure les formations
   // Codes ROME : compta/gestion (M1203, M1206, M1604, M1605) + vente & mode (D1106 vente alimentaire,
@@ -5984,7 +5993,7 @@ function aspirerLaBonneAlternance() {
 
       if (urlsExistantes.includes(urlNorm) || clesExistantes.includes(cleDoublon)) return;
 
-      sheet.appendRow([
+      sheet.appendRow(_sansFormule_(_sansBalises_([
         "LBA-" + id,               // A  : ID
         url,                       // B  : URL
         new Date(),                // C  : Date d'aspiration
@@ -5998,8 +6007,8 @@ function aspirerLaBonneAlternance() {
         poste,                     // O  : Poste
         "Alternance",              // P  : Type de contrat
         "",                        // Q  : Description (vide)
-        calculerDateExpiration(15) // R  : Date expiration J+15
-      ]);
+        calculerDateExpiration_(15) // R  : Date expiration J+15
+      ])));
 
       urlsExistantes.push(urlNorm);
       clesExistantes.push(cleDoublon);
@@ -6052,20 +6061,20 @@ function toutAspirer() {
   } catch(e) { console.error("Erreur obsolescence offres : " + e.message); }
 
   if (_offresEcartees_.length) {
-    try { logAction("Système", "Auto", "Action", "Offres — aspiration (hors alternance écartées)", "Aspiration", _offresEcartees_.length + " offre(s) non importée(s) car ce ne sont pas des alternances : " + _offresEcartees_.slice(0, 40).join(" · ")); } catch (eL) {}
+    try { logAction_("Système", "Auto", "Action", "Offres — aspiration (hors alternance écartées)", "Aspiration", _offresEcartees_.length + " offre(s) non importée(s) car ce ne sont pas des alternances : " + _offresEcartees_.slice(0, 40).join(" · ")); } catch (eL) {}
   }
   console.log("🏁 Fin de l'aspiration globale (" + _offresEcartees_.length + " offres hors alternance écartées).");
 }
 
 // --- OUTIL : NETTOYEUR D'URL ---
-function nettoyerURL(url) {
+function nettoyerURL_(url) {
   if (!url) return "";
   return url.split('?')[0].split('#')[0].trim();
 }
 
 function envoyerBilanOffres() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = ss.getSheetByName("OFFRES") || getSheetSafe(ss, "OFFRES");
+  const sheet = ss.getSheetByName("OFFRES") || getSheetSafe_(ss, "OFFRES");
   const data = sheet.getDataRange().getValues();
   
   let nbAQualifier = 0;
@@ -6099,7 +6108,7 @@ function envoyerBilanOffres() {
   const sujet = "Point sur vos offres HECG";
   GmailApp.sendEmail("polepedagogique@hecg.fr", sujet, message);
   try {
-    logMailDetail(ss, {
+    logMailDetail_(ss, {
       auteur: "Système (CRON)",
       categorie: "Rapport journalier",
       sousCat: "Point sur vos offres",
@@ -6108,13 +6117,13 @@ function envoyerBilanOffres() {
       corps: message,
       sourceId: "BILAN-OFFRES-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd")
     });
-  } catch(eLog) { Logger.log("Erreur logMailDetail bilan offres : " + eLog.toString()); }
+  } catch(eLog) { Logger.log("Erreur logMailDetail_ bilan offres : " + eLog.toString()); }
 }
 
 // --- NETTOYEUR AUTOMATIQUE : OFFRES EXPIRÉES ---
 function verifierExpirationOffres() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = ss.getSheetByName("OFFRES") || getSheetSafe(ss, "OFFRES");
+  const sheet = ss.getSheetByName("OFFRES") || getSheetSafe_(ss, "OFFRES");
   const data = sheet.getDataRange().getValues();
   const now = new Date();
   
@@ -6149,7 +6158,7 @@ function verifierExpirationOffres() {
 // ==========================================
 
 // 1. Lire le modèle (ou charger celui par défaut)
-function handleGetTemplateRelance(p, ss) {
+function handleGetTemplateRelance_(p, ss) {
   let template = PropertiesService.getScriptProperties().getProperty("TEMPLATE_RELANCE");
   
   // Si c'est la première fois, on met un template par défaut (le vôtre)
@@ -6161,17 +6170,17 @@ function handleGetTemplateRelance(p, ss) {
       <p>Contacte ton référent : polepedagogique@hecg.fr</p>
     </body></html>`;
   }
-  return createJsonResponse({ success: true, template: template });
+  return createJsonResponse_({ success: true, template: template });
 }
 
 // 2. Sauvegarder le modèle
-function handleSaveTemplateRelance(p, ss) {
+function handleSaveTemplateRelance_(p, ss) {
   PropertiesService.getScriptProperties().setProperty("TEMPLATE_RELANCE", p.template);
-  return createJsonResponse({ success: true, message: "Modèle HTML sauvegardé avec succès !" });
+  return createJsonResponse_({ success: true, message: "Modèle HTML sauvegardé avec succès !" });
 }
 
 // 3. Tester le modèle (Envoi d'un faux mail)
-function handleTestTemplateRelance(p, ss) {
+function handleTestTemplateRelance_(p, ss) {
   let template = PropertiesService.getScriptProperties().getProperty("TEMPLATE_RELANCE") || "Erreur : Aucun modèle.";
   
   // On remplace par des fausses données pour le test
@@ -6186,9 +6195,9 @@ function handleTestTemplateRelance(p, ss) {
     
   try {
     GmailApp.sendEmail(p.email, "TEST - Relance Alternance", "", { htmlBody: htmlTest });
-    return createJsonResponse({ success: true, message: "Email de test envoyé à " + p.email });
+    return createJsonResponse_({ success: true, message: "Email de test envoyé à " + p.email });
   } catch(e) {
-    return createJsonResponse({ success: false, message: "Erreur d'envoi : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur d'envoi : " + e.toString() });
   }
 }
 
@@ -6208,46 +6217,46 @@ function envoyerRelanceHebdomadaire() {
     Logger.log("Relance hebdo suspendue — aucun envoi.");
     return;
   }
-  const result = _doRelanceHebdo(ss, "Système (CRON)", false);
+  const result = _doRelanceHebdo_(ss, "Système (CRON)", false);
   props.setProperty("RELANCE_LAST_RUN", new Date().toISOString());
-  logExecutionAuto(ss, "envoyerRelanceHebdomadaire", result.nbMailsEnvoyes, result.nbIgnores, result.nbErreurs, result.erreurDetails.join(" | "));
+  logExecutionAuto_(ss, "envoyerRelanceHebdomadaire", result.nbMailsEnvoyes, result.nbIgnores, result.nbErreurs, result.erreurDetails.join(" | "));
   Logger.log("Relances terminées : " + result.nbMailsEnvoyes + " mail(s), " + result.nbIgnores + " ignoré(s), " + result.nbErreurs + " erreur(s).");
 }
 
-function handleSendRelanceHebdo(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé au Super-admin." });
+function handleSendRelanceHebdo_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé au Super-admin." });
   try {
     const auteur = p.emailAuteur || p.idAuteur || "Super-admin";
-    const result = _doRelanceHebdo(ss, auteur, false);
+    const result = _doRelanceHebdo_(ss, auteur, false);
     PropertiesService.getScriptProperties().setProperty("RELANCE_LAST_RUN", new Date().toISOString());
-    return createJsonResponse({ success: true, nbMailsEnvoyes: result.nbMailsEnvoyes, nbIgnores: result.nbIgnores, nbErreurs: result.nbErreurs, message: result.nbMailsEnvoyes + " mail(s) envoyé(s), " + result.nbIgnores + " ignoré(s)." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nbMailsEnvoyes: result.nbMailsEnvoyes, nbIgnores: result.nbIgnores, nbErreurs: result.nbErreurs, message: result.nbMailsEnvoyes + " mail(s) envoyé(s), " + result.nbIgnores + " ignoré(s)." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handlePreviewRelanceHebdo(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé au Super-admin." });
+function handlePreviewRelanceHebdo_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé au Super-admin." });
   try {
-    const result = _doRelanceHebdo(ss, "", true);
-    return createJsonResponse({ success: true, data: result.preview });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    const result = _doRelanceHebdo_(ss, "", true);
+    return createJsonResponse_({ success: true, data: result.preview });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSendOneRelance(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé au Super-admin." });
+function handleSendOneRelance_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé au Super-admin." });
   try {
     const mailDest = String(p.mailDest || "").trim();
     const sujet    = String(p.sujet    || "Relance alternance HECG").trim();
     const htmlBody = String(p.htmlBody || "");
-    if (!mailDest.includes("@")) return createJsonResponse({ success: false, message: "Email invalide." });
-    if (!htmlBody)               return createJsonResponse({ success: false, message: "Corps vide." });
+    if (!mailDest.includes("@")) return createJsonResponse_({ success: false, message: "Email invalide." });
+    if (!htmlBody)               return createJsonResponse_({ success: false, message: "Corps vide." });
     GmailApp.sendEmail(mailDest, sujet, "", { htmlBody: htmlBody, from: SENDER_EMAIL, cc: POLE_PEDA_EMAIL });   // pôle pédagogique en copie des relances
-    try { logMailDetail(ss, { auteur: p.emailAuteur || "Super-admin", categorie: "Relance auto", sousCat: "Relance hebdo Préinscrit (individuelle)", objet: sujet, destinataires: [mailDest], corps: String(p.nomEtu || "") + " — envoi individuel", sourceId: "RELANCE-" + String(p.idEtu || "") + "-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") }); } catch(eLog) {}
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    try { logMailDetail_(ss, { auteur: p.emailAuteur || "Super-admin", categorie: "Relance auto", sousCat: "Relance hebdo Préinscrit (individuelle)", objet: sujet, destinataires: [mailDest], corps: String(p.nomEtu || "") + " — envoi individuel", sourceId: "RELANCE-" + String(p.idEtu || "") + "-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") }); } catch(eLog) {}
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetRelanceConfig(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé." });
+function handleGetRelanceConfig_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé." });
   try {
     const props   = PropertiesService.getScriptProperties();
     const enabled = props.getProperty("RELANCE_ENABLED") !== "false";
@@ -6256,12 +6265,12 @@ function handleGetRelanceConfig(p, ss) {
     let filters   = {};
     try { filters = JSON.parse(props.getProperty("RELANCE_FILTERS_JSON") || "{}"); } catch(e) {}
     const triggerInstalled = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === "envoyerRelanceHebdomadaire");
-    return createJsonResponse({ success: true, enabled: enabled, lastRun: lastRun, nextRun: nextRun, filters: filters, triggerInstalled: triggerInstalled });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, enabled: enabled, lastRun: lastRun, nextRun: nextRun, filters: filters, triggerInstalled: triggerInstalled });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleInstallRelanceTrigger(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé au Super-admin." });
+function handleInstallRelanceTrigger_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé au Super-admin." });
   try {
     // Supprimer les éventuels doublons
     ScriptApp.getProjectTriggers().forEach(function(t) {
@@ -6273,8 +6282,8 @@ function handleInstallRelanceTrigger(p, ss) {
       .onWeekDay(ScriptApp.WeekDay.MONDAY)
       .atHour(8)
       .create();
-    return createJsonResponse({ success: true, message: "Trigger installé : envoi automatique chaque lundi entre 8h et 9h." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: "Trigger installé : envoi automatique chaque lundi entre 8h et 9h." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 function _getNextMondayAt830() {
@@ -6294,8 +6303,8 @@ function _getNextMondayAt830() {
   return datePart + "T08:30:00" + tzIso; // "2026-06-22T08:30:00+02:00"
 }
 
-function handleSaveRelanceConfig(p, ss) {
-  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé." });
+function handleSaveRelanceConfig_(p, ss) {
+  if (!p.vieScRole || p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé." });
   try {
     const props = PropertiesService.getScriptProperties();
     if (typeof p.enabled !== "undefined") props.setProperty("RELANCE_ENABLED", p.enabled ? "true" : "false");
@@ -6303,13 +6312,13 @@ function handleSaveRelanceConfig(p, ss) {
       const f = typeof p.filters === "string" ? JSON.parse(p.filters) : p.filters;
       props.setProperty("RELANCE_FILTERS_JSON", JSON.stringify(f));
     }
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // dryRun=true : génère HTMLs sans envoyer → result.preview[]
 // dryRun=false : envoie + log → result.{nbMailsEnvoyes, nbIgnores, nbErreurs, erreurDetails}
-function _doRelanceHebdo(ss, auteur, dryRun) {
+function _doRelanceHebdo_(ss, auteur, dryRun) {
   // Filtres sauvegardés
   var filters = {};
   try { filters = JSON.parse(PropertiesService.getScriptProperties().getProperty("RELANCE_FILTERS_JSON") || "{}"); } catch(e) {}
@@ -6318,9 +6327,9 @@ function _doRelanceHebdo(ss, auteur, dryRun) {
   var fNoms    = (filters.noms    || []).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean);
   var fEmails  = (filters.emails  || []).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean);
 
-  const dataEtu      = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-  const dataOffres   = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
-  const dataPartages = getSheetSafe(ss, "PARTAGES").getDataRange().getValues();
+  const dataEtu      = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+  const dataOffres   = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
+  const dataPartages = getSheetSafe_(ss, "PARTAGES").getDataRange().getValues();
   const dataPerso    = getPersonnelDataCached_(ss);
 
   // Index des référents
@@ -6387,7 +6396,7 @@ function _doRelanceHebdo(ss, auteur, dryRun) {
     if (nbOffres === 0) { nbIgnores++; continue; }
 
     const referent = (refPerso && persoMap[refPerso]) ? persoMap[refPerso] : null;
-    const htmlBody = _buildRelanceHebdoHtml(prenomEtu, nbOffres, referent, idEtu, mdpEtu, appUrl);
+    const htmlBody = _buildRelanceHebdoHtml_(prenomEtu, nbOffres, referent, idEtu, mdpEtu, appUrl);
     const sujet    = "Relance hebdomadaire — " + nbOffres + " offre(s) partagee(s) disponibles dans votre espace";
 
     if (dryRun) {
@@ -6397,7 +6406,7 @@ function _doRelanceHebdo(ss, auteur, dryRun) {
     try {
       GmailApp.sendEmail(mailEtu, sujet, "", { htmlBody: htmlBody, from: SENDER_EMAIL, cc: POLE_PEDA_EMAIL });   // pôle pédagogique en copie des relances
       nbMailsEnvoyes++;
-      try { logMailDetail(ss, { auteur: auteur, categorie: "Relance auto", sousCat: "Relance hebdo Préinscrit", objet: sujet, destinataires: [mailEtu], corps: prenomEtu + " " + nomEtu + " (" + mailEtu + ") — " + nbOffres + " offre(s)", sourceId: "RELANCE-" + idEtu + "-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") }); } catch(eLog) {}
+      try { logMailDetail_(ss, { auteur: auteur, categorie: "Relance auto", sousCat: "Relance hebdo Préinscrit", objet: sujet, destinataires: [mailEtu], corps: prenomEtu + " " + nomEtu + " (" + mailEtu + ") — " + nbOffres + " offre(s)", sourceId: "RELANCE-" + idEtu + "-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") }); } catch(eLog) {}
     } catch(e) {
       nbErreurs++; erreurDetails.push(mailEtu + " -> " + e.toString());
       Logger.log("Erreur relance " + mailEtu + " : " + e.toString());
@@ -6407,7 +6416,7 @@ function _doRelanceHebdo(ss, auteur, dryRun) {
 }
 
 // Signature: (prenom, nbOffres, referent, idEtu, mdpEtu, appUrl)
-function _buildRelanceHebdoHtml(prenom, nbOffres, referent, idEtu, mdpEtu, appUrl) {
+function _buildRelanceHebdoHtml_(prenom, nbOffres, referent, idEtu, mdpEtu, appUrl) {
   // Bloc offres : quantitatif uniquement + renvoi vers espace étudiant
   var offresBloc = '<div style="background:rgba(255,255,255,0.06);padding:20px 24px;border-radius:12px;border-left:4px solid #FF7A00;text-align:center;">'
     + '<p style="color:#FF7A00;font-size:36px;font-weight:900;margin:0 0 4px 0;">' + nbOffres + '</p>'
@@ -6490,8 +6499,8 @@ function envoyerAlertesSuiviPeda() {
   try {
     const SPREADSHEET_ID = "1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ";
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-    const sheetEtu = getSheetSafe(ss, "ETUDIANTS");
-    const sheetNotes = getSheetSafe(ss, "Carnet_route");
+    const sheetEtu = getSheetSafe_(ss, "ETUDIANTS");
+    const sheetNotes = getSheetSafe_(ss, "Carnet_route");
     
     const dataEtu = sheetEtu.getDataRange().getValues();
     const dataNotes = sheetNotes.getDataRange().getValues();
@@ -6587,19 +6596,19 @@ function envoyerAlertesSuiviPeda() {
         htmlBody: htmlBody
       });
       nbEnvoyes = 1;
-      try { logMailDetail(ss, { auteur: "Système (CRON)", categorie: "Alerte", sousCat: "Relance équipe hebdo — Suivi pédago", objet: "Alertes Suivi HECG : " + (count7 + count30) + " profils prioritaires", destinataires: ["polepedagogique@hecg.fr"], corps: "Rapport hebdo : " + count30 + " profils URGENCE (+30j), " + count7 + " profils ALERTE (+7j).", sourceId: "SUIVI-PEDA-" + new Date().toLocaleDateString('fr-FR') }); } catch(eLog) {}
+      try { logMailDetail_(ss, { auteur: "Système (CRON)", categorie: "Alerte", sousCat: "Relance équipe hebdo — Suivi pédago", objet: "Alertes Suivi HECG : " + (count7 + count30) + " profils prioritaires", destinataires: ["polepedagogique@hecg.fr"], corps: "Rapport hebdo : " + count30 + " profils URGENCE (+30j), " + count7 + " profils ALERTE (+7j).", sourceId: "SUIVI-PEDA-" + new Date().toLocaleDateString('fr-FR') }); } catch(eLog) {}
     } catch (mailErr) {
       erreurEnvoi = mailErr.toString();
       console.error("Erreur envoi alerte suivi : " + erreurEnvoi);
     }
 
-    logExecutionAuto(ss, "envoyerAlertesSuiviPeda", nbEnvoyes, (count7 + count30), nbEnvoyes === 0 ? 1 : 0, erreurEnvoi);
+    logExecutionAuto_(ss, "envoyerAlertesSuiviPeda", nbEnvoyes, (count7 + count30), nbEnvoyes === 0 ? 1 : 0, erreurEnvoi);
 
   } catch (e) {
     console.error("Erreur alerte : " + e.toString());
     try {
       const ss2 = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-      logExecutionAuto(ss2, "envoyerAlertesSuiviPeda", 0, 0, 1, "CRASH global : " + e.toString());
+      logExecutionAuto_(ss2, "envoyerAlertesSuiviPeda", 0, 0, 1, "CRASH global : " + e.toString());
     } catch(e2) {}
   }
 }
@@ -6607,7 +6616,7 @@ function envoyerAlertesSuiviPeda() {
 // ==========================================
 // NOTIFICATION EMAIL — ACTIONS CRITIQUES
 // ==========================================
-function notifierSuppression(auteur, role, type, details) {
+function notifierSuppression_(auteur, role, type, details) {
   try {
     const date = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
     const sujet = "⚠️ [HECG CRM] Suppression : " + type;
@@ -6627,7 +6636,7 @@ function notifierSuppression(auteur, role, type, details) {
   }
 }
 
-function logAction(idAuteur, roleAuteur, typeAction, categorie, idCible, details) {
+function logAction_(idAuteur, roleAuteur, typeAction, categorie, idCible, details) {
   try { __LOGS_REQ__++; } catch (eC) {}
   try {
     // On récupère le classeur actif
@@ -6635,7 +6644,7 @@ function logAction(idAuteur, roleAuteur, typeAction, categorie, idCible, details
     let sheetLog;
     
     try {
-      sheetLog = getSheetSafe(ss, "HISTORIQUE");
+      sheetLog = getSheetSafe_(ss, "HISTORIQUE");
     } catch (e) {
       // Si la feuille n'existe pas, on l'arrête là pour éviter un crash
       console.error("La feuille HISTORIQUE est introuvable");
@@ -6648,16 +6657,16 @@ function logAction(idAuteur, roleAuteur, typeAction, categorie, idCible, details
     sheetLog.appendRow([
       idAction, 
       new Date(), 
-      idAuteur || "Inconnu", 
-      roleAuteur || "N/A", 
+      _sansFormule_(idAuteur || "Inconnu"), 
+      _sansFormule_(roleAuteur || "N/A"), 
       typeAction, 
       categorie, 
-      idCible || "-", 
-      details || ""
+      _sansFormule_(idCible || "-"), 
+      _sansFormule_(details || "")
     ]);
     
   } catch (e) {
-    console.error("Erreur critique dans logAction : " + e.toString());
+    console.error("Erreur critique dans logAction_ : " + e.toString());
   }
 }
 
@@ -6666,7 +6675,7 @@ function logAction(idAuteur, roleAuteur, typeAction, categorie, idCible, details
  * @param {Object} ss - Spreadsheet
  * @param {Object} data - { auteur, categorie, sousCat, objet, destinataires[], corps, sourceId }
  */
-function logMailDetail(ss, data) {
+function logMailDetail_(ss, data) {
   try {
     var sheet = ss.getSheetByName("LOGS_MAILS_DETAIL");
     if (!sheet) {
@@ -6679,15 +6688,15 @@ function logMailDetail(ss, data) {
     var id = "MAIL-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
     sheet.appendRow([id, new Date(), data.auteur || "Système", data.categorie || "Autre", data.sousCat || "", data.objet || "", emails.length, emails.join(";"), apercu, data.sourceId || ""]);
     return id;
-  } catch(e) { console.error("Erreur logMailDetail : " + e.toString()); return null; }
+  } catch(e) { console.error("Erreur logMailDetail_ : " + e.toString()); return null; }
 }
 
 /**
  * Journal complet des e-mails sortants — réservé Super-admin Vie Scolaire.
  * Source principale : LOGS_MAILS_DETAIL. Fallback : LOGS_EMAILS (historique auto CRON).
  */
-function handleGetMailsLog(p, ss) {
-  if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé au Super-admin." });
+function handleGetMailsLog_(p, ss) {
+  if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé au Super-admin." });
   try {
     var entries = [];
 
@@ -6789,15 +6798,15 @@ function handleGetMailsLog(p, ss) {
       else if (c.includes("échange") || c.includes("echange") || c.includes("carnet")) stats.echange++;
     });
 
-    return createJsonResponse({ success: true, data: filtered.slice(0, 500), stats: stats });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: filtered.slice(0, 500), stats: stats });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
  * Retourne le détail complet d'un mail loggué (destinataires + aperçu corps).
  */
-function handleGetMailDetail(p, ss) {
-  if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès réservé." });
+function handleGetMailDetail_(p, ss) {
+  if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès réservé." });
   try {
     var id = String(p.id || "");
     var wsD = ss.getSheetByName("LOGS_MAILS_DETAIL");
@@ -6807,7 +6816,7 @@ function handleGetMailDetail(p, ss) {
         if (String(data[i][0]) === id) {
           var dest = String(data[i][7] || "");
           var emails = dest ? dest.split(";").map(function(e){ return e.trim(); }).filter(function(e){ return e; }) : [];
-          return createJsonResponse({ success: true, data: {
+          return createJsonResponse_({ success: true, data: {
             id: String(data[i][0]), date: data[i][1],
             auteur: String(data[i][2] || ""), categorie: String(data[i][3] || ""),
             sousCat: String(data[i][4] || ""), objet: String(data[i][5] || ""),
@@ -6817,19 +6826,19 @@ function handleGetMailDetail(p, ss) {
         }
       }
     }
-    return createJsonResponse({ success: false, message: "Entrée introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Entrée introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
  * Mouchard dédié aux exécutions automatiques (triggers CRON).
  * Écrit dans l'onglet LOGS_EMAILS (créé si absent).
  */
-function logExecutionAuto(ss, nomFonction, nbEnvoyes, nbIgnores, nbErreurs, detailErreurs) {
+function logExecutionAuto_(ss, nomFonction, nbEnvoyes, nbIgnores, nbErreurs, detailErreurs) {
   try {
     let sheet;
     try {
-      sheet = getSheetSafe(ss, "LOGS_EMAILS");
+      sheet = getSheetSafe_(ss, "LOGS_EMAILS");
     } catch (e) {
       sheet = ss.insertSheet("LOGS_EMAILS");
       sheet.appendRow(["ID", "Horodatage", "Fonction", "Nb Envoyés", "Nb Ignorés", "Nb Erreurs", "Détails Erreurs"]);
@@ -6845,12 +6854,12 @@ function logExecutionAuto(ss, nomFonction, nbEnvoyes, nbIgnores, nbErreurs, deta
 /**
  * RÉCUPÉRATION DE L'HISTORIQUE — Réservé aux Administrateurs uniquement.
  */
-function handleGetHistory(p, ss) {
+function handleGetHistory_(p, ss) {
   // Accès réservé à une session Administrateur valide (jeton) : l'action n'est plus publique,
   // un simple roleAuteur:"Administrateur" dans la requête ne suffit plus.
-  const sess = _validateSession(ss, p.sessionToken);
+  const sess = _validateSession_(ss, p.sessionToken);
   if (!sess || sess.role !== "Administrateur") {
-    return createJsonResponse({ success: false, message: "Accès refusé", sessionExpired: !sess });
+    return createJsonResponse_({ success: false, message: "Accès refusé", sessionExpired: !sess });
   }
 
   // Fenêtre lue : par défaut les 60 derniers jours (p.depuis = "aaaa-mm-jj", "" ou "tout" = tout).
@@ -6863,9 +6872,9 @@ function handleGetHistory(p, ss) {
   const compact = p.format === "compact";
   return getCachedJsonResponse_('history_v2_' + (compact ? 'c_' : 'o_') + (depuis || 'all'), 20, function() {
   try {
-    const sheetLog = getSheetSafe(ss, "HISTORIQUE");
+    const sheetLog = getSheetSafe_(ss, "HISTORIQUE");
     const lastRow = sheetLog.getLastRow(), lastCol = sheetLog.getLastColumn();
-    if (lastRow <= 1) return createJsonResponse({ success: true, logs: [], headers: [], rows: [], studentsMap: {}, personnelNames: [], depuis: depuis, total: 0 });
+    if (lastRow <= 1) return createJsonResponse_({ success: true, logs: [], headers: [], rows: [], studentsMap: {}, personnelNames: [], depuis: depuis, total: 0 });
     const headers = sheetLog.getRange(1, 1, 1, lastCol).getValues()[0];
 
     let start = 2;
@@ -6893,7 +6902,7 @@ function handleGetHistory(p, ss) {
     // Map id étudiant → "Prénom Nom"
     const studentsMap = {};
     try {
-      const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       for (let i = 1; i < dE.length; i++) {
         if (!dE[i][0]) continue;
         const id = String(dE[i][0]).trim();
@@ -6915,9 +6924,9 @@ function handleGetHistory(p, ss) {
 
     const out = { success: true, studentsMap: studentsMap, personnelNames: personnelNames, depuis: depuis, total: lastRow - 1, charge: rows.length };
     if (compact) { out.headers = headers; out.rows = rows; } else out.logs = logs;
-    return createJsonResponse(out);
+    return createJsonResponse_(out);
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
   });
 }
@@ -6931,12 +6940,12 @@ function handleGetHistory(p, ss) {
  * Calcule tous les KPIs pour une période donnée.
  * dateDebut / dateFin au format "yyyy-MM-dd" (string) ou null pour tout.
  */
-function computeIndicateurs(ss, dateDebut, dateFin) {
+function computeIndicateurs_(ss, dateDebut, dateFin) {
   var debut = dateDebut ? new Date(dateDebut + 'T00:00:00') : null;
   var fin   = dateFin   ? new Date(dateFin   + 'T23:59:59') : null;
 
   // ── HISTORIQUE ────────────────────────────────────────────────────
-  var shLog   = getSheetSafe(ss, "HISTORIQUE");
+  var shLog   = getSheetSafe_(ss, "HISTORIQUE");
   var dataLog = shLog.getDataRange().getValues();
   var hdrs    = dataLog[0];
 
@@ -6969,7 +6978,7 @@ function computeIndicateurs(ss, dateDebut, dateFin) {
   } catch(e) {}
 
   // Étudiants map id → nom
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   var studentsMap = {};
   for (var ei = 1; ei < dE.length; ei++) {
     if (!dE[ei][0]) continue;
@@ -7093,7 +7102,7 @@ function computeIndicateurs(ss, dateDebut, dateFin) {
   var offresAQualifier = 0;
   var dOffresAQualif = [];
   try {
-    var dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
+    var dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
     for (var oi = 1; oi < dO.length; oi++) {
       if (!dO[oi][0]) continue;
       var qual = String(dO[oi][9] || "").trim();
@@ -7107,7 +7116,7 @@ function computeIndicateurs(ss, dateDebut, dateFin) {
   // ── ÉTUDIANTS (état actuel, indicateurs statiques) ────────────────
   var dernierEchangeMap = {};
   try {
-    var dC = getSheetSafe(ss, "Carnet_route").getDataRange().getValues();
+    var dC = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues();
     for (var ci = 1; ci < dC.length; ci++) {
       var eId = String(dC[ci][0]);
       var de  = new Date(dC[ci][2]);
@@ -7191,9 +7200,9 @@ function computeIndicateurs(ss, dateDebut, dateFin) {
 /**
  * KPIs additionnels propres au rapport hebdomadaire.
  */
-function computeHebdoKPIs(ss, lundi, dimanche) {
+function computeHebdoKPIs_(ss, lundi, dimanche) {
   // Offres : taux de transformation
-  var dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
+  var dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
   var totalRecu = 0, totalVerif = 0, semRecu = 0, semVerif = 0;
   var lundiD = new Date(lundi); lundiD.setHours(0,0,0,0);
   var dimD   = new Date(dimanche); dimD.setHours(23,59,59,999);
@@ -7213,7 +7222,7 @@ function computeHebdoKPIs(ss, lundi, dimanche) {
   }
 
   // Étudiants actifs en recherche par campus
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   var actifsByCampus = {}, totalActifs = 0;
   for (var ei = 1; ei < dE.length; ei++) {
     if (!dE[ei][0]) continue;
@@ -7230,13 +7239,13 @@ function computeHebdoKPIs(ss, lundi, dimanche) {
   var objTotal = 0, objAtteints = 0;
   try {
     var mondayStr = Utilities.formatDate(lundi, Session.getScriptTimeZone(), "yyyy-MM-dd");
-    var wsObj = getOrCreateObjectifsSheet(ss);
+    var wsObj = getOrCreateObjectifsSheet_(ss);
     var dObj  = wsObj.getDataRange().getValues();
     for (var oo = 1; oo < dObj.length; oo++) {
-      var semO = fmtSheetDate(dObj[oo][1]);
+      var semO = fmtSheetDate_(dObj[oo][1]);
       if (semO === mondayStr) {
         objTotal++;
-        if (normValide(dObj[oo][8]) === "TRUE") objAtteints++;
+        if (normValide_(dObj[oo][8]) === "TRUE") objAtteints++;
       }
     }
   } catch(e) {}
@@ -7257,20 +7266,20 @@ function computeHebdoKPIs(ss, lundi, dimanche) {
   };
 }
 
-function handleGetBilanJournalier(p, ss) {
-  if (p.roleAuteur !== "Administrateur") return createJsonResponse({ success: false, message: "Accès refusé" });
+function handleGetBilanJournalier_(p, ss) {
+  if (p.roleAuteur !== "Administrateur") return createJsonResponse_({ success: false, message: "Accès refusé" });
   try {
     var tz    = Session.getScriptTimeZone();
     var today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
     var debut = p.dateDebut || today;
     var fin   = p.dateFin   || today;
-    var data  = computeIndicateurs(ss, debut, fin);
-    return createJsonResponse({ success: true, data: data });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    var data  = computeIndicateurs_(ss, debut, fin);
+    return createJsonResponse_({ success: true, data: data });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetRapportHebdomadaire(p, ss) {
-  if (p.roleAuteur !== "Administrateur") return createJsonResponse({ success: false, message: "Accès refusé" });
+function handleGetRapportHebdomadaire_(p, ss) {
+  if (p.roleAuteur !== "Administrateur") return createJsonResponse_({ success: false, message: "Accès refusé" });
   try {
     var tz  = Session.getScriptTimeZone();
     var now = new Date();
@@ -7282,10 +7291,10 @@ function handleGetRapportHebdomadaire(p, ss) {
     var debut = p.dateDebut || Utilities.formatDate(lundi, tz, "yyyy-MM-dd");
     var fin   = p.dateFin   || Utilities.formatDate(dim,   tz, "yyyy-MM-dd");
 
-    var data  = computeIndicateurs(ss, debut, fin);
-    data.hebdo = computeHebdoKPIs(ss, lundi, dim);
-    return createJsonResponse({ success: true, data: data });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    var data  = computeIndicateurs_(ss, debut, fin);
+    data.hebdo = computeHebdoKPIs_(ss, lundi, dim);
+    return createJsonResponse_({ success: true, data: data });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── EMAILS AUTOMATIQUES ────────────────────────────────────────────
@@ -7296,11 +7305,11 @@ function sendBilanJournalierAuto() {
     var tz     = Session.getScriptTimeZone();
     var today  = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
     var todayFr= Utilities.formatDate(new Date(), tz, "dd/MM/yyyy");
-    var data   = computeIndicateurs(ss, today, today);
-    var html   = buildBilanJournalierHTML(data, todayFr);
+    var data   = computeIndicateurs_(ss, today, today);
+    var html   = buildBilanJournalierHTML_(data, todayFr);
     GmailApp.sendEmail("m.mokhtari@hecg.fr", "Bilan du jour HECG — " + todayFr, "",
       { htmlBody: html, name: "CRM HECG — Automatique", from: SENDER_EMAIL });
-    logAction("Système","Auto","Action","Bilan journalier","Mail","Bilan du " + todayFr + " envoyé");
+    logAction_("Système","Auto","Action","Bilan journalier","Mail","Bilan du " + todayFr + " envoyé");
   } catch(e) { Logger.log("Erreur sendBilanJournalierAuto : " + e.toString()); }
 }
 
@@ -7318,23 +7327,23 @@ function sendRapportHebdomadaireAuto() {
     var debut    = Utilities.formatDate(lundi, tz, "yyyy-MM-dd");
     var fin      = Utilities.formatDate(dim,   tz, "yyyy-MM-dd");
 
-    var data = computeIndicateurs(ss, debut, fin);
-    data.hebdo = computeHebdoKPIs(ss, lundi, dim);
-    var html = buildRapportHebdomadaireHTML(data, lundiStr, dimStr);
+    var data = computeIndicateurs_(ss, debut, fin);
+    data.hebdo = computeHebdoKPIs_(ss, lundi, dim);
+    var html = buildRapportHebdomadaireHTML_(data, lundiStr, dimStr);
     GmailApp.sendEmail("m.mokhtari@hecg.fr", "Rapport Hebdomadaire HECG — Semaine du " + lundiStr, "",
       { htmlBody: html, name: "CRM HECG — Automatique", from: SENDER_EMAIL });
-    logAction("Système","Auto","Action","Rapport hebdomadaire","Mail","Rapport semaine " + lundiStr + " → " + dimStr + " envoyé");
+    logAction_("Système","Auto","Action","Rapport hebdomadaire","Mail","Rapport semaine " + lundiStr + " → " + dimStr + " envoyé");
   } catch(e) { Logger.log("Erreur sendRapportHebdomadaireAuto : " + e.toString()); }
 }
 
 // ── BUILDERS EMAIL HTML ────────────────────────────────────────────
 
-function _kpiRow(label, value, color, bg) {
+function _kpiRow_(label, value, color, bg) {
   return '<tr style="background:' + (bg||'#fff') + '"><td style="padding:9px 14px;font-size:13px">' + label + '</td>'
        + '<td style="padding:9px 14px;font-weight:800;font-size:17px;color:' + (color||'#1A4E8A') + '">' + value + '</td></tr>';
 }
 
-function _rankTable(ranking, color) {
+function _rankTable_(ranking, color) {
   if (!ranking || !ranking.length) return '<p style="color:#9ca3af;font-size:12px;font-style:italic">Aucune donnée</p>';
   return '<table style="width:100%;border-collapse:collapse">'
     + ranking.slice(0,5).map(function(e,i){
@@ -7344,7 +7353,7 @@ function _rankTable(ranking, color) {
       }).join('') + '</table>';
 }
 
-function buildBilanJournalierHTML(data, dateStr) {
+function buildBilanJournalierHTML_(data, dateStr) {
   var h = '<table style="width:100%;border-collapse:collapse">';
   return '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:680px;margin:auto;background:#f1f5f9;padding:24px">'
   + '<div style="background:#1A4E8A;color:#fff;padding:26px 30px;border-radius:12px 12px 0 0">'
@@ -7354,46 +7363,46 @@ function buildBilanJournalierHTML(data, dateStr) {
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px">Activite du jour</h3>'
   + h
-  + _kpiRow('Total actions', data.totalActions, '#1A4E8A', '#f8fafc')
-  + _kpiRow('Offres passees en verifiees', data.offresVerifiees, '#7c3aed')
-  + _kpiRow('Offres encore a qualifier (total actuel)', data.offresAQualifier, '#d97706', '#fffbeb')
-  + _kpiRow('Notes carnet etudiants', data.notesCarnetEtu, '#f59e0b')
-  + _kpiRow('Notes carnet entreprise', data.notesCarnetEnt, '#6366f1', '#f8fafc')
+  + _kpiRow_('Total actions', data.totalActions, '#1A4E8A', '#f8fafc')
+  + _kpiRow_('Offres passees en verifiees', data.offresVerifiees, '#7c3aed')
+  + _kpiRow_('Offres encore a qualifier (total actuel)', data.offresAQualifier, '#d97706', '#fffbeb')
+  + _kpiRow_('Notes carnet etudiants', data.notesCarnetEtu, '#f59e0b')
+  + _kpiRow_('Notes carnet entreprise', data.notesCarnetEnt, '#6366f1', '#f8fafc')
   + '</table>'
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:18px">Contacts Entreprises</h3>'
   + h
-  + _kpiRow('Nouveaux contacts crees', data.contactsEntCreated, '#16a34a', '#f0fdf4')
-  + _kpiRow('Contacts supprimes', data.contactsEntDeleted, '#dc2626', '#fef2f2')
+  + _kpiRow_('Nouveaux contacts crees', data.contactsEntCreated, '#16a34a', '#f0fdf4')
+  + _kpiRow_('Contacts supprimes', data.contactsEntDeleted, '#dc2626', '#fef2f2')
   + '</table>'
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:18px">Etudiants</h3>'
   + h
-  + _kpiRow('Nouveaux etudiants crees', data.etuCreated, '#16a34a', '#f0fdf4')
-  + _kpiRow('Etudiants supprimes', data.etuDeleted, '#dc2626', '#fef2f2')
-  + _kpiRow('Informations modifiees (coordonnees)', data.infosModifiees, '#2563eb', '#eff6ff')
+  + _kpiRow_('Nouveaux etudiants crees', data.etuCreated, '#16a34a', '#f0fdf4')
+  + _kpiRow_('Etudiants supprimes', data.etuDeleted, '#dc2626', '#fef2f2')
+  + _kpiRow_('Informations modifiees (coordonnees)', data.infosModifiees, '#2563eb', '#eff6ff')
   + '</table>'
 
   + '<div style="display:flex;gap:20px;margin-top:18px">'
   + '<div style="flex:1"><h3 style="color:#1A4E8A;font-size:12px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:5px">Encadrants les plus actifs</h3>'
-  + _rankTable(data.encadrantsRanking, '#1A4E8A') + '</div>'
+  + _rankTable_(data.encadrantsRanking, '#1A4E8A') + '</div>'
   + '<div style="flex:1"><h3 style="color:#f59e0b;font-size:12px;text-transform:uppercase;border-bottom:2px solid #fde68a;padding-bottom:5px">Etudiants les plus actifs</h3>'
-  + _rankTable(data.etudiantsRanking, '#f59e0b') + '</div>'
+  + _rankTable_(data.etudiantsRanking, '#f59e0b') + '</div>'
   + '</div>'
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:18px">Situation actuelle — Recherche d\'alternance</h3>'
   + h
-  + _kpiRow('En recherche SANS alternance (preinscrits + inscrits)', data.etuSansAlternance.count,   '#dc2626', '#fef2f2')
-  + _kpiRow('En recherche AVEC alternance (preinscrits + inscrits)', data.etuAvecAlternance.count,   '#16a34a', '#f0fdf4')
-  + _kpiRow('En recherche — CV non fait',                            data.etuCVNonFait.count,         '#d97706', '#fffbeb')
-  + _kpiRow('Preinscrits en recherche non contactes &gt; 1 mois',   data.etuPreinscritNonContacte.count, '#dc2626', '#fef2f2')
+  + _kpiRow_('En recherche SANS alternance (preinscrits + inscrits)', data.etuSansAlternance.count,   '#dc2626', '#fef2f2')
+  + _kpiRow_('En recherche AVEC alternance (preinscrits + inscrits)', data.etuAvecAlternance.count,   '#16a34a', '#f0fdf4')
+  + _kpiRow_('En recherche — CV non fait',                            data.etuCVNonFait.count,         '#d97706', '#fffbeb')
+  + _kpiRow_('Preinscrits en recherche non contactes &gt; 1 mois',   data.etuPreinscritNonContacte.count, '#dc2626', '#fef2f2')
   + '</table>'
 
   + '<p style="margin-top:22px;color:#9ca3af;font-size:10px;text-align:center">Rapport généré automatiquement — CRM HECG — Consultez les détails sur l\'onglet Historique → Indicateurs du quotidien</p>'
   + '</div></body></html>';
 }
 
-function buildRapportHebdomadaireHTML(data, lundiStr, dimStr) {
+function buildRapportHebdomadaireHTML_(data, lundiStr, dimStr) {
   var hb = data.hebdo || {};
   var h  = '<table style="width:100%;border-collapse:collapse">';
 
@@ -7412,13 +7421,13 @@ function buildRapportHebdomadaireHTML(data, lundiStr, dimStr) {
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px">Indicateurs Majeurs</h3>'
   + h
-  + _kpiRow('Taux de transformation total (offres verifiees / recues)',
+  + _kpiRow_('Taux de transformation total (offres verifiees / recues)',
       (hb.tauxTransfoTotal||0) + '% (' + (hb.totalOffresVerif||0) + ' / ' + (hb.totalOffresRecu||0) + ')', '#7c3aed', '#f5f3ff')
-  + _kpiRow('Taux de transformation cette semaine',
+  + _kpiRow_('Taux de transformation cette semaine',
       (hb.tauxTransfoSemaine||0) + '% (' + (hb.semOffresVerif||0) + ' / ' + (hb.semOffresRecu||0) + ')', '#6366f1', '#eef2ff')
-  + _kpiRow('Etudiants actifs en recherche (total)',
+  + _kpiRow_('Etudiants actifs en recherche (total)',
       (hb.totalActifsEnRecherche||0) + ' etudiants', '#1A4E8A', '#eff6ff')
-  + _kpiRow('Objectifs atteints cette semaine',
+  + _kpiRow_('Objectifs atteints cette semaine',
       (hb.tauxObjectifs||0) + '% (' + (hb.objAtteints||0) + '/' + (hb.objTotal||0) + ')', tauxColor, '#f8fafc')
   + '</table>'
 
@@ -7427,31 +7436,31 @@ function buildRapportHebdomadaireHTML(data, lundiStr, dimStr) {
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:20px">Activite de la semaine</h3>'
   + h
-  + _kpiRow('Total actions', data.totalActions, '#1A4E8A', '#f8fafc')
-  + _kpiRow('Offres passees en verifiees', data.offresVerifiees, '#7c3aed')
-  + _kpiRow('Offres encore a qualifier (total actuel)', data.offresAQualifier, '#d97706', '#fffbeb')
-  + _kpiRow('Notes carnet etudiants', data.notesCarnetEtu, '#f59e0b')
-  + _kpiRow('Notes carnet entreprise', data.notesCarnetEnt, '#6366f1', '#f8fafc')
-  + _kpiRow('Nouveaux contacts entreprises', data.contactsEntCreated, '#16a34a', '#f0fdf4')
-  + _kpiRow('Contacts entreprises supprimes', data.contactsEntDeleted, '#dc2626', '#fef2f2')
-  + _kpiRow('Nouveaux etudiants crees', data.etuCreated, '#16a34a', '#f0fdf4')
-  + _kpiRow('Etudiants supprimes', data.etuDeleted, '#dc2626', '#fef2f2')
-  + _kpiRow('Informations modifiees', data.infosModifiees, '#2563eb', '#eff6ff')
+  + _kpiRow_('Total actions', data.totalActions, '#1A4E8A', '#f8fafc')
+  + _kpiRow_('Offres passees en verifiees', data.offresVerifiees, '#7c3aed')
+  + _kpiRow_('Offres encore a qualifier (total actuel)', data.offresAQualifier, '#d97706', '#fffbeb')
+  + _kpiRow_('Notes carnet etudiants', data.notesCarnetEtu, '#f59e0b')
+  + _kpiRow_('Notes carnet entreprise', data.notesCarnetEnt, '#6366f1', '#f8fafc')
+  + _kpiRow_('Nouveaux contacts entreprises', data.contactsEntCreated, '#16a34a', '#f0fdf4')
+  + _kpiRow_('Contacts entreprises supprimes', data.contactsEntDeleted, '#dc2626', '#fef2f2')
+  + _kpiRow_('Nouveaux etudiants crees', data.etuCreated, '#16a34a', '#f0fdf4')
+  + _kpiRow_('Etudiants supprimes', data.etuDeleted, '#dc2626', '#fef2f2')
+  + _kpiRow_('Informations modifiees', data.infosModifiees, '#2563eb', '#eff6ff')
   + '</table>'
 
   + '<div style="display:flex;gap:20px;margin-top:18px">'
   + '<div style="flex:1"><h3 style="color:#1A4E8A;font-size:12px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:5px">Encadrants les plus actifs</h3>'
-  + _rankTable(data.encadrantsRanking, '#1A4E8A') + '</div>'
+  + _rankTable_(data.encadrantsRanking, '#1A4E8A') + '</div>'
   + '<div style="flex:1"><h3 style="color:#f59e0b;font-size:12px;text-transform:uppercase;border-bottom:2px solid #fde68a;padding-bottom:5px">Etudiants les plus actifs</h3>'
-  + _rankTable(data.etudiantsRanking, '#f59e0b') + '</div>'
+  + _rankTable_(data.etudiantsRanking, '#f59e0b') + '</div>'
   + '</div>'
 
   + '<h3 style="color:#1A4E8A;font-size:13px;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:6px;margin-top:18px">Situation actuelle — Recherche d\'alternance</h3>'
   + h
-  + _kpiRow('En recherche SANS alternance', data.etuSansAlternance.count,   '#dc2626', '#fef2f2')
-  + _kpiRow('En recherche AVEC alternance', data.etuAvecAlternance.count,   '#16a34a', '#f0fdf4')
-  + _kpiRow('En recherche — CV non fait',   data.etuCVNonFait.count,         '#d97706', '#fffbeb')
-  + _kpiRow('Preinscrits non contactes &gt; 1 mois', data.etuPreinscritNonContacte.count, '#dc2626', '#fef2f2')
+  + _kpiRow_('En recherche SANS alternance', data.etuSansAlternance.count,   '#dc2626', '#fef2f2')
+  + _kpiRow_('En recherche AVEC alternance', data.etuAvecAlternance.count,   '#16a34a', '#f0fdf4')
+  + _kpiRow_('En recherche — CV non fait',   data.etuCVNonFait.count,         '#d97706', '#fffbeb')
+  + _kpiRow_('Preinscrits non contactes &gt; 1 mois', data.etuPreinscritNonContacte.count, '#dc2626', '#fef2f2')
   + '</table>'
 
   + '<p style="margin-top:22px;color:#9ca3af;font-size:10px;text-align:center">Rapport hebdomadaire automatique — CRM HECG — Consultez les détails sur l\'onglet Historique → Indicateurs majeurs</p>'
@@ -7460,7 +7469,7 @@ function buildRapportHebdomadaireHTML(data, lundiStr, dimStr) {
 
 // ── ACTIVITÉ ÉTUDIANTS DANS LEUR DOSSIER — TOP QUOTIDIEN ────────────
 // Remplace l'ancienne alerte mail à chaque écriture étudiant (carnet de route, suivi
-// de candidatures...) : chaque écriture reste tracée par logAction() dans HISTORIQUE
+// de candidatures...) : chaque écriture reste tracée par logAction_() dans HISTORIQUE
 // avec roleAuteur = "Etudiant" (identifie sans ambiguïté une action faite PAR l'étudiant
 // dans SON dossier, quelle que soit la fonctionnalité), et un Top 10 quotidien est
 // envoyé automatiquement au pôle pédagogique.
@@ -7472,7 +7481,7 @@ function buildRapportHebdomadaireHTML(data, lundiStr, dimStr) {
  * Retourne { total, ranking } où ranking = [{ id, nom, count, detail:[{date,categorie,type,details}] }]
  * trié par nombre d'actions décroissant.
  */
-function computeActiviteEtudiants(ss, dateDebut, dateFin) {
+function computeActiviteEtudiants_(ss, dateDebut, dateFin) {
   var debut = dateDebut ? new Date(dateDebut + 'T00:00:00') : null;
   var fin   = dateFin   ? new Date(dateFin   + 'T23:59:59') : null;
   return _computeActiviteEtudiantsEntre_(ss, debut, fin);
@@ -7481,13 +7490,13 @@ function computeActiviteEtudiants(ss, dateDebut, dateFin) {
 // Même calcul avec des bornes Date précises (heure comprise) — utilisé par le rapport hebdo du mardi
 function _computeActiviteEtudiantsEntre_(ss, debut, fin) {
 
-  var sh = getSheetSafe(ss, "HISTORIQUE");
+  var sh = getSheetSafe_(ss, "HISTORIQUE");
   var data = sh.getDataRange().getValues();
   if (data.length <= 1) return { total: 0, ranking: [] };
 
   var studentsMap = {};
   try {
-    var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     for (var i = 1; i < dE.length; i++) {
       if (!dE[i][0]) continue;
       var id = String(dE[i][0]).trim();
@@ -7520,15 +7529,15 @@ function _computeActiviteEtudiantsEntre_(ss, debut, fin) {
   return { total: total, ranking: ranking };
 }
 
-function handleGetActiviteEtudiants(p, ss) {
-  if (p.roleAuteur !== "Administrateur") return createJsonResponse({ success: false, message: "Accès refusé" });
+function handleGetActiviteEtudiants_(p, ss) {
+  if (p.roleAuteur !== "Administrateur") return createJsonResponse_({ success: false, message: "Accès refusé" });
   try {
-    var data = computeActiviteEtudiants(ss, p.dateDebut || null, p.dateFin || null);
-    return createJsonResponse({ success: true, data: data });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    var data = computeActiviteEtudiants_(ss, p.dateDebut || null, p.dateFin || null);
+    return createJsonResponse_({ success: true, data: data });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function buildRapportActiviteEtudiantsHTML(data, dateStr) {
+function buildRapportActiviteEtudiantsHTML_(data, dateStr) {
   var top10 = data.ranking.slice(0, 10);
   var rows = !top10.length
     ? '<tr><td style="padding:14px;color:#9ca3af;font-style:italic;text-align:center">Aucune activité étudiante enregistrée aujourd\'hui.</td></tr>'
@@ -7559,11 +7568,11 @@ function sendRapportActiviteEtudiantsAuto() {
     var tz      = Session.getScriptTimeZone();
     var today   = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
     var todayFr = Utilities.formatDate(new Date(), tz, "dd/MM/yyyy");
-    var data    = computeActiviteEtudiants(ss, today, today);
-    var html    = buildRapportActiviteEtudiantsHTML(data, todayFr);
+    var data    = computeActiviteEtudiants_(ss, today, today);
+    var html    = buildRapportActiviteEtudiantsHTML_(data, todayFr);
     GmailApp.sendEmail("polepedagogique@hecg.fr", "Top 10 étudiants les plus actifs — " + todayFr, "",
       { htmlBody: html, name: "CRM HECG — Automatique", from: SENDER_EMAIL });
-    logAction("Système", "Auto", "Action", "Rapport activité étudiants", "Mail", "Top 10 du " + todayFr + " envoyé (" + data.total + " action(s))");
+    logAction_("Système", "Auto", "Action", "Rapport activité étudiants", "Mail", "Top 10 du " + todayFr + " envoyé (" + data.total + " action(s))");
   } catch(e) { Logger.log("Erreur sendRapportActiviteEtudiantsAuto : " + e.toString()); }
 }
 
@@ -7572,7 +7581,7 @@ function sendRapportActiviteEtudiantsAuto() {
 // l'étudiant lui-même (rôle "Etudiant") : carnet de route, création/modif de candidature, POSTULER...
 var RAPPORT_ACTIVITE_HEBDO_DEST = "m.mokhtari@hecg.fr";
 
-function buildRapportActiviteHebdoHTML(data, debutFr, finFr) {
+function buildRapportActiviteHebdoHTML_(data, debutFr, finFr) {
   var esc = function(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
   var tz = Session.getScriptTimeZone();
   var top10 = data.ranking.slice(0, 10);
@@ -7628,10 +7637,10 @@ function sendRapportActiviteEtudiantsHebdo() {
     var debutFr = Utilities.formatDate(debut, tz, "dd/MM/yyyy HH:mm");
     var finFr   = Utilities.formatDate(fin, tz, "dd/MM/yyyy HH:mm");
     var data  = _computeActiviteEtudiantsEntre_(ss, debut, fin);
-    var html  = buildRapportActiviteHebdoHTML(data, debutFr, finFr);
+    var html  = buildRapportActiviteHebdoHTML_(data, debutFr, finFr);
     var sujet = "Top 10 étudiants les plus actifs — semaine du " + Utilities.formatDate(debut, tz, "dd/MM") + " au " + Utilities.formatDate(fin, tz, "dd/MM/yyyy");
     GmailApp.sendEmail(RAPPORT_ACTIVITE_HEBDO_DEST, sujet, "", { htmlBody: html, name: "CRM HECG — Automatique", from: SENDER_EMAIL });
-    logAction("Système", "Auto", "Action", "Rapport activité étudiants", "Mail", "Top 10 hebdo (" + debutFr + " → " + finFr + ") envoyé à " + RAPPORT_ACTIVITE_HEBDO_DEST + " (" + data.total + " action(s))");
+    logAction_("Système", "Auto", "Action", "Rapport activité étudiants", "Mail", "Top 10 hebdo (" + debutFr + " → " + finFr + ") envoyé à " + RAPPORT_ACTIVITE_HEBDO_DEST + " (" + data.total + " action(s))");
   } catch(e) { Logger.log("Erreur sendRapportActiviteEtudiantsHebdo : " + e.toString()); }
 }
 
@@ -7665,7 +7674,7 @@ function setupIndicateursTriggers() {
   Logger.log("✅ Triggers créés : bilan journalier 16h + rapport hebdo vendredi 17h + top étudiants 20h");
 }
 
-function extraireVille(texte) {
+function extraireVille_(texte) {
   if (!texte) return "";
   var mArr = texte.match(/marseille[\s\-]*([0-9]{1,2})(?:\s*e(?:r|me|eme)?)?(?:\s*arrondissement)?/i);
   if (mArr) { var n = parseInt(mArr[1]); return "Marseille " + n + (n === 1 ? "er" : "e"); }
@@ -7674,11 +7683,11 @@ function extraireVille(texte) {
   for (var i = 0; i < villes.length; i++) { if (new RegExp(villes[i],'i').test(texte)) return villes[i]; }
   return "";
 }
-function handleAspirerOffresGmail(p, ss) {
+function handleAspirerOffresGmail_(p, ss) {
   try {
     // Cherche les mails non lus de l'alerte Google
     const threads = GmailApp.search('from:notify-noreply@google.com subject:"Alertes d\'emploi de Google" is:unread', 0, 5);
-    const wsOffres = getSheetSafe(ss, "OFFRES");
+    const wsOffres = getSheetSafe_(ss, "OFFRES");
     let nbOffresAjoutees = 0;
 
     threads.forEach(thread => {
@@ -7697,7 +7706,7 @@ function handleAspirerOffresGmail(p, ss) {
           const dateJour = new Date().toLocaleDateString('fr-FR');
           
           // On ajoute une ligne (Colonne A: ID, B: Date, C: Titre, etc... À ADAPTER SELON TES COLONNES)
-          var villeDetectee = extraireVille(body);
+          var villeDetectee = extraireVille_(body);
           wsOffres.appendRow([idOffre, dateJour, "Alerte Google Job", "Import Auto", "À traiter", villeDetectee, "", "", "", "", "", "", "", "Nouvelle"]);
           
           nbOffresAjoutees++;
@@ -7706,28 +7715,28 @@ function handleAspirerOffresGmail(p, ss) {
       });
     });
 
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Offres", "Import", `Aspiré ${nbOffresAjoutees} offres depuis Gmail`);
-    return createJsonResponse({ success: true, message: `${nbOffresAjoutees} offres importées depuis Gmail !` });
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Offres", "Import", `Aspiré ${nbOffresAjoutees} offres depuis Gmail`);
+    return createJsonResponse_({ success: true, message: `${nbOffresAjoutees} offres importées depuis Gmail !` });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur aspiration : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur aspiration : " + e.toString() });
   }
 }
 
-function handleGetClassesList(ss) {
+function handleGetClassesList_(ss) {
   // Mise en cache 20s : ETUDIANTS a de nombreux écrivains dispersés, un TTL court
   // suffit plutôt qu'une invalidation ciblée (même logique que stats_v1).
   return getCachedJsonResponse_('classes_list_v1', 20, function() {
-  const d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  const d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   const classes = [];
   for (let i = 1; i < d.length; i++) {
     let c = String(d[i][14] || "").trim(); // Colonne O (Index 14)
     if (c && !classes.includes(c)) classes.push(c);
   }
-  return createJsonResponse({ success: true, data: classes.sort() });
+  return createJsonResponse_({ success: true, data: classes.sort() });
   });
 }
 
-function diagnosticLiens() {
+function diagnosticLiens_() {
   // On prend juste LE DERNIER mail d'alerte
   const threads = GmailApp.search('from:(notify-noreply@google.com OR googlealerts-noreply@google.com)', 0, 1);
   
@@ -7753,7 +7762,7 @@ function diagnosticLiens() {
   }
 }
 
-function diagnosticUltime() {
+function diagnosticUltime_() {
   const threads = GmailApp.search('from:(notify-noreply@google.com OR googlealerts-noreply@google.com)', 0, 1);
   
   if (threads.length === 0) {
@@ -7786,15 +7795,15 @@ function diagnosticUltime() {
  * Enregistre un nouvel échange dans l'onglet SUIVI_PARTENARIAT
  * Colonnes attendues : ID_Partenaire | Auteur | Date | Compte_rendu
  */
-function handleAddPartnerNote(params, ss) {
+function handleAddPartnerNote_(params, ss) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(10000);
   } catch (eLock) {
-    return createJsonResponse({ success: false, message: "Le serveur est occupé, merci de réessayer dans quelques secondes." });
+    return createJsonResponse_({ success: false, message: "Le serveur est occupé, merci de réessayer dans quelques secondes." });
   }
   try {
-    const sheet = getSheetSafe(ss, "SUIVI_PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "SUIVI_PARTENARIAT");
 
     // Sécurisation de l'auteur
     const auteurFinal = params.idAuteur || params.auteur || "Système";
@@ -7815,7 +7824,7 @@ function handleAddPartnerNote(params, ss) {
         if (String(ligne[0]).trim() === idPartenaire && String(ligne[3]) === texteFinal) {
           const dateLigne = new Date(ligne[2]);
           if ((maintenant - dateLigne) < 15000) {
-            return createJsonResponse({ success: true, message: "Note déjà enregistrée (doublon évité)." });
+            return createJsonResponse_({ success: true, message: "Note déjà enregistrée (doublon évité)." });
           }
         }
       }
@@ -7831,16 +7840,16 @@ function handleAddPartnerNote(params, ss) {
     sheet.appendRow(nouvelleLigne);
 
     const apercuNote = texteFinal ? texteFinal.substring(0, 80) + (texteFinal.length > 80 ? "…" : "") : "";
-    logAction(auteurFinal, roleFinal, "Création", "Note Partenaire", idPartenaire, "Échange ajouté : « " + apercuNote + " »");
+    logAction_(auteurFinal, roleFinal, "Création", "Note Partenaire", idPartenaire, "Échange ajouté : « " + apercuNote + " »");
     _invalidatePartnersCache_();
     _invalidatePartnerDetailsCache_(idPartenaire);
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true,
       message: "Note enregistrée avec succès dans le carnet de bord."
     });
   } catch (e) {
-    return createJsonResponse({
+    return createJsonResponse_({
       success: false,
       message: "Erreur lors de l'enregistrement de la note : " + e.toString()
     });
@@ -7849,10 +7858,10 @@ function handleAddPartnerNote(params, ss) {
   }
 }
 
-function handleGetPartnerHistory(params, ss) {
+function handleGetPartnerHistory_(params, ss) {
   try {
     const id = String(params.id_entreprise || params.targetId || "").trim().toUpperCase();
-    const sheet = getSheetSafe(ss, "SUIVI_PARTENARIAT");
+    const sheet = getSheetSafe_(ss, "SUIVI_PARTENARIAT");
     const rows = sheet.getDataRange().getValues();
     const data = [];
     for (let i = 1; i < rows.length; i++) {
@@ -7860,13 +7869,13 @@ function handleGetPartnerHistory(params, ss) {
       data.push({ auteur: rows[i][1], date: rows[i][2], texte: rows[i][3] });
     }
     data.reverse();
-    return createJsonResponse({ success: true, data });
+    return createJsonResponse_({ success: true, data });
   } catch(e) {
-    return createJsonResponse({ success: false, data: [], message: e.toString() });
+    return createJsonResponse_({ success: false, data: [], message: e.toString() });
   }
 }
 
-function handleGetActivityStats(p, ss) {
+function handleGetActivityStats_(p, ss) {
   try {
     const period = parseInt(p.period) || 0; // 0=tout, sinon nb de jours
     const now = new Date();
@@ -7875,7 +7884,7 @@ function handleGetActivityStats(p, ss) {
     // Email → Prénom Nom (PERSONNEL col G=email, C=prénom, B=nom)
     const persMap = {};
     try {
-      const dPers = getSheetSafe(ss, "PERSONNEL").getDataRange().getValues();
+      const dPers = getSheetSafe_(ss, "PERSONNEL").getDataRange().getValues();
       for (let i = 1; i < dPers.length; i++) {
         const em = String(dPers[i][6] || "").trim().toLowerCase();
         if (em) persMap[em] = (String(dPers[i][2]||"")+" "+String(dPers[i][1]||"")).trim();
@@ -7885,14 +7894,14 @@ function handleGetActivityStats(p, ss) {
     // ID étudiant → Prénom Nom (ETUDIANTS col A=id, C=nom, D=prénom)
     const etuMap = {};
     try {
-      const dEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      const dEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       for (let i = 1; i < dEtu.length; i++) {
         const id = String(dEtu[i][0] || "").trim();
         if (id) etuMap[id] = (String(dEtu[i][3]||"")+" "+String(dEtu[i][2]||"")).trim();
       }
     } catch(e) {}
 
-    const histData = getSheetSafe(ss, "HISTORIQUE").getDataRange().getValues();
+    const histData = getSheetSafe_(ss, "HISTORIQUE").getDataRange().getValues();
     const STU_CATS = ['dossier étudiant','carnet de route','note étudiant','note etudiant'];
     const cutoff = period > 0 ? new Date(now.getTime() - period * 86400000) : null;
 
@@ -7935,12 +7944,12 @@ function handleGetActivityStats(p, ss) {
     const topPerson  = Object.keys(byPersonToday).sort((a,b) => byPersonToday[b]-byPersonToday[a])[0] || null;
     const topStudent = Object.keys(byStudentToday).sort((a,b) => byStudentToday[b]-byStudentToday[a])[0] || null;
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true, byPerson, byStudent,
       topPerson,  topPersonCount:  topPerson  ? byPersonToday[topPerson]  : 0,
       topStudent, topStudentCount: topStudent ? byStudentToday[topStudent] : 0
     });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
@@ -7969,7 +7978,7 @@ function backupDatabase() {
     console.log("✅ Sauvegarde réussie : " + backupName);
     
     // Nettoyage des anciennes versions
-    cleanupOldBackups(folder, MAX_BACKUPS_TO_KEEP);
+    cleanupOldBackups_(folder, MAX_BACKUPS_TO_KEEP);
     
   } catch (e) {
     console.error("❌ Erreur lors de la sauvegarde : " + e.toString());
@@ -7979,7 +7988,7 @@ function backupDatabase() {
 /**
  * Supprime les fichiers les plus anciens si le nombre limite est dépassé.
  */
-function cleanupOldBackups(folder, maxFiles) {
+function cleanupOldBackups_(folder, maxFiles) {
   const files = folder.getFiles();
   const fileList = [];
   
@@ -7998,13 +8007,13 @@ function cleanupOldBackups(folder, maxFiles) {
     }
   }
 }
-function handleUpdateStudent(p, ss) {
+function handleUpdateStudent_(p, ss) {
   const idCherche = String(p.id_etu || "").trim().toUpperCase();
   let actualIdInSheet = idCherche;
   let oldRow = null;
 
   try {
-    const sheet = getSheetSafe(ss, "ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ETUDIANTS");
     const data = sheet.getDataRange().getValues();
     let rowIndex = -1;
 
@@ -8015,7 +8024,7 @@ function handleUpdateStudent(p, ss) {
       }
     }
 
-    if (rowIndex === -1) return createJsonResponse({ success: false, message: "Élève introuvable" });
+    if (rowIndex === -1) return createJsonResponse_({ success: false, message: "Élève introuvable" });
 
     oldRow = data[rowIndex - 1];
     actualIdInSheet = String(oldRow[0]);
@@ -8024,7 +8033,7 @@ function handleUpdateStudent(p, ss) {
     const newIdEnt = String(p.id_ent || "").trim();
     if (oldIdEnt && newIdEnt !== oldIdEnt) {
       try {
-        _saveAncienLien(ss, {
+        _saveAncienLien_(ss, {
           idEtu: actualIdInSheet,
           nom: String(oldRow[2]||""),
           prenom: String(oldRow[3]||""),
@@ -8085,35 +8094,35 @@ function handleUpdateStudent(p, ss) {
     // Log immédiatement après la sauvegarde, pendant que oldRow est accessible
     try {
       const texteLog = (p.detailsLog && p.detailsLog !== "") ? p.detailsLog : "Mise à jour fiche étudiant";
-      logAction(p.idAuteur, p.roleAuteur, "Modification", "Dossier étudiant", actualIdInSheet, texteLog);
+      logAction_(p.idAuteur, p.roleAuteur, "Modification", "Dossier étudiant", actualIdInSheet, texteLog);
     } catch(eLog) {}
     _invalidatePartnersCache_(); // le changement peut affecter le compteur d'alternants/score entreprise
     _invalidateStudentDetailsCache_(actualIdInSheet);
     if (oldIdEnt) _invalidatePartnerDetailsCache_(oldIdEnt);
     if (newIdEnt && newIdEnt !== oldIdEnt) _invalidatePartnerDetailsCache_(newIdEnt);
 
-    return createJsonResponse({ success: true, message: "Mise à jour réussie", typoSaved: typoFinale });
+    return createJsonResponse_({ success: true, message: "Mise à jour réussie", typoSaved: typoFinale });
   } catch (erreur) {
-    return createJsonResponse({ success: false, message: erreur.toString() });
+    return createJsonResponse_({ success: false, message: erreur.toString() });
   }
 }
 
 
 
-function handleChangeStudentMdp(p, ss) {
+function handleChangeStudentMdp_(p, ss) {
   try {
     const idCherche = String(p.id_etu || "").trim().toUpperCase();
-    const sheet = getSheetSafe(ss, "ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ETUDIANTS");
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim().toUpperCase() === idCherche) {
         sheet.getRange(i + 1, 2).setValue(p.mdp); // Colonne B uniquement
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Élève introuvable" });
+    return createJsonResponse_({ success: false, message: "Élève introuvable" });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
@@ -8122,10 +8131,10 @@ function handleChangeStudentMdp(p, ss) {
 // Sheet : ALERTES_ETUDIANTS — Colonnes : A:ID | B:ID_Etu | C:Date | D:Message | E:Fréquence | F:Statut | G:Email_Destinataire
 // ==========================================
 
-function handleSetStudentAlert(p, ss) {
+function handleSetStudentAlert_(p, ss) {
   try {
     let sheet;
-    try { sheet = getSheetSafe(ss, "ALERTES_ETUDIANTS"); }
+    try { sheet = getSheetSafe_(ss, "ALERTES_ETUDIANTS"); }
     catch(e) {
       sheet = ss.insertSheet("ALERTES_ETUDIANTS");
       sheet.appendRow(["ID", "ID_Etudiant", "Date", "Message", "Frequence", "Statut", "Email_Destinataire"]);
@@ -8133,7 +8142,7 @@ function handleSetStudentAlert(p, ss) {
     }
     const newId = "ALE" + Math.floor(1000 + Math.random() * 9000);
     const idEtu = String(p.targetId || p.id_etudiant || "").trim();
-    if (!idEtu) return createJsonResponse({ success: false, message: "Impossible de créer une alerte sans nom d'étudiant. Veuillez sélectionner un étudiant valide." });
+    if (!idEtu) return createJsonResponse_({ success: false, message: "Impossible de créer une alerte sans nom d'étudiant. Veuillez sélectionner un étudiant valide." });
     sheet.appendRow([
       newId,
       idEtu,
@@ -8145,29 +8154,29 @@ function handleSetStudentAlert(p, ss) {
     ]);
     const dateAlerte = p.date ? new Date(p.date).toLocaleDateString('fr-FR') : "?";
     const msgApercu = (p.message || p.msg || "Relance").substring(0, 60);
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Alertes Étudiants", idEtu, "Alerte programmée le " + dateAlerte + " : « " + msgApercu + " » (" + (p.frequence || p.freq || "Unique") + ")");
-    const msnId = creerMissionDepuisAlerte(ss, p, "Étudiant", idEtu);
-    notifierMMOKEtCreerMission(ss, p, "Étudiant", idEtu, "creation", p.message || p.msg || "Relance");
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Alertes Étudiants", idEtu, "Alerte programmée le " + dateAlerte + " : « " + msgApercu + " » (" + (p.frequence || p.freq || "Unique") + ")");
+    const msnId = creerMissionDepuisAlerte_(ss, p, "Étudiant", idEtu);
+    notifierMMOKEtCreerMission_(ss, p, "Étudiant", idEtu, "creation", p.message || p.msg || "Relance");
     _invalidateStudentAlertsCache_();
     const msgRetour = msnId ? "Alerte étudiant créée + Mission " + msnId + " déclenchée !" : "Alerte étudiant créée !";
-    return createJsonResponse({ success: true, message: msgRetour, missionId: msnId || null });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, message: msgRetour, missionId: msnId || null });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-// Invalide le cache de handleGetAllStudentAlerts après toute écriture sur ALERTES_ETUDIANTS.
+// Invalide le cache de handleGetAllStudentAlerts_ après toute écriture sur ALERTES_ETUDIANTS.
 function _invalidateStudentAlertsCache_() {
   try { CacheService.getScriptCache().remove('alerts_students_v1'); } catch(e) {}
 }
 
-function handleGetAllStudentAlerts(p, ss) {
+function handleGetAllStudentAlerts_(p, ss) {
   // Mise en cache 20s : évite de relire ALERTES_ETUDIANTS + ETUDIANTS à chaque ouverture.
   return getCachedJsonResponse_('alerts_students_v1', 20, function() {
   try {
     let sheet;
-    try { sheet = getSheetSafe(ss, "ALERTES_ETUDIANTS"); }
-    catch(e) { return createJsonResponse({ success: true, data: [] }); }
+    try { sheet = getSheetSafe_(ss, "ALERTES_ETUDIANTS"); }
+    catch(e) { return createJsonResponse_({ success: true, data: [] }); }
     const dA = sheet.getDataRange().getValues();
-    const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
 
     const etuMap = {};
     for (let j = 1; j < dE.length; j++) {
@@ -8191,14 +8200,14 @@ function handleGetAllStudentAlerts(p, ss) {
       });
     }
     list.sort((a, b) => new Date(a.dateRaw) - new Date(b.dateRaw));
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
-function handleCompleteStudentAlert(p, ss) {
+function handleCompleteStudentAlert_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "ALERTES_ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ALERTES_ETUDIANTS");
     const dA = sheet.getDataRange().getValues();
     for (let i = 1; i < dA.length; i++) {
       if (String(dA[i][0]) === p.id) {
@@ -8206,27 +8215,27 @@ function handleCompleteStudentAlert(p, ss) {
         const msgAlerte = String(dA[i][3] || "").substring(0, 60);
         if (dA[i][4] === "Unique") {
           sheet.getRange(i + 1, 6).setValue("Terminé");
-          logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte marquée Terminée : « " + msgAlerte + " »");
+          logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte marquée Terminée : « " + msgAlerte + " »");
         } else {
           const newDate = new Date(dA[i][2]);
           if (dA[i][4] === "Hebdomadaire") newDate.setDate(newDate.getDate() + 7);
           else if (dA[i][4] === "Mensuelle") newDate.setMonth(newDate.getMonth() + 1);
           else if (dA[i][4] === "Trimestrielle") newDate.setMonth(newDate.getMonth() + 3);
           sheet.getRange(i + 1, 3).setValue(newDate);
-          logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte récurrente complétée, prochaine: " + newDate.toLocaleDateString('fr-FR') + " : « " + msgAlerte + " »");
+          logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte récurrente complétée, prochaine: " + newDate.toLocaleDateString('fr-FR') + " : « " + msgAlerte + " »");
         }
-        notifierMMOKEtCreerMission(ss, p, "Étudiant", idEtu, "cloture", msgAlerte);
+        notifierMMOKEtCreerMission_(ss, p, "Étudiant", idEtu, "cloture", msgAlerte);
         _invalidateStudentAlertsCache_();
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Alerte non trouvée" });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Alerte non trouvée" });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUpdateStudentAlert(p, ss) {
+function handleUpdateStudentAlert_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "ALERTES_ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ALERTES_ETUDIANTS");
     const dA = sheet.getDataRange().getValues();
     for (let i = 1; i < dA.length; i++) {
       if (String(dA[i][0]) === p.id) {
@@ -8236,31 +8245,31 @@ function handleUpdateStudentAlert(p, ss) {
         sheet.getRange(i + 1, 5).setValue(p.freq);
         sheet.getRange(i + 1, 7).setValue(p.destinataire);
         const newDate = p.date ? new Date(p.date).toLocaleDateString('fr-FR') : "?";
-        logAction(p.idAuteur, p.roleAuteur, "Modification", "Alertes Étudiants", idEtu, "Alerte modifiée → Date: " + newDate + " | « " + String(p.msg || "").substring(0, 60) + " »");
+        logAction_(p.idAuteur, p.roleAuteur, "Modification", "Alertes Étudiants", idEtu, "Alerte modifiée → Date: " + newDate + " | « " + String(p.msg || "").substring(0, 60) + " »");
         _invalidateStudentAlertsCache_();
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleCancelStudentAlert(p, ss) {
+function handleCancelStudentAlert_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "ALERTES_ETUDIANTS");
+    const sheet = getSheetSafe_(ss, "ALERTES_ETUDIANTS");
     const dA = sheet.getDataRange().getValues();
     for (let i = 1; i < dA.length; i++) {
       if (String(dA[i][0]) === p.id) {
         const idEtu = String(dA[i][1]);
         const msgAlerte = String(dA[i][3] || "").substring(0, 60);
         sheet.getRange(i + 1, 6).setValue("Annulé");
-        logAction(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte annulée : « " + msgAlerte + " »");
+        logAction_(p.idAuteur, p.roleAuteur, "Action", "Alertes Étudiants", idEtu, "Alerte annulée : « " + msgAlerte + " »");
         _invalidateStudentAlertsCache_();
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -8269,7 +8278,7 @@ function handleCancelStudentAlert(p, ss) {
 
 function aspirerHelloWork() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
 
   // 1. RECHERCHE : emails non lus de HelloWork
   const threads = GmailApp.search('from:(alerte@emails.hellowork.com OR notification@emails.hellowork.com) is:unread', 0, 20);
@@ -8364,7 +8373,7 @@ function _cleOffreActive_(r) {
 
 function aspirerHelloWorkRecherche() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-  const sheet = getSheetSafe(ss, "OFFRES");
+  const sheet = getSheetSafe_(ss, "OFFRES");
   const MOTS = ["comptable", "comptabilite", "paie", "gestion administrative", "assistant administratif",
                 "assistant de direction", "controle de gestion", "association", "mode", "vendeur", "vendeuse",
                 "conseiller de vente", "commercial", "accueil", "secretaire", "assistant ressources humaines",
@@ -8423,7 +8432,7 @@ function aspirerHelloWorkRecherche() {
           "HW-" + id, urlOffre, new Date(), "HelloWork", entreprise || "Non communiquée", lieu,
           "", "", "", "À qualifier", "", "", "", "Non partagée",
           poste, cls.code === "alternance" ? "Alternance" : _typeContratAspire_(cls), "Recherche HelloWork « " + mot + " » — " + ville,
-          calculerDateExpiration(15)
+          calculerDateExpiration_(15)
         ]);
         urls.add(urlOffre); cles.add(cle); nbAjout++;
       }
@@ -8436,7 +8445,7 @@ function aspirerHelloWorkRecherche() {
     sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, largeur).setValues(rows);
   }
   console.log("HelloWork recherche — " + nbAjout + " ajoutée(s), " + nbVues + " cartes vues, " + nbPages + " pages, " + nbErreurs + " erreur(s)");
-  try { logAction("Système", "Auto", "Action", "Offres — aspiration", "HelloWork (recherche directe)", nbAjout + " offre(s) ajoutée(s) — " + nbVues + " annonces alternance vues sur " + nbPages + " pages (" + VILLES.join(", ") + "), " + nbEcoles + " annonce(s) d'écoles/CFA écartée(s)" + (nbErreurs ? " — " + nbErreurs + " page(s) en erreur" : "")); } catch (eL) {}
+  try { logAction_("Système", "Auto", "Action", "Offres — aspiration", "HelloWork (recherche directe)", nbAjout + " offre(s) ajoutée(s) — " + nbVues + " annonces alternance vues sur " + nbPages + " pages (" + VILLES.join(", ") + "), " + nbEcoles + " annonce(s) d'écoles/CFA écartée(s)" + (nbErreurs ? " — " + nbErreurs + " page(s) en erreur" : "")); } catch (eL) {}
   return nbAjout;
 }
 
@@ -8460,7 +8469,7 @@ function creerTriggersAspiration() {
 // DIAGNOSTIC HELLOWORK (À supprimer après)
 // ==========================================
 
-function diagnosticHelloWork() {
+function diagnosticHelloWork_() {
   const threads = GmailApp.search('from:(alerte@emails.hellowork.com OR notification@emails.hellowork.com)', 0, 1);
   if (threads.length === 0) { console.log("Aucun email HelloWork trouvé."); return; }
 
@@ -8508,7 +8517,7 @@ function aspirerMissionsGmail() {
   // --- Initialisation de la feuille MISSIONS ---
   let sheet;
   try {
-    sheet = getSheetSafe(ss, "MISSIONS");
+    sheet = getSheetSafe_(ss, "MISSIONS");
   } catch(e) {
     sheet = ss.insertSheet("MISSIONS");
     sheet.appendRow(["ID", "Date", "Heure", "Email_Dest", "Nom_Collab", "CC", "Objet", "Corps", "Statut", "Notes", "Date_Maj"]);
@@ -8591,7 +8600,7 @@ function aspirerMissionsGmail() {
 
   console.log("Missions Gmail : " + nbInseres + " mission(s) insérée(s).");
   if (nbInseres > 0) {
-    logAction("Système", "Auto", "Création", "Missions", "Import Gmail", nbInseres + " mission(s) aspirée(s)");
+    logAction_("Système", "Auto", "Création", "Missions", "Import Gmail", nbInseres + " mission(s) aspirée(s)");
   }
 }
 
@@ -8604,7 +8613,7 @@ function aspirerMissionsGmail() {
  * Admin/MMOK → toutes les missions.
  * Collaborateur → uniquement ses missions (filtrage sur Email_Dest).
  */
-// Invalide le cache de handleGetMissions. La vue admin (toutes les missions) et la vue
+// Invalide le cache de handleGetMissions_. La vue admin (toutes les missions) et la vue
 // par collaborateur (missions_v1_<email>) ont des clés séparées : on invalide les deux
 // concernées par l'écriture (admin + destinataire email si connu).
 function _invalidateMissionsCache_(email) {
@@ -8612,18 +8621,18 @@ function _invalidateMissionsCache_(email) {
   if (email) bumpEntityCacheVersion_('missions_v1', String(email).toLowerCase());
 }
 
-function handleGetMissions(p, ss) {
+function handleGetMissions_(p, ss) {
   const isAdmin = p.roleAuteur === "Administrateur" || String(p.emailAuteur || "").toLowerCase() === "m.mokhtari@hecg.fr";
   const cacheEntity = isAdmin ? 'admin' : String(p.emailAuteur || "").toLowerCase();
   // Mise en cache 20s par vue (admin = toutes les missions, sinon par collaborateur).
   return getEntityCachedJsonResponse_('missions_v1', cacheEntity, 20, function() {
   try {
     let sheet;
-    try { sheet = getSheetSafe(ss, "MISSIONS"); }
-    catch(e) { return createJsonResponse({ success: true, data: [] }); }
+    try { sheet = getSheetSafe_(ss, "MISSIONS"); }
+    catch(e) { return createJsonResponse_({ success: true, data: [] }); }
 
     const data = sheet.getDataRange().getValues();
-    if (data.length <= 1) return createJsonResponse({ success: true, data: [] });
+    if (data.length <= 1) return createJsonResponse_({ success: true, data: [] });
 
     const missions = [];
     for (let i = 1; i < data.length; i++) {
@@ -8660,9 +8669,9 @@ function handleGetMissions(p, ss) {
       return new Date(b.date.split('/').reverse().join('-')) - new Date(a.date.split('/').reverse().join('-'));
     });
 
-    return createJsonResponse({ success: true, data: missions });
+    return createJsonResponse_({ success: true, data: missions });
   } catch(e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
   });
 }
@@ -8672,17 +8681,17 @@ function handleGetMissions(p, ss) {
  * Réservé Administrateur ou m.mokhtari@hecg.fr.
  * Statuts valides : Attribué, Clôturé, Annulé, Problématique
  */
-function handleUpdateMissionStatus(p, ss) {
+function handleUpdateMissionStatus_(p, ss) {
   try {
     const isAdmin    = p.roleAuteur === "Administrateur" || String(p.emailAuteur || "").toLowerCase() === "m.mokhtari@hecg.fr";
     const emailUser  = String(p.emailAuteur || "").toLowerCase();
     const statutsValides = ["Attribué", "Clôturé", "Annulé", "Problématique"];
 
     if (!statutsValides.includes(p.statut)) {
-      return createJsonResponse({ success: false, message: "Statut invalide : " + p.statut });
+      return createJsonResponse_({ success: false, message: "Statut invalide : " + p.statut });
     }
 
-    const sheet = getSheetSafe(ss, "MISSIONS");
+    const sheet = getSheetSafe_(ss, "MISSIONS");
     const data  = sheet.getDataRange().getValues();
 
     for (let i = 1; i < data.length; i++) {
@@ -8690,12 +8699,12 @@ function handleUpdateMissionStatus(p, ss) {
         const emailCreateur = String(data[i][13] || "").toLowerCase();
         const isCreator     = emailCreateur !== "" && emailCreateur === emailUser;
         if (!isAdmin && !isCreator) {
-          return createJsonResponse({ success: false, message: "Seul le créateur de cette mission ou un administrateur peut modifier son statut." });
+          return createJsonResponse_({ success: false, message: "Seul le créateur de cette mission ou un administrateur peut modifier son statut." });
         }
         const ancienStatut = String(data[i][8] || "");
         sheet.getRange(i + 1, 9).setValue(p.statut);   // Col I : Statut
         sheet.getRange(i + 1, 11).setValue(new Date()); // Col K : Date_Maj
-        logAction(p.idAuteur, p.roleAuteur, "Modification", "Missions", p.id,
+        logAction_(p.idAuteur, p.roleAuteur, "Modification", "Missions", p.id,
           "Statut : " + ancienStatut + " → " + p.statut + " | " + (data[i][6] || ""));
         // Sync : si mission Clôturée/Annulée → mettre la tâche planning liée à Terminé/Annulé
         if (p.statut === "Clôturé" || p.statut === "Annulé") {
@@ -8713,12 +8722,12 @@ function handleUpdateMissionStatus(p, ss) {
           } catch(eSync) {}
         }
         _invalidateMissionsCache_(data[i][3]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Mission introuvable." });
+    return createJsonResponse_({ success: false, message: "Mission introuvable." });
   } catch(e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
@@ -8726,9 +8735,9 @@ function handleUpdateMissionStatus(p, ss) {
  * Ajoute une note à une mission.
  * La note est horodatée et concaténée au contenu existant.
  */
-function handleAddMissionNote(p, ss) {
+function handleAddMissionNote_(p, ss) {
   try {
-    const sheet = getSheetSafe(ss, "MISSIONS");
+    const sheet = getSheetSafe_(ss, "MISSIONS");
     const data  = sheet.getDataRange().getValues();
 
     for (let i = 1; i < data.length; i++) {
@@ -8741,15 +8750,15 @@ function handleAddMissionNote(p, ss) {
 
         sheet.getRange(i + 1, 10).setValue(notesFinal); // Col J : Notes
         sheet.getRange(i + 1, 11).setValue(new Date()); // Col K : Date_Maj
-        logAction(p.idAuteur, p.roleAuteur, "Création", "Missions", p.id,
+        logAction_(p.idAuteur, p.roleAuteur, "Création", "Missions", p.id,
           "Note ajoutée sur mission : « " + String(p.note || "").substring(0, 60) + " »");
         _invalidateMissionsCache_(data[i][3]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Mission introuvable." });
+    return createJsonResponse_({ success: false, message: "Mission introuvable." });
   } catch(e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
@@ -8757,28 +8766,28 @@ function handleAddMissionNote(p, ss) {
  * Met à jour un champ libre d'une mission (priorite, resume).
  * Autorisé : propriétaire de la mission ou admin.
  */
-function handleUpdateMissionField(p, ss) {
+function handleUpdateMissionField_(p, ss) {
   try {
     const isAdmin = p.roleAuteur === "Administrateur" || String(p.emailAuteur || "").toLowerCase() === "m.mokhtari@hecg.fr";
     const allowed = ['priorite', 'resume'];
-    if (!allowed.includes(p.field)) return createJsonResponse({ success: false, message: "Champ non autorisé." });
+    if (!allowed.includes(p.field)) return createJsonResponse_({ success: false, message: "Champ non autorisé." });
     const colMap = { priorite: 12, resume: 13 }; // col L, M (1-indexed)
     const col = colMap[p.field];
 
-    const sheet = getSheetSafe(ss, "MISSIONS");
+    const sheet = getSheetSafe_(ss, "MISSIONS");
     const data  = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) !== String(p.id)) continue;
       const emailDest = String(data[i][3] || "").toLowerCase();
       const emailUser = String(p.emailAuteur || "").toLowerCase();
-      if (!isAdmin && emailDest !== emailUser) return createJsonResponse({ success: false, message: "Accès refusé." });
+      if (!isAdmin && emailDest !== emailUser) return createJsonResponse_({ success: false, message: "Accès refusé." });
       sheet.getRange(i+1, col).setValue(p.field === 'priorite' ? Number(p.val) : String(p.val));
       sheet.getRange(i+1, 11).setValue(new Date());
       _invalidateMissionsCache_(data[i][3]);
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Mission introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Mission introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
@@ -8786,14 +8795,14 @@ function handleUpdateMissionField(p, ss) {
  * Tout utilisateur peut créer pour lui-même.
  * m.mokhtari@hecg.fr / Administrateur peut créer pour n'importe qui.
  */
-function handleAddMission(p, ss) {
+function handleAddMission_(p, ss) {
   try {
     const isAdmin = p.roleAuteur === "Administrateur" || String(p.emailAuteur || "").toLowerCase() === "m.mokhtari@hecg.fr";
     let emailDest = String(p.emailDest || p.emailAuteur || "").toLowerCase();
     let nomCollab = String(p.nomCollab || p.idAuteur || "");
     if (!isAdmin) { emailDest = String(p.emailAuteur || "").toLowerCase(); nomCollab = p.idAuteur || ""; }
 
-    const sheet = getSheetSafe(ss, "MISSIONS");
+    const sheet = getSheetSafe_(ss, "MISSIONS");
     const now   = new Date();
     const id    = "M" + now.getTime();
     sheet.appendRow([
@@ -8812,11 +8821,11 @@ function handleAddMission(p, ss) {
       String(p.resume || ""),
       String(p.emailAuteur || "")
     ]);
-    logAction(p.idAuteur, p.roleAuteur, "Création", "Missions", id,
+    logAction_(p.idAuteur, p.roleAuteur, "Création", "Missions", id,
       "Mission manuelle : " + String(p.objet || "").substring(0,80) + " | Pour : " + nomCollab);
     _invalidateMissionsCache_(emailDest);
-    return createJsonResponse({ success: true, id: id });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 /**
@@ -8824,11 +8833,11 @@ function handleAddMission(p, ss) {
  * Réservé Administrateur / m.mokhtari@hecg.fr.
  * Retourne le nombre de missions insérées et la liste des objets trouvés.
  */
-function handleAspirerMissionsNow(p, ss) {
+function handleAspirerMissionsNow_(p, ss) {
   try {
     const isAdmin = p.roleAuteur === "Administrateur" ||
                     String(p.emailAuteur || "").toLowerCase() === "m.mokhtari@hecg.fr";
-    if (!isAdmin) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!isAdmin) return createJsonResponse_({ success: false, message: "Accès refusé." });
 
     // IMPORTANT : ne JAMAIS exécuter l'aspiration Gmail en synchrone dans un doPost.
     // GmailApp.search() sur toute la boîte "envoyés" n'est pas plafonné en temps et peut
@@ -8839,18 +8848,18 @@ function handleAspirerMissionsNow(p, ss) {
     // créneau d'exécution reste bloqué tout ce temps pour les autres utilisateurs.
     // On délègue donc le travail réel à un trigger ponctuel et on répond immédiatement.
     ScriptApp.newTrigger('aspirerMissionsGmail').timeBased().after(1000).create();
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true,
       async: true,
       message: "Aspiration lancée en arrière-plan. Les nouvelles missions apparaîtront dans une minute ou deux."
     });
   } catch(e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   }
 }
 
 // Normalise un objet mail pour la déduplication : retire Re:/Fwd:/Tr: et met en minuscules
-function normaliserObjetMission(s) {
+function normaliserObjetMission_(s) {
   return String(s || "").replace(/^(re|fw|fwd|tr|réf|ref)\s*:\s*/gi, "").trim().toLowerCase();
 }
 
@@ -8858,11 +8867,11 @@ function normaliserObjetMission(s) {
  * Version de l'aspiration qui retourne un objet { nb, objets[] } au lieu de juste logger.
  * Partage toute la logique avec aspirerMissionsGmail().
  */
-function aspirerMissionsGmailAvecRetour(ss) {
+function aspirerMissionsGmailAvecRetour_(ss) {
   if (!ss) ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
 
   let sheet;
-  try { sheet = getSheetSafe(ss, "MISSIONS"); }
+  try { sheet = getSheetSafe_(ss, "MISSIONS"); }
   catch(e) {
     sheet = ss.insertSheet("MISSIONS");
     sheet.appendRow(["ID","Date","Heure","Email_Dest","Nom_Collab","CC","Objet","Corps","Statut","Notes","Date_Maj","Gmail_ID"]);
@@ -8901,7 +8910,7 @@ function aspirerMissionsGmailAvecRetour(ss) {
     if (gmailId) {
       existingKeys.add(gmailId);
     } else {
-      existingKeys.add(String(existingData[i][3]).toLowerCase() + '|' + normaliserObjetMission(String(existingData[i][6] || "")));
+      existingKeys.add(String(existingData[i][3]).toLowerCase() + '|' + normaliserObjetMission_(String(existingData[i][6] || "")));
     }
   }
 
@@ -8946,7 +8955,7 @@ function aspirerMissionsGmailAvecRetour(ss) {
       const nomCollab = emailToNom[emailDest] || emailDest;
       const idMission = "MSN-" + dateObj.getTime() + "-" + Math.floor(Math.random() * 1000);
 
-      sheet.appendRow([idMission, dateStr, heureStr, emailDest, nomCollab, ccRaw, subject, corps, "Attribué", "", new Date(), msg.getId(), "", SENDER_EMAIL]);
+      sheet.appendRow(_sansFormule_([idMission, dateStr, heureStr, emailDest, nomCollab, ccRaw, subject, corps, "Attribué", "", new Date(), msg.getId(), "", SENDER_EMAIL]));
       nbInseres++;
       threadHasNew = true;
       objetsInseres.push(subject);
@@ -8956,14 +8965,14 @@ function aspirerMissionsGmailAvecRetour(ss) {
   });
 
   if (nbInseres > 0) {
-    logAction("Système", "Auto", "Création", "Missions", "Import Gmail", nbInseres + " mission(s) aspirée(s) : " + objetsInseres.join(" | "));
+    logAction_("Système", "Auto", "Création", "Missions", "Import Gmail", nbInseres + " mission(s) aspirée(s) : " + objetsInseres.join(" | "));
   }
   return { nb: nbInseres, objets: objetsInseres };
 }
 
 // Réécrit aspirerMissionsGmail pour déléguer à la version avec retour
 function aspirerMissionsGmail() {
-  aspirerMissionsGmailAvecRetour(null);
+  aspirerMissionsGmailAvecRetour_(null);
 }
 
 /**
@@ -8988,12 +8997,12 @@ function creerTriggerMissions() {
  * quand le message contient #MMOK, #mission ou #Mission.
  * Retourne l'ID de la mission créée, ou null si aucun hashtag détecté.
  */
-function creerMissionDepuisAlerte(ss, p, typeAlerte, idCible) {
+function creerMissionDepuisAlerte_(ss, p, typeAlerte, idCible) {
   const msg = String(p.message || p.msg || "");
   if (!/#MMOK|#[Mm]ission/.test(msg)) return null;
 
   let sheet;
-  try { sheet = getSheetSafe(ss, "MISSIONS"); }
+  try { sheet = getSheetSafe_(ss, "MISSIONS"); }
   catch(e) {
     sheet = ss.insertSheet("MISSIONS");
     sheet.appendRow(["ID","Date","Heure","Email_Dest","Nom_Collab","CC","Objet","Corps","Statut","Notes","Date_Maj"]);
@@ -9021,7 +9030,7 @@ function creerMissionDepuisAlerte(ss, p, typeAlerte, idCible) {
   const objet = typeAlerte + " [" + idCible + "]" + (texteObjet ? " – " + texteObjet : "");
 
   sheet.appendRow([idMission, dateStr, heureStr, emailDest, nomCollab, "", objet, msg, "Attribué", "", now, "", "", String(p.emailAuteur || "")]);
-  logAction(p.idAuteur || "Système", p.roleAuteur || "Auto", "Création", "Missions", idCible,
+  logAction_(p.idAuteur || "Système", p.roleAuteur || "Auto", "Création", "Missions", idCible,
     "Mission créée via alerte " + typeAlerte + " : « " + objet.substring(0, 80) + " »");
   return idMission;
 }
@@ -9034,11 +9043,11 @@ function creerMissionDepuisAlerte(ss, p, typeAlerte, idCible) {
  * À exécuter UNE SEULE FOIS manuellement depuis l'éditeur Apps Script.
  * Ne pas ajouter à un trigger.
  */
-function importerHistoriqueNotes() {
+function importerHistoriqueNotes_() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
 
   // --- 1. Référentiel ETUDIANTS : Prénom (col C, idx 2) + Nom (col D, idx 3) → id_etu (col A, idx 0) ---
-  const dataEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  const dataEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   const etuMap  = {};
   for (let i = 1; i < dataEtu.length; i++) {
     const id     = String(dataEtu[i][0] || "").trim();
@@ -9052,7 +9061,7 @@ function importerHistoriqueNotes() {
   }
 
   // --- 2. Référentiel_matieres : Diplome (col A, idx 0) + Matiere (col B, idx 1) → Coefficient (col D, idx 3) ---
-  const dataRef = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
+  const dataRef = getSheetSafe_(ss, "Referentiel_matieres").getDataRange().getValues();
   const refMap  = {};
   for (let i = 1; i < dataRef.length; i++) {
     const dip = String(dataRef[i][0] || "").trim().toLowerCase();
@@ -9067,7 +9076,7 @@ function importerHistoriqueNotes() {
   // --- 3. Feuille cible NOTES_EXAMENS ---
   let wsNotes;
   try {
-    wsNotes = getSheetSafe(ss, "NOTES_EXAMENS");
+    wsNotes = getSheetSafe_(ss, "NOTES_EXAMENS");
   } catch(e) {
     wsNotes = ss.insertSheet("NOTES_EXAMENS");
     wsNotes.appendRow(["ID_Note","ID_Etudiant","Nom_Prenom","Classe","Annee_Obtention",
@@ -9092,7 +9101,7 @@ function importerHistoriqueNotes() {
   SOURCES.forEach(function(nomOnglet) {
     let wsImport;
     try {
-      wsImport = getSheetSafe(ss, nomOnglet);
+      wsImport = getSheetSafe_(ss, nomOnglet);
     } catch(e) {
       console.log("⚠️  Onglet introuvable : " + nomOnglet + " → ignoré.");
       return;
@@ -9195,12 +9204,12 @@ function importerHistoriqueNotes() {
 // VIE SCOLAIRE — RÉFÉRENTIEL MATIÈRES
 // ==========================================
 
-function handleGetReferentielMatieres(p, ss) {
+function handleGetReferentielMatieres_(p, ss) {
   // Mise en cache 300s : feuille éditée à la main dans le classeur (aucun écrivain
   // dans l'appli), même profil que getPersonnelDataCached_.
   return getCachedJsonResponse_('referentiel_matieres_v3', 300, function() {
   try {
-    const data = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
+    const data = getSheetSafe_(ss, "Referentiel_matieres").getDataRange().getValues();
     const result = {};
     for (let i = 1; i < data.length; i++) {
       const dip  = String(data[i][0] || "").trim();
@@ -9211,8 +9220,8 @@ function handleGetReferentielMatieres(p, ss) {
       if (!result[dip]) result[dip] = [];
       result[dip].push({ matiere: mat, type: type, coeff: coef });
     }
-    return createJsonResponse({ success: true, data: result });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: result });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -9220,9 +9229,9 @@ function handleGetReferentielMatieres(p, ss) {
 // VIE SCOLAIRE — NOTES EXAMENS
 // ==========================================
 
-function handleGetNotes(p, ss) {
+function handleGetNotes_(p, ss) {
   try {
-    const data = getSheetSafe(ss, "NOTES_EXAMENS").getDataRange().getValues();
+    const data = getSheetSafe_(ss, "NOTES_EXAMENS").getDataRange().getValues();
     const notes = [];
     for (let i = 1; i < data.length; i++) {
       const row = data[i];
@@ -9250,15 +9259,15 @@ function handleGetNotes(p, ss) {
         resultat: String(row[9] || ""), sujetMemoire: String(row[10] || ""),
         referentMemoire: String(row[11] || "") });
     }
-    return createJsonResponse({ success: true, data: notes });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: notes });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveNote(p, ss) {
+function handleSaveNote_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws   = getSheetSafe(ss, "NOTES_EXAMENS");
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws   = getSheetSafe_(ss, "NOTES_EXAMENS");
     const data = ws.getDataRange().getValues();
     const rawN = (p.note !== "" && p.note !== null && p.note !== undefined) ? String(p.note).trim() : "";
     const isNE = rawN.toUpperCase() === "NE";
@@ -9274,40 +9283,40 @@ function handleSaveNote(p, ss) {
         else if (isNE) ws.getRange(i+1,9).setValue(0);
         if (p.sujetMemoire    !== undefined) ws.getRange(i+1,11).setValue(p.sujetMemoire || "");
         if (p.referentMemoire !== undefined) ws.getRange(i+1,12).setValue(p.referentMemoire || "");
-        logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Note: "+p.matiere+" = "+note);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Note: "+p.matiere+" = "+note);
+        return createJsonResponse_({ success: true });
       }
-      return createJsonResponse({ success: false, message: "Note introuvable." });
+      return createJsonResponse_({ success: false, message: "Note introuvable." });
     }
     const id = "NOT-" + new Date().getTime() + "-" + Math.floor(Math.random()*1000);
     ws.appendRow([id, p.idEtu||"", p.nomPrenom||"", p.classe||"", p.annee||"", p.matiere||"",
       note ?? "", coeff ?? "", points ?? "", "", p.sujetMemoire||"", p.referentMemoire||""]);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", id,
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", id,
       (p.nomPrenom||"?") + " — " + (p.matiere||"?") + " = " + note + "/20");
-    return createJsonResponse({ success: true, id: id });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteNote(p, ss) {
+function handleDeleteNote_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws = getSheetSafe(ss, "NOTES_EXAMENS"); const data = ws.getDataRange().getValues();
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws = getSheetSafe_(ss, "NOTES_EXAMENS"); const data = ws.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         ws.deleteRow(i + 1);
-        logAction(p.emailAuteur||"?", "Super-admin", "Suppression", "Vie scolaire", p.id, "Note supprimée");
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", "Super-admin", "Suppression", "Vie scolaire", p.id, "Note supprimée");
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUpdateResultatNote(p, ss) {
+function handleUpdateResultatNote_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws   = getSheetSafe(ss, "NOTES_EXAMENS");
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws   = getSheetSafe_(ss, "NOTES_EXAMENS");
     const data = ws.getDataRange().getValues();
     let ancienResultat = ""; let found = false;
     for (let i = 1; i < data.length; i++) {
@@ -9317,10 +9326,10 @@ function handleUpdateResultatNote(p, ss) {
       ws.getRange(i+1, 10).setValue(p.resultat);
       found = true;
     }
-    if (!found) return createJsonResponse({ success: false, message: "Aucune note trouvée." });
+    if (!found) return createJsonResponse_({ success: false, message: "Aucune note trouvée." });
     // Historique
     let wsH;
-    try { wsH = getSheetSafe(ss, "NOTES_HISTORIQUE_STATUT"); }
+    try { wsH = getSheetSafe_(ss, "NOTES_HISTORIQUE_STATUT"); }
     catch(e) {
       wsH = ss.insertSheet("NOTES_HISTORIQUE_STATUT");
       wsH.appendRow(["ID","Date","Heure","ID_Etudiant","Nom_Prenom","Diplome","Annee","Ancien_Statut","Nouveau_Statut","Auteur"]);
@@ -9331,15 +9340,15 @@ function handleUpdateResultatNote(p, ss) {
       Utilities.formatDate(now, Session.getScriptTimeZone(), "dd/MM/yyyy"),
       Utilities.formatDate(now, Session.getScriptTimeZone(), "HH:mm"),
       p.idEtu, p.nomPrenom||"", p.diplome||"", p.annee, ancienResultat, p.resultat, p.emailAuteur||"?"]);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
       "Résultat: "+ancienResultat+" → "+p.resultat+" ("+p.diplome+" "+p.annee+")");
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetHistoriqueStatutNotes(p, ss) {
+function handleGetHistoriqueStatutNotes_(p, ss) {
   try {
-    let wsH; try { wsH = getSheetSafe(ss, "NOTES_HISTORIQUE_STATUT"); } catch(e) { return createJsonResponse({ success: true, data: [] }); }
+    let wsH; try { wsH = getSheetSafe_(ss, "NOTES_HISTORIQUE_STATUT"); } catch(e) { return createJsonResponse_({ success: true, data: [] }); }
     const data = wsH.getDataRange().getValues(); const hist = [];
     for (let i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
@@ -9348,14 +9357,14 @@ function handleGetHistoriqueStatutNotes(p, ss) {
         nomPrenom: data[i][4], diplome: data[i][5], annee: data[i][6],
         ancienStatut: data[i][7], nouveauStatut: data[i][8], auteur: data[i][9] });
     }
-    return createJsonResponse({ success: true, data: hist });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: hist });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetStatsNotes(p, ss) {
+function handleGetStatsNotes_(p, ss) {
   try {
-    const dataN = getSheetSafe(ss, "NOTES_EXAMENS").getDataRange().getValues();
-    const dataR = getSheetSafe(ss, "Referentiel_matieres").getDataRange().getValues();
+    const dataN = getSheetSafe_(ss, "NOTES_EXAMENS").getDataRange().getValues();
+    const dataR = getSheetSafe_(ss, "Referentiel_matieres").getDataRange().getValues();
     const refMap = {};
     for (var i = 1; i < dataR.length; i++) {
       var rk   = String(dataR[i][0]||"").trim().toLowerCase() + "|" + String(dataR[i][1]||"").trim().toLowerCase();
@@ -9390,7 +9399,7 @@ function handleGetStatsNotes(p, ss) {
       // Pour DCG/DSCG : garder la meilleure note par UE (NE = dispensé, compte si pas de note numérique)
       // Clé normalisée : "UE 2 - Droit..." et "UE 2" → même clé pour éviter les doublons inter-années
       if (isDCG||isDSCG) {
-        var kue = normMatiere(mat);
+        var kue = normMatiere_(mat);
         var existing = byEtu[idEtu].notesByUE[kue];
         if (!existing) {
           byEtu[idEtu].notesByUE[kue] = { mat: mat, note: note, coeff: storedCoeff };
@@ -9486,22 +9495,22 @@ function handleGetStatsNotes(p, ss) {
     var moy   = nbT > 0 ? moys.reduce(function(a,b){ return a+b; },0)/nbT : 0;
     var ec    = nbT > 0 ? Math.sqrt(moys.reduce(function(a,b){ return a+Math.pow(b-moy,2); },0)/nbT) : 0;
     var ns10  = moys.filter(function(n){ return n>=10; }).length;
-    return createJsonResponse({ success: true, students: students, promo: {
+    return createJsonResponse_({ success: true, students: students, promo: {
       nbTotal: nbT, nbAdmis: nbA, nbRattrapage: nbR, nbRecale: nbRec,
       moyenne: Math.round(moy*100)/100, noteMax: moys.length?Math.max.apply(null,moys):0,
       noteMin: moys.length?Math.min.apply(null,moys):0, ecartType: Math.round(ec*100)/100,
       nbSup10: ns10, nbInf10: nbT-ns10,
       pcSup10: nbT>0?Math.round(ns10/nbT*100):0, tauxReussite: nbT>0?Math.round(nbA/nbT*100):0 }});
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // VIE SCOLAIRE — CLASSES INFO
 // ==========================================
 
-function handleGetClassesInfo(p, ss) {
+function handleGetClassesInfo_(p, ss) {
   try {
-    const data = getSheetSafe(ss, "CLASSES_INFO").getDataRange().getValues(); const rows = [];
+    const data = getSheetSafe_(ss, "CLASSES_INFO").getDataRange().getValues(); const rows = [];
     for (let i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
       rows.push({ classe: data[i][0], pp: data[i][1], del1: data[i][2], del2: data[i][3],
@@ -9509,16 +9518,16 @@ function handleGetClassesInfo(p, ss) {
         arretS2: data[i][8], conseilS2: data[i][9],
         heureConseilS1: String(data[i][10]||""), heureConseilS2: String(data[i][11]||"") });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveClasseInfo(p, ss) {
+function handleSaveClasseInfo_(p, ss) {
   try {
-    const ws   = getSheetSafe(ss, "CLASSES_INFO");
+    const ws   = getSheetSafe_(ss, "CLASSES_INFO");
     const data = ws.getDataRange().getValues();
     // Validation : délégués et suppléants doivent être dans ETUDIANTS
-    const dEtu = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    const dEtu = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     function nomConnu(nom) {
       if (!nom || !nom.trim()) return true;
       const nl = nom.toLowerCase().trim();
@@ -9531,7 +9540,7 @@ function handleSaveClasseInfo(p, ss) {
     }
     for (const n of [p.del1, p.del2, p.sup1, p.sup2]) {
       if (n && n.trim() && !nomConnu(n))
-        return createJsonResponse({ success: false, message: "Nom non reconnu dans ETUDIANTS : « "+n+" »" });
+        return createJsonResponse_({ success: false, message: "Nom non reconnu dans ETUDIANTS : « "+n+" »" });
     }
     const rowVal = [p.classe||"", p.pp||"", p.del1||"", p.del2||"", p.sup1||"", p.sup2||"",
                     p.arretS1||"", p.conseilS1||"", p.arretS2||"", p.conseilS2||"",
@@ -9539,26 +9548,26 @@ function handleSaveClasseInfo(p, ss) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim().toLowerCase() === (p.classe||"").trim().toLowerCase()) {
         ws.getRange(i+1, 1, 1, 12).setValues([rowVal]);
-        logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.classe, "Infos classe: "+p.classe);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.classe, "Infos classe: "+p.classe);
+        return createJsonResponse_({ success: true });
       }
     }
     ws.appendRow(rowVal);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", p.classe, "Nouvelle classe: "+p.classe);
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", p.classe, "Nouvelle classe: "+p.classe);
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // RAZ des infos classe (PP, délégués, suppléants, dates/heures de conseils) :
 // p.toutes === true → toutes les classes ; sinon la seule classe p.classe.
 // Le nom de la classe (col A) est conservé ; les anciennes valeurs sont copiées dans ARCHIVES.
-function handleRazClasseInfo(p, ss) {
+function handleRazClasseInfo_(p, ss) {
   try {
-    if (['Super-admin', 'Pédagogie', 'Administratif'].indexOf(p.vieScRole) === -1) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (['Super-admin', 'Pédagogie', 'Administratif'].indexOf(p.vieScRole) === -1) return createJsonResponse_({ success: false, message: "Accès refusé." });
     const toutes = p.toutes === true;
     const cible = String(p.classe || "").trim().toLowerCase();
-    if (!toutes && !cible) return createJsonResponse({ success: false, message: "Classe non précisée." });
-    const ws = getSheetSafe(ss, "CLASSES_INFO");
+    if (!toutes && !cible) return createJsonResponse_({ success: false, message: "Classe non précisée." });
+    const ws = getSheetSafe_(ss, "CLASSES_INFO");
     const data = ws.getDataRange().getValues();
     const vides = [["", "", "", "", "", "", "", "", "", "", ""]]; // colonnes B → L
     const archivees = [];
@@ -9571,31 +9580,31 @@ function handleRazClasseInfo(p, ss) {
       ws.getRange(i + 1, 2, 1, 11).setValues(vides);
     }
     if (!toutes && !archivees.length && !data.some((r, i) => i > 0 && String(r[0] || "").trim().toLowerCase() === cible))
-      return createJsonResponse({ success: false, message: "Classe introuvable." });
+      return createJsonResponse_({ success: false, message: "Classe introuvable." });
     if (archivees.length) {
-      _archiveItem(ss, "Infos classes (RAZ)", p.emailAuteur || "?", toutes ? "RAZ de toutes les classes" : "RAZ de la classe " + p.classe,
+      _archiveItem_(ss, "Infos classes (RAZ)", p.emailAuteur || "?", toutes ? "RAZ de toutes les classes" : "RAZ de la classe " + p.classe,
         toutes ? "TOUTES" : p.classe, { colonnes: ["Classe","PP","Délégué 1","Délégué 2","Suppléant 1","Suppléant 2","Arrêt S1","Conseil S1","Arrêt S2","Conseil S2","Heure S1","Heure S2"], rows: archivees });
     }
-    logAction(p.emailAuteur || "?", p.vieScRole || "?", "Suppression", "Vie scolaire", toutes ? "TOUTES" : p.classe,
+    logAction_(p.emailAuteur || "?", p.vieScRole || "?", "Suppression", "Vie scolaire", toutes ? "TOUTES" : p.classe,
       (toutes ? "RAZ de toutes les classes" : "RAZ de la classe " + p.classe) + " (" + archivees.length + " classe(s) vidée(s), anciennes valeurs dans ARCHIVES)");
-    return createJsonResponse({ success: true, nb: archivees.length });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nb: archivees.length });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // VIE SCOLAIRE — PERSONNEL ENCADRANT (onglet Adultes)
 // Colonnes : A=ID B=Nom C=Prenom D=Mail_Perso E=Mail_Pro F=Adresse G=CP H=Ville I=Matieres J=Date_entree K=Date_sortie L=Tel M=Etat_formateur
 // ==========================================
 
-// Invalide le cache de handleGetPersonnel après toute écriture sur Adultes/FORMATEURS.
+// Invalide le cache de handleGetPersonnel_ après toute écriture sur Adultes/FORMATEURS.
 function _invalidatePersonnelExtCache_() {
   try { CacheService.getScriptCache().remove('personnel_ext_v1'); } catch(e) {}
 }
 
-function handleGetPersonnel(p, ss) {
+function handleGetPersonnel_(p, ss) {
   // Mise en cache 20s : évite de relire toute la feuille Adultes/FORMATEURS à chaque ouverture.
   return getCachedJsonResponse_('personnel_ext_v1', 20, function() {
   try {
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch(e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch(e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var data = ws.getDataRange().getValues(); var rows = [];
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
@@ -9617,8 +9626,8 @@ function handleGetPersonnel(p, ss) {
         classes:         String(data[i][14]||"").split(",").map(function(c){ return c.trim(); }).filter(Boolean),
       });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -9628,10 +9637,10 @@ function handleGetPersonnel(p, ss) {
 // que Super-admin.
 const VIE_SC_ROLES_PERSONNEL = ['Super-admin', 'Pédagogie', 'Administratif'];
 
-function handleSavePersonnel(p, ss) {
+function handleSavePersonnel_(p, ss) {
   try {
-    if (!VIE_SC_ROLES_PERSONNEL.includes(p.vieScRole)) return createJsonResponse({ success:false, message:"Accès refusé." });
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch(e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    if (!VIE_SC_ROLES_PERSONNEL.includes(p.vieScRole)) return createJsonResponse_({ success:false, message:"Accès refusé." });
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch(e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var data = ws.getDataRange().getValues();
     var row = [p.id||"", p.nom||"", p.prenom||"", p.mailPerso||"", p.mailPro||"",
                p.adresse||"", p.cp||"", p.ville||"", p.matieres||"",
@@ -9645,9 +9654,9 @@ function handleSavePersonnel(p, ss) {
         if (String(data[i][0])===String(p.id)) {
           ws.getRange(i+1,1,1,13).setValues([row]);
           ws.getRange(i+1,15).setValue(classesStr);
-          logAction(p.emailAuteur||"?",p.vieScRole||"?","Modification","Vie scolaire",p.id,"Personnel: "+p.nom+" "+p.prenom);
+          logAction_(p.emailAuteur||"?",p.vieScRole||"?","Modification","Vie scolaire",p.id,"Personnel: "+p.nom+" "+p.prenom);
           _invalidatePersonnelExtCache_();
-          return createJsonResponse({ success:true });
+          return createJsonResponse_({ success:true });
         }
       }
     }
@@ -9657,50 +9666,50 @@ function handleSavePersonnel(p, ss) {
     // Attribution immédiate d'un code anonyme (questionnaire Qualiopi formateurs)
     var existingCodes = new Set();
     for (var k=1;k<data.length;k++) if (data[k][13]) existingCodes.add(String(data[k][13]));
-    ws.getRange(ws.getLastRow(), 14).setValue(_genCodeFormateur(existingCodes));
+    ws.getRange(ws.getLastRow(), 14).setValue(_genCodeFormateur_(existingCodes));
     ws.getRange(ws.getLastRow(), 15).setValue(classesStr);
-    logAction(p.emailAuteur||"?",p.vieScRole||"?","Création","Vie scolaire",id,"Personnel: "+p.nom+" "+p.prenom);
+    logAction_(p.emailAuteur||"?",p.vieScRole||"?","Création","Vie scolaire",id,"Personnel: "+p.nom+" "+p.prenom);
     _invalidatePersonnelExtCache_();
-    return createJsonResponse({ success:true, id:id });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, id:id });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleDeletePersonnel(p, ss) {
+function handleDeletePersonnel_(p, ss) {
   try {
-    if (!VIE_SC_ROLES_PERSONNEL.includes(p.vieScRole)) return createJsonResponse({ success:false, message:"Accès refusé." });
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch(e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    if (!VIE_SC_ROLES_PERSONNEL.includes(p.vieScRole)) return createJsonResponse_({ success:false, message:"Accès refusé." });
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch(e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var data = ws.getDataRange().getValues();
     for (var i=1;i<data.length;i++) {
       if (String(data[i][0])===String(p.id)) {
         ws.deleteRow(i+1);
-        logAction(p.emailAuteur||"?",p.vieScRole||"?","Suppression","Vie scolaire",p.id,"Personnel supprimé");
+        logAction_(p.emailAuteur||"?",p.vieScRole||"?","Suppression","Vie scolaire",p.id,"Personnel supprimé");
         _invalidatePersonnelExtCache_();
-        return createJsonResponse({ success:true });
+        return createJsonResponse_({ success:true });
       }
     }
-    return createJsonResponse({ success:false, message:"Introuvable." });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:false, message:"Introuvable." });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // Kept for backward compatibility
-function handleGetFormateurs(p, ss) { return handleGetPersonnel(p, ss); }
-function handleSaveFormateur(p, ss) { return handleSavePersonnel(p, ss); }
-function handleDeleteFormateur(p, ss) { return handleDeletePersonnel(p, ss); }
+function handleGetFormateurs_(p, ss) { return handleGetPersonnel_(p, ss); }
+function handleSaveFormateur_(p, ss) { return handleSavePersonnel_(p, ss); }
+function handleDeleteFormateur_(p, ss) { return handleDeletePersonnel_(p, ss); }
 
 // ==========================================
 // VIE SCOLAIRE — PLANNING
 // ==========================================
 
-function handleGetPlanningTaches(p, ss) {
+function handleGetPlanningTaches_(p, ss) {
   try {
-    const data = getSheetSafe(ss, "PLANNING").getDataRange().getValues();
+    const data = getSheetSafe_(ss, "PLANNING").getDataRange().getValues();
     const isAdmin = p.vieScRole === "Super-admin";
     const userRef   = String(p.userRef||"").trim();
     const userEmail = String(p.emailAuteur||"").toLowerCase();
     // Live priority lookup from REFTACHE
     let refMap = {};
     try {
-      const rd = getSheetSafe(ss, "REFTACHE").getDataRange().getValues();
+      const rd = getSheetSafe_(ss, "REFTACHE").getDataRange().getValues();
       for (let j = 1; j < rd.length; j++) {
         if (rd[j][0]) refMap[String(rd[j][0])] = { nom: String(rd[j][1]||""), priorite: Number(rd[j][2]||1) };
       }
@@ -9717,7 +9726,7 @@ function handleGetPlanningTaches(p, ss) {
       const tacheRef = String(data[i][10]||"");
       const refEntry = refMap[tacheRef] || {};
       tasks.push({ id: String(data[i][0]), titre: data[i][1],
-        dateDebut: fmtSheetDate(data[i][2]), dateFin: fmtSheetDate(data[i][3]),
+        dateDebut: fmtSheetDate_(data[i][2]), dateFin: fmtSheetDate_(data[i][3]),
         referent: data[i][4], statut: data[i][5],
         description: data[i][6], demiJournee: String(data[i][7]||"Matin"),
         referentRef: String(data[i][8]||""), referentNom: String(data[i][9]||""),
@@ -9725,13 +9734,13 @@ function handleGetPlanningTaches(p, ss) {
         missionId: String(data[i][12]||"")
       });
     }
-    return createJsonResponse({ success: true, data: tasks });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: tasks });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSavePlanningTache(p, ss) {
+function handleSavePlanningTache_(p, ss) {
   try {
-    const ws = getSheetSafe(ss, "PLANNING"); const data = ws.getDataRange().getValues();
+    const ws = getSheetSafe_(ss, "PLANNING"); const data = ws.getDataRange().getValues();
     const isAdmin = p.vieScRole === "Super-admin";
     const row = [
       p.id||"", p.titre||"", p.dateDebut||"", p.dateFin||"",
@@ -9752,11 +9761,11 @@ function handleSavePlanningTache(p, ss) {
           p.tacheRef||"", p.priorite||1, existingMissionId
         ];
         ws.getRange(i+1,1,1,13).setValues([rowWithMission]);
-        logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Tâche: "+p.titre);
+        logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Tâche: "+p.titre);
         // Sync vers mission : si tâche Terminée/Annulée → clôturer la mission liée
         if (existingMissionId && (p.statut === "Terminé" || p.statut === "Annulé")) {
           try {
-            var mSyncWs = getSheetSafe(ss, "MISSIONS"); var mSyncData = mSyncWs.getDataRange().getValues();
+            var mSyncWs = getSheetSafe_(ss, "MISSIONS"); var mSyncData = mSyncWs.getDataRange().getValues();
             for (var ms = 1; ms < mSyncData.length; ms++) {
               if (String(mSyncData[ms][0]) === existingMissionId) {
                 mSyncWs.getRange(ms+1, 9).setValue(p.statut === "Terminé" ? "Clôturé" : "Annulé");
@@ -9765,18 +9774,18 @@ function handleSavePlanningTache(p, ss) {
             }
           } catch(eS) {}
         }
-        if (p.referentEmail && shouldSendEmailToReferent(p.referentEmail)) {
+        if (p.referentEmail && shouldSendEmailToReferent_(p.referentEmail)) {
           try { GmailApp.sendEmail(p.referentEmail, "[HECG] Tâche mise à jour : "+p.titre,
             "Bonjour "+(p.referentNom||"")+",\n\nVotre tâche «"+p.titre+"» a été mise à jour.\n\nStatut : "+p.statut+"\nDate : "+p.dateDebut+" ("+p.demiJournee+")\n\nCordialement,\nL'équipe HECG",
             { name: "CRM HECG" }); } catch(eM) {}
         }
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    if (!isAdmin) return createJsonResponse({ success: false, message: "Seul le super-admin peut créer des tâches." });
+    if (!isAdmin) return createJsonResponse_({ success: false, message: "Seul le super-admin peut créer des tâches." });
     const id = "TSK-" + new Date().getTime().toString().slice(-7); row[0] = id;
     ws.appendRow([...row, ""]); // col M (missionId) vide au départ
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", id, "Tâche: "+p.titre);
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Vie scolaire", id, "Tâche: "+p.titre);
 
     // Créer ou mettre à jour la mission hebdomadaire consolidée pour cette personne
     var missionId = null;
@@ -9784,7 +9793,7 @@ function handleSavePlanningTache(p, ss) {
     if (emailDest) {
       try {
         var tz     = Session.getScriptTimeZone();
-        var mSheet = getSheetSafe(ss, "MISSIONS");
+        var mSheet = getSheetSafe_(ss, "MISSIONS");
         var mData  = mSheet.getDataRange().getValues();
         var mNow   = new Date();
         // Calculer le lundi de la semaine de la tâche
@@ -9829,7 +9838,7 @@ function handleSavePlanningTache(p, ss) {
             WEEK_TAG + " " + mTitle,
             String(p.emailAuteur || "")
           ]);
-          logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Missions", missionId,
+          logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Missions", missionId,
             "Mission hebdo planning " + mondayFr + " | Pour : " + String(p.referentNom||emailDest));
         }
         // Stocker missionId dans col M de la tâche planning
@@ -9837,59 +9846,59 @@ function handleSavePlanningTache(p, ss) {
       } catch(eMission) { Logger.log("Erreur mission planning : " + eMission); }
     }
 
-    if (p.referentEmail && shouldSendEmailToReferent(p.referentEmail)) {
+    if (p.referentEmail && shouldSendEmailToReferent_(p.referentEmail)) {
       try { GmailApp.sendEmail(p.referentEmail, "[HECG] Nouvelle tâche assignée : "+p.titre,
         "Bonjour "+(p.referentNom||"")+",\n\nUne nouvelle tâche vous a été assignée.\n\nTâche : "+p.titre+"\nDate : "+p.dateDebut+" ("+p.demiJournee+")\nStatut : "+(p.statut||"À faire")+"\n\nCordialement,\nL'équipe HECG",
         { name: "CRM HECG" }); } catch(eM) {}
     }
-    return createJsonResponse({ success: true, id: id, missionId: missionId });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id, missionId: missionId });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeletePlanningTache(p, ss) {
+function handleDeletePlanningTache_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws = getSheetSafe(ss, "PLANNING"); const data = ws.getDataRange().getValues();
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws = getSheetSafe_(ss, "PLANNING"); const data = ws.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         const titre = String(data[i][1]||"");
         ws.deleteRow(i+1);
-        logAction(p.emailAuteur||"?", p.vieScRole||"?", "Suppression", "Vie scolaire", p.id, "Tâche supprimée: "+titre);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Suppression", "Vie scolaire", p.id, "Tâche supprimée: "+titre);
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // VIE SCOLAIRE — REFTACHE
 // ==========================================
 
-function handleGetRefTaches(p, ss) {
+function handleGetRefTaches_(p, ss) {
   try {
-    const data = getSheetSafe(ss, "REFTACHE").getDataRange().getValues(); const list = [];
+    const data = getSheetSafe_(ss, "REFTACHE").getDataRange().getValues(); const list = [];
     for (let i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
       list.push({ id: String(data[i][0]), nom: String(data[i][1]||""), priorite: Number(data[i][2]||1) });
     }
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveRefTache(p, ss) {
+function handleSaveRefTache_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws = getSheetSafe(ss, "REFTACHE"); const data = ws.getDataRange().getValues();
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws = getSheetSafe_(ss, "REFTACHE"); const data = ws.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         ws.getRange(i+1,3).setValue(Number(p.priorite));
-        logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Priorité tâche → "+p.priorite);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.id, "Priorité tâche → "+p.priorite);
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Tâche introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Tâche introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -9897,7 +9906,7 @@ function handleSaveRefTache(p, ss) {
 // Onglet OBJECTIFS_SEM : A=ID B=SemaineDebut C=Nom D=Quantite E=Priorite F=Descriptif G=EtatMiSemaine H=EtatFinSemaine I=Valide J=CreePar K=DateCre L=RetourEquipes
 // ══════════════════════════════════════════════════════════════════
 
-function getOrCreateObjectifsSheet(ss) {
+function getOrCreateObjectifsSheet_(ss) {
   var ws = ss.getSheetByName("OBJECTIFS_SEM");
   if (!ws) {
     ws = ss.insertSheet("OBJECTIFS_SEM");
@@ -9912,26 +9921,26 @@ function getOrCreateObjectifsSheet(ss) {
   return ws;
 }
 
-function normValide(v) {
+function normValide_(v) {
   return (v === true || String(v).toUpperCase() === 'TRUE') ? 'TRUE' : 'FALSE';
 }
 
-function fmtSheetDate(val) {
+function fmtSheetDate_(val) {
   if (!val) return "";
   if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
   return String(val);
 }
 
-function handleGetObjectifsSemaine(p, ss) {
+function handleGetObjectifsSemaine_(p, ss) {
   try {
-    var ws = getOrCreateObjectifsSheet(ss);
+    var ws = getOrCreateObjectifsSheet_(ss);
     var data = ws.getDataRange().getValues();
     var sem = p.semaineDebut || "";
     var dateFin = p.dateFin || "";
     var result = [];
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
-      var cellSem = fmtSheetDate(data[i][1]);
+      var cellSem = fmtSheetDate_(data[i][1]);
       if (sem) {
         if (dateFin) { if (cellSem < sem || cellSem > dateFin) continue; }
         else { if (cellSem !== sem) continue; }
@@ -9945,21 +9954,21 @@ function handleGetObjectifsSemaine(p, ss) {
         descriptif:    String(data[i][5]),
         etatMiSemaine: String(data[i][6]||""),
         etatFinSemaine:String(data[i][7]||""),
-        valide:        normValide(data[i][8]),
+        valide:        normValide_(data[i][8]),
         creePar:       String(data[i][9]||""),
         dateCre:       String(data[i][10]||""),
         retourEquipes: String(data[i][11]||""),
         pole:          String(data[i][12]||""),
       });
     }
-    return createJsonResponse({ success: true, data: result });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: result });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveObjectifSemaine(p, ss) {
+function handleSaveObjectifSemaine_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws = getOrCreateObjectifsSheet(ss);
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws = getOrCreateObjectifsSheet_(ss);
     const data = ws.getDataRange().getValues();
     if (p.id) {
       // Mise à jour
@@ -9967,10 +9976,10 @@ function handleSaveObjectifSemaine(p, ss) {
         if (String(data[i][0]) !== String(p.id)) continue;
         ws.getRange(i+1,3,1,7).setValues([[p.nom, p.quantite||"", Number(p.priorite)||1, p.descriptif||"", data[i][6], data[i][7], data[i][8]]]);
         ws.getRange(i+1, 13).setValue(p.pole||"");
-        logAction(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Objectif: "+p.nom);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Objectif: "+p.nom);
+        return createJsonResponse_({ success: true });
       }
-      return createJsonResponse({ success: false, message: "Objectif introuvable." });
+      return createJsonResponse_({ success: false, message: "Objectif introuvable." });
     } else {
       // Création — stocker semaineDebut comme texte (apostrophe) pour éviter la conversion en Date
       var id = "OBJ_" + new Date().getTime();
@@ -9979,82 +9988,82 @@ function handleSaveObjectifSemaine(p, ss) {
       // Forcer colonne B en format texte pour éviter que Sheets convertisse en Date
       var lastRow = ws.getLastRow();
       ws.getRange(lastRow, 2).setNumberFormat("@");
-      logAction(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Création", "Vie scolaire", id, "Objectif: "+p.nom);
-      return createJsonResponse({ success: true, id: id });
+      logAction_(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Création", "Vie scolaire", id, "Objectif: "+p.nom);
+      return createJsonResponse_({ success: true, id: id });
     }
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteObjectifSemaine(p, ss) {
+function handleDeleteObjectifSemaine_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws = getOrCreateObjectifsSheet(ss);
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws = getOrCreateObjectifsSheet_(ss);
     const data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         const nomObj = String(data[i][2]||"");
         ws.deleteRow(i+1);
-        logAction(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Suppression", "Vie scolaire", p.id, "Objectif supprimé: "+nomObj);
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.vieScRole||p.roleAuteur||"?", "Suppression", "Vie scolaire", p.id, "Objectif supprimé: "+nomObj);
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Objectif introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Objectif introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUpdateObjectifEtat(p, ss) {
+function handleUpdateObjectifEtat_(p, ss) {
   try {
     const isSA = p.roleAuteur === 'Super-admin';
-    const ws = getOrCreateObjectifsSheet(ss);
+    const ws = getOrCreateObjectifsSheet_(ss);
     const data = ws.getDataRange().getValues();
 
     // Append-only mode for retourEquipes (non-SA users)
     if (p.field === 'appendRetourEquipes') {
       const newEntry = String(p.val || "").trim();
-      if (!newEntry) return createJsonResponse({ success: false, message: "Entrée vide." });
+      if (!newEntry) return createJsonResponse_({ success: false, message: "Entrée vide." });
       for (var i = 1; i < data.length; i++) {
         if (String(data[i][0]) === String(p.id)) {
           const existing = String(data[i][11] || "").trim();
           const newVal = existing ? existing + "\n" + newEntry : newEntry;
           ws.getRange(i+1, 12).setValue(newVal);
-          logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Retour équipe objectif: "+String(data[i][2]||""));
-          return createJsonResponse({ success: true });
+          logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Retour équipe objectif: "+String(data[i][2]||""));
+          return createJsonResponse_({ success: true });
         }
       }
-      return createJsonResponse({ success: false, message: "Objectif introuvable." });
+      return createJsonResponse_({ success: false, message: "Objectif introuvable." });
     }
 
     // Block non-SA from modifying states and validation
     if (!isSA && (p.field === 'etatMiSemaine' || p.field === 'etatFinSemaine' || p.field === 'valide')) {
-      return createJsonResponse({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
     }
 
     const colMap = { etatMiSemaine: 7, etatFinSemaine: 8, valide: 9, retourEquipes: 12 };
     const col = colMap[p.field];
-    if (!col) return createJsonResponse({ success: false, message: "Champ inconnu : " + p.field });
+    if (!col) return createJsonResponse_({ success: false, message: "Champ inconnu : " + p.field });
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.id)) {
         ws.getRange(i+1, col).setValue(p.val);
-        logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Objectif "+p.field+": "+p.val+" — "+String(data[i][2]||""));
-        return createJsonResponse({ success: true });
+        logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", p.id, "Objectif "+p.field+": "+p.val+" — "+String(data[i][2]||""));
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Objectif introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Objectif introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetObjectifsStats(p, ss) {
+function handleGetObjectifsStats_(p, ss) {
   try {
-    var ws = getOrCreateObjectifsSheet(ss);
+    var ws = getOrCreateObjectifsSheet_(ss);
     var data = ws.getDataRange().getValues();
     var byMonth = {}; // clé = "YYYY-MM"
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
-      var sem = fmtSheetDate(data[i][1]); // "2026-05-18"
+      var sem = fmtSheetDate_(data[i][1]); // "2026-05-18"
       var month = sem.slice(0,7); // "2026-05"
       if (!month) continue;
       if (!byMonth[month]) byMonth[month] = { total:0, ok:0, nok:0, enCours:0, detail:[] };
-      var valide = normValide(data[i][8]);
+      var valide = normValide_(data[i][8]);
       var etatFin = String(data[i][7]||"");
       byMonth[month].total++;
       if (valide==="TRUE") byMonth[month].ok++;
@@ -10075,21 +10084,21 @@ function handleGetObjectifsStats(p, ss) {
     var months = Object.keys(byMonth).sort();
     var totalAll=0, totalOk=0, totalNok=0, totalEnCours=0;
     months.forEach(function(m){ totalAll+=byMonth[m].total; totalOk+=byMonth[m].ok; totalNok+=byMonth[m].nok; totalEnCours+=byMonth[m].enCours; });
-    return createJsonResponse({ success:true, byMonth:byMonth, months:months, totaux:{total:totalAll,ok:totalOk,nok:totalNok,enCours:totalEnCours} });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, byMonth:byMonth, months:months, totaux:{total:totalAll,ok:totalOk,nok:totalNok,enCours:totalEnCours} });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleGetObjectifsStatsSemaines(p, ss) {
+function handleGetObjectifsStatsSemaines_(p, ss) {
   try {
-    var ws = getOrCreateObjectifsSheet(ss);
+    var ws = getOrCreateObjectifsSheet_(ss);
     var data = ws.getDataRange().getValues();
     var bySem = {};
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
-      var sem = fmtSheetDate(data[i][1]);
+      var sem = fmtSheetDate_(data[i][1]);
       if (!sem) continue;
       if (!bySem[sem]) bySem[sem] = { total:0, ok:0, nok:0, enCours:0, detail:[] };
-      var valide = normValide(data[i][8]);
+      var valide = normValide_(data[i][8]);
       var etatFin = String(data[i][7]||"");
       bySem[sem].total++;
       if (valide==="TRUE") bySem[sem].ok++;
@@ -10105,8 +10114,8 @@ function handleGetObjectifsStatsSemaines(p, ss) {
       });
     }
     var semaines = Object.keys(bySem).sort();
-    return createJsonResponse({ success:true, bySem:bySem, semaines:semaines });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, bySem:bySem, semaines:semaines });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -10114,7 +10123,7 @@ function handleGetObjectifsStatsSemaines(p, ss) {
 // Onglet SYNTH_SEM : A=SemaineDebut B=PointsForts C=AxesAmelioration D=RapportSemaine E=BulletinSFLIFLA F=DateModif
 // ══════════════════════════════════════════════════════════════════
 
-function getOrCreateSynthSheet(ss) {
+function getOrCreateSynthSheet_(ss) {
   var ws = ss.getSheetByName("SYNTH_SEM");
   if (!ws) {
     ws = ss.insertSheet("SYNTH_SEM");
@@ -10124,9 +10133,9 @@ function getOrCreateSynthSheet(ss) {
   return ws;
 }
 
-function handleGetSyntheseSemaine(p, ss) {
+function handleGetSyntheseSemaine_(p, ss) {
   try {
-    var ws = getOrCreateSynthSheet(ss);
+    var ws = getOrCreateSynthSheet_(ss);
     var data = ws.getDataRange().getValues();
     var sem = p.semaineDebut || "";
     var dateDebut = p.dateDebut || sem;
@@ -10134,7 +10143,7 @@ function handleGetSyntheseSemaine(p, ss) {
     var result = [];
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
-      var cellSem = fmtSheetDate(data[i][0]);
+      var cellSem = fmtSheetDate_(data[i][0]);
       if (dateDebut && dateFin) {
         if (cellSem < dateDebut || cellSem > dateFin) continue;
       } else if (sem) {
@@ -10149,65 +10158,65 @@ function handleGetSyntheseSemaine(p, ss) {
         commentaires:    String(data[i][6]||""),
       });
     }
-    return createJsonResponse({ success:true, data:result });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, data:result });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleSaveSyntheseSemaine(p, ss) {
+function handleSaveSyntheseSemaine_(p, ss) {
   try {
     var isSA = p.roleAuteur === 'Super-admin';
-    var ws = getOrCreateSynthSheet(ss);
+    var ws = getOrCreateSynthSheet_(ss);
     var data = ws.getDataRange().getValues();
     var sem = p.semaineDebut || "";
-    if (!sem) return createJsonResponse({ success:false, message:"semaineDebut requis." });
+    if (!sem) return createJsonResponse_({ success:false, message:"semaineDebut requis." });
 
     // Append-only comment (accessible à tous)
     if (p.field === 'appendComment') {
       var newEntry = String(p.val||"").trim();
-      if (!newEntry) return createJsonResponse({ success:false, message:"Commentaire vide." });
+      if (!newEntry) return createJsonResponse_({ success:false, message:"Commentaire vide." });
       for (var i = 1; i < data.length; i++) {
-        if (fmtSheetDate(data[i][0]) === sem) {
+        if (fmtSheetDate_(data[i][0]) === sem) {
           var existing = String(data[i][6]||"").trim();
           ws.getRange(i+1, 7).setValue(existing ? existing+"\n"+newEntry : newEntry);
-          logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", sem, "Commentaire synthèse semaine");
-          return createJsonResponse({ success:true });
+          logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", sem, "Commentaire synthèse semaine");
+          return createJsonResponse_({ success:true });
         }
       }
       // Ligne inexistante : créer avec seulement la semaine + commentaire
       ws.appendRow([sem, "", "", "", "", new Date().toISOString(), newEntry]);
       ws.getRange(ws.getLastRow(), 1).setNumberFormat("@");
-      logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Création", "Vie scolaire", sem, "Commentaire synthèse semaine");
-      return createJsonResponse({ success:true });
+      logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Création", "Vie scolaire", sem, "Commentaire synthèse semaine");
+      return createJsonResponse_({ success:true });
     }
 
     // Modification principale — réservée Super-admin
-    if (!isSA) return createJsonResponse({ success:false, message:"Accès refusé." });
+    if (!isSA) return createJsonResponse_({ success:false, message:"Accès refusé." });
 
     var fieldCol = { pointsForts:2, axesAmelioration:3, rapportSemaine:4, bulletinSFLIFLA:5 };
     for (var i = 1; i < data.length; i++) {
-      if (fmtSheetDate(data[i][0]) === sem) {
+      if (fmtSheetDate_(data[i][0]) === sem) {
         if (p.field) {
           var col = fieldCol[p.field];
-          if (!col) return createJsonResponse({ success:false, message:"Champ inconnu." });
+          if (!col) return createJsonResponse_({ success:false, message:"Champ inconnu." });
           ws.getRange(i+1, col).setValue(p.val||"");
           ws.getRange(i+1, 6).setValue(new Date().toISOString());
         } else {
           ws.getRange(i+1,2,1,5).setValues([[p.pointsForts||"",p.axesAmelioration||"",p.rapportSemaine||"",p.bulletinSFLIFLA||"",new Date().toISOString()]]);
         }
-        logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", sem, "Synthèse semaine mise à jour");
-        return createJsonResponse({ success:true });
+        logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Modification", "Vie scolaire", sem, "Synthèse semaine mise à jour");
+        return createJsonResponse_({ success:true });
       }
     }
     ws.appendRow([sem, p.pointsForts||"", p.axesAmelioration||"", p.rapportSemaine||"", p.bulletinSFLIFLA||"", new Date().toISOString(), ""]);
     ws.getRange(ws.getLastRow(), 1).setNumberFormat("@");
-    logAction(p.emailAuteur||"?", p.roleAuteur||"?", "Création", "Vie scolaire", sem, "Synthèse semaine créée");
-    return createJsonResponse({ success:true });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    logAction_(p.emailAuteur||"?", p.roleAuteur||"?", "Création", "Vie scolaire", sem, "Synthèse semaine créée");
+    return createJsonResponse_({ success:true });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleGetStatsMatieres(p, ss) {
+function handleGetStatsMatieres_(p, ss) {
   try {
-    var dataN = getSheetSafe(ss, "NOTES_EXAMENS").getDataRange().getValues();
+    var dataN = getSheetSafe_(ss, "NOTES_EXAMENS").getDataRange().getValues();
     var diplome = (p.diplome||"").toLowerCase();
     var byMat = {}; // matiere -> { annees: { annee -> {total,>=10,6-9,<6,notes:[]} } }
     for (var i=1;i<dataN.length;i++) {
@@ -10240,11 +10249,11 @@ function handleGetStatsMatieres(p, ss) {
             tauxOk:d.total>0?Math.round(d.ok/d.total*100):0 }; })
       };
     });
-    return createJsonResponse({ success:true, data:result });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, data:result });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function shouldSendEmailToReferent(email) {
+function shouldSendEmailToReferent_(email) {
   if (!email || email.indexOf('@') < 0) return false;
   try {
     const store = PropertiesService.getScriptProperties();
@@ -10263,7 +10272,7 @@ function shouldSendEmailToReferent(email) {
 // VIE SCOLAIRE — ASPIRATEUR INSCRIPTIONS
 // ==========================================
 
-function extractInscriptionFields(body) {
+function extractInscriptionFields_(body) {
   var b = body.replace(/&nbsp;/g,' ');
   function ext(field) {
     var rx = new RegExp(field.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'[:\\s]*([^<\n\r]+)','i');
@@ -10273,7 +10282,7 @@ function extractInscriptionFields(body) {
            formation: ext('Formation souhaitée'), campus: ext('Campus souhaité') };
 }
 
-function emailExistsInEtudiants(ws, email) {
+function emailExistsInEtudiants_(ws, email) {
   if (!email) return false;
   var data = ws.getDataRange().getValues();
   var el = email.toLowerCase().trim();
@@ -10283,54 +10292,55 @@ function emailExistsInEtudiants(ws, email) {
   return false;
 }
 
-function handlePreviewInscriptions(p, ss) {
+function handlePreviewInscriptions_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var LABEL = "Inscription_Traitee";
     var label = GmailApp.getUserLabelByName(LABEL);
     if (!label) label = GmailApp.createLabel(LABEL);
     var query = '(from:email@hecg.fr OR subject:"demande de renseignements") subject:inscription -label:'+LABEL;
     var threads = GmailApp.search(query, 0, 50);
-    var ws = getSheetSafe(ss, "ETUDIANTS");
+    var ws = getSheetSafe_(ss, "ETUDIANTS");
     var previews = [];
     threads.forEach(function(thread) {
       if (thread.getLabels().some(function(l){ return l.getName()===LABEL; })) return;
       thread.getMessages().forEach(function(msg) {
-        var f = extractInscriptionFields(msg.getBody());
+        var f = extractInscriptionFields_(msg.getBody());
         if (!f.nom || !f.prenom) return;
-        var doublon = emailExistsInEtudiants(ws, f.email);
+        var doublon = emailExistsInEtudiants_(ws, f.email);
         previews.push({ nom:f.nom, prenom:f.prenom, email:f.email, tel:f.tel,
                         formation:f.formation, campus:f.campus, doublon:doublon,
                         msgId:msg.getId(), threadId:thread.getId() });
       });
     });
-    return createJsonResponse({ success: true, previews: previews });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, previews: previews });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleAspirerInscriptions(p, ss) {
+function handleAspirerInscriptions_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var LABEL = "Inscription_Traitee";
     var label = GmailApp.getUserLabelByName(LABEL);
     if (!label) label = GmailApp.createLabel(LABEL);
     var query = '(from:email@hecg.fr OR subject:"demande de renseignements") subject:inscription -label:'+LABEL;
     var threads = GmailApp.search(query, 0, 50);
-    var ws = getSheetSafe(ss, "ETUDIANTS"); var nb = 0; var inseres = [];
+    var ws = getSheetSafe_(ss, "ETUDIANTS"); var nb = 0; var inseres = [];
     // Filtre par sélection utilisateur (tableau de msgId)
     var selectedMsgIds = p.selectedMsgIds || null;
     threads.forEach(function(thread) {
       if (thread.getLabels().some(function(l){ return l.getName()===LABEL; })) return;
       var hasInsert = false;
       thread.getMessages().forEach(function(msg) {
-        var f = extractInscriptionFields(msg.getBody());
+        var f = extractInscriptionFields_(msg.getBody());
         if (!f.nom || !f.prenom) return;
-        if (emailExistsInEtudiants(ws, f.email)) return;
+        f = _sansFormule_(_sansBalises_(f));
+        if (emailExistsInEtudiants_(ws, f.email)) return;
         // Si une sélection est fournie, ignorer les messages non sélectionnés
         if (selectedMsgIds && selectedMsgIds.indexOf(msg.getId()) === -1) return;
         var id = "ETU"+new Date().getTime().toString().slice(-5)+Math.floor(Math.random()*100);
         ws.appendRow(_withDateCreation_(ws, [id,"",f.prenom,f.nom,f.email,f.tel,"","","","","","","","Prospect","","Non","Non","","","","PROSPECT",f.formation,f.campus]));
-        logAction("Système","Auto","Création","ETUDIANTS",id,"Inscription web: "+f.prenom+" "+f.nom+" — "+f.formation+" — "+f.campus);
+        logAction_("Système","Auto","Création","ETUDIANTS",id,"Inscription web: "+f.prenom+" "+f.nom+" — "+f.formation+" — "+f.campus);
         nb++; inseres.push(f.prenom+" "+f.nom+" ("+f.formation+" / "+f.campus+")");
         hasInsert = true;
       });
@@ -10340,8 +10350,8 @@ function handleAspirerInscriptions(p, ss) {
         thread.moveToArchive();
       }
     });
-    return createJsonResponse({ success: true, nb: nb, inseres: inseres });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nb: nb, inseres: inseres });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -10350,7 +10360,7 @@ function handleAspirerInscriptions(p, ss) {
 
 const GED_ROOT_ID = "1zTxBYhZO3E8PeTGEksKKk3IBWk6btriR";
 
-function handleGedListFolder(p, ss) {
+function handleGedListFolder_(p, ss) {
   try {
     const fid    = p.folderId || GED_ROOT_ID;
     const folder = DriveApp.getFolderById(fid);
@@ -10368,7 +10378,7 @@ function handleGedListFolder(p, ss) {
     let droitsOk = true;
     if (p.vieScRole !== "Super-admin") {
       try {
-        const wsD = getSheetSafe(ss, "GED_DROITS"); const dD = wsD.getDataRange().getValues();
+        const wsD = getSheetSafe_(ss, "GED_DROITS"); const dD = wsD.getDataRange().getValues();
         droitsOk = false;
         for (let i=1;i<dD.length;i++) {
           if (String(dD[i][0])!==fid) continue;
@@ -10378,60 +10388,60 @@ function handleGedListFolder(p, ss) {
         if (!droitsOk && fid === GED_ROOT_ID) droitsOk = true; // Racine toujours accessible
       } catch(e) { droitsOk = true; }
     }
-    if (!droitsOk) return createJsonResponse({ success: false, message: "Accès non autorisé à ce dossier." });
-    return createJsonResponse({ success: true, items: items, folderName: folder.getName(), folderId: fid });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    if (!droitsOk) return createJsonResponse_({ success: false, message: "Accès non autorisé à ce dossier." });
+    return createJsonResponse_({ success: true, items: items, folderName: folder.getName(), folderId: fid });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGedCreateFolder(p, ss) {
+function handleGedCreateFolder_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    if (!p.name || !p.name.trim()) return createJsonResponse({ success: false, message: "Nom requis." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    if (!p.name || !p.name.trim()) return createJsonResponse_({ success: false, message: "Nom requis." });
     const parent = DriveApp.getFolderById(p.parentId || GED_ROOT_ID);
     const nf     = parent.createFolder(p.name.trim());
-    logAction(p.emailAuteur||"?","Super-admin","Création","GED",nf.getId(),"Dossier: "+p.name);
-    return createJsonResponse({ success: true, id: nf.getId(), name: nf.getName(), url: nf.getUrl() });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.emailAuteur||"?","Super-admin","Création","GED",nf.getId(),"Dossier: "+p.name);
+    return createJsonResponse_({ success: true, id: nf.getId(), name: nf.getName(), url: nf.getUrl() });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGedGetDroits(p, ss) {
+function handleGedGetDroits_(p, ss) {
   try {
-    let wsD; try { wsD = getSheetSafe(ss,"GED_DROITS"); } catch(e) { return createJsonResponse({ success:true, membres:[] }); }
+    let wsD; try { wsD = getSheetSafe_(ss,"GED_DROITS"); } catch(e) { return createJsonResponse_({ success:true, membres:[] }); }
     const data = wsD.getDataRange().getValues();
     for (let i=1;i<data.length;i++) {
       if (String(data[i][0])===p.folderId) {
-        try { return createJsonResponse({ success:true, membres:JSON.parse(String(data[i][2]||"[]")) }); }
-        catch(e2) { return createJsonResponse({ success:true, membres:[] }); }
+        try { return createJsonResponse_({ success:true, membres:JSON.parse(String(data[i][2]||"[]")) }); }
+        catch(e2) { return createJsonResponse_({ success:true, membres:[] }); }
       }
     }
-    return createJsonResponse({ success:true, membres:[] });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, membres:[] });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleGedSetDroits(p, ss) {
+function handleGedSetDroits_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success:false, message:"Accès refusé." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success:false, message:"Accès refusé." });
     let wsD;
-    try { wsD = getSheetSafe(ss,"GED_DROITS"); }
+    try { wsD = getSheetSafe_(ss,"GED_DROITS"); }
     catch(e) { wsD=ss.insertSheet("GED_DROITS"); wsD.appendRow(["Drive_Folder_ID","Nom_Dossier","Membres_Autorises"]); wsD.setFrozenRows(1); }
     const data=wsD.getDataRange().getValues(); const val=JSON.stringify(p.membres||[]);
-    for (let i=1;i<data.length;i++) { if (String(data[i][0])===p.folderId) { wsD.getRange(i+1,3).setValue(val); return createJsonResponse({ success:true }); } }
+    for (let i=1;i<data.length;i++) { if (String(data[i][0])===p.folderId) { wsD.getRange(i+1,3).setValue(val); return createJsonResponse_({ success:true }); } }
     wsD.appendRow([p.folderId, p.folderName||"", val]);
-    return createJsonResponse({ success:true });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
-function handleGedUploadFile(p, ss) {
+function handleGedUploadFile_(p, ss) {
   try {
     if (!p.folderId||!p.base64Data||!p.fileName||!p.mimeType)
-      return createJsonResponse({ success:false, message:"Paramètres manquants." });
+      return createJsonResponse_({ success:false, message:"Paramètres manquants." });
     const folder = DriveApp.getFolderById(p.folderId);
     const blob   = Utilities.newBlob(Utilities.base64Decode(p.base64Data), p.mimeType, p.fileName);
     const file   = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création","GED",file.getId(),"Fichier: "+p.fileName);
-    return createJsonResponse({ success:true, id:file.getId(), url:file.getUrl(), name:file.getName() });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création","GED",file.getId(),"Fichier: "+p.fileName);
+    return createJsonResponse_({ success:true, id:file.getId(), url:file.getUrl(), name:file.getName() });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // ==========================================
@@ -10442,9 +10452,9 @@ const GED_GLOBAL_ROOT_ID     = "1LaCi09POR85Smpz-tBAKMXq9_wb79kBY"; // Racine gl
 const GED_CANDIDATURES_ID    = "19HPsxFlHYJeS-EqVunyo8nuHb6ms6vcs"; // Dossier Candidatures
 const GED_SCAN_ROOT_ID       = "1oX-eay610TeLfRh8ng25ck2I9pCRp5pS"; // Dossier Étudiants (anciens alternants)
 
-function getOrCreateGedEtuSheet(ss) {
+function getOrCreateGedEtuSheet_(ss) {
   var ws;
-  try { ws = getSheetSafe(ss, "GED_ETU"); }
+  try { ws = getSheetSafe_(ss, "GED_ETU"); }
   catch(e) {
     ws = ss.insertSheet("GED_ETU");
     ws.getRange(1,1,1,4).setValues([["ID_Etudiant","NomPrenom","FolderID","FolderUrl"]]);
@@ -10453,9 +10463,9 @@ function getOrCreateGedEtuSheet(ss) {
   return ws;
 }
 
-function handleGedGetStudentDocs(p, ss) {
+function handleGedGetStudentDocs_(p, ss) {
   try {
-    var ws = getOrCreateGedEtuSheet(ss);
+    var ws = getOrCreateGedEtuSheet_(ss);
     var data = ws.getDataRange().getValues();
     var folderId = null, folderUrl = null;
     for (var i = 1; i < data.length; i++) {
@@ -10465,7 +10475,7 @@ function handleGedGetStudentDocs(p, ss) {
         break;
       }
     }
-    if (!folderId) return createJsonResponse({ success: true, linked: false });
+    if (!folderId) return createJsonResponse_({ success: true, linked: false });
     var folder = DriveApp.getFolderById(folderId);
     var files = [], fichesPos = _fpRegistreParFichier_(ss);
     var fils = folder.getFiles();
@@ -10480,36 +10490,36 @@ function handleGedGetStudentDocs(p, ss) {
       var sf = subs.next();
       subfolders.push({ id: sf.getId(), name: sf.getName(), url: sf.getUrl() });
     }
-    return createJsonResponse({ success: true, linked: true, folderId: folderId, folderUrl: folderUrl, files: files, subfolders: subfolders });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, linked: true, folderId: folderId, folderUrl: folderUrl, files: files, subfolders: subfolders });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGedLinkStudentFolder(p, ss) {
+function handleGedLinkStudentFolder_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var fid = (p.folderUrl||"").replace(/.*\/folders\//,"").replace(/[?&].*/,"") || p.folderId||"";
-    if (!fid) return createJsonResponse({ success: false, message: "URL ou ID invalide." });
+    if (!fid) return createJsonResponse_({ success: false, message: "URL ou ID invalide." });
     var folder = DriveApp.getFolderById(fid);
     var url = folder.getUrl();
-    var ws = getOrCreateGedEtuSheet(ss);
+    var ws = getOrCreateGedEtuSheet_(ss);
     var data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]) === String(p.idEtu)) {
         ws.getRange(i+1,3).setValue(fid); ws.getRange(i+1,4).setValue(url);
-        logAction(p.emailAuteur||p.idAuteur||"?", p.vieScRole||"?", "Liaison dossier GED", "GED_ETU", p.idEtu, (p.emailAuteur||"?") + " a lié le dossier Drive « " + folder.getName() + " » aux documents de " + (p.nomPrenom||p.idEtu||"?"));
-        return createJsonResponse({ success: true, folderId: fid, folderUrl: url });
+        logAction_(p.emailAuteur||p.idAuteur||"?", p.vieScRole||"?", "Liaison dossier GED", "GED_ETU", p.idEtu, (p.emailAuteur||"?") + " a lié le dossier Drive « " + folder.getName() + " » aux documents de " + (p.nomPrenom||p.idEtu||"?"));
+        return createJsonResponse_({ success: true, folderId: fid, folderUrl: url });
       }
     }
     ws.appendRow([p.idEtu||"", p.nomPrenom||"", fid, url]);
-    logAction(p.emailAuteur||p.idAuteur||"?", p.vieScRole||"?", "Liaison dossier GED", "GED_ETU", p.idEtu, (p.emailAuteur||"?") + " a lié le dossier Drive « " + folder.getName() + " » aux documents de " + (p.nomPrenom||p.idEtu||"?"));
-    return createJsonResponse({ success: true, folderId: fid, folderUrl: url });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.emailAuteur||p.idAuteur||"?", p.vieScRole||"?", "Liaison dossier GED", "GED_ETU", p.idEtu, (p.emailAuteur||"?") + " a lié le dossier Drive « " + folder.getName() + " » aux documents de " + (p.nomPrenom||p.idEtu||"?"));
+    return createJsonResponse_({ success: true, folderId: fid, folderUrl: url });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGedUploadStudentDoc(p, ss) {
+function handleGedUploadStudentDoc_(p, ss) {
   try {
-    if (!p.base64Data || !p.fileName || !p.mimeType) return createJsonResponse({ success: false, message: "Paramètres manquants." });
-    var ws = getOrCreateGedEtuSheet(ss);
+    if (!p.base64Data || !p.fileName || !p.mimeType) return createJsonResponse_({ success: false, message: "Paramètres manquants." });
+    var ws = getOrCreateGedEtuSheet_(ss);
     var data = ws.getDataRange().getValues();
     var folderId = null;
     for (var i = 1; i < data.length; i++) {
@@ -10518,7 +10528,7 @@ function handleGedUploadStudentDoc(p, ss) {
     if (!folderId) {
       // Pas encore de dossier lié : sous-dossier « GED CRM NOM Prénom » du dossier d'origine s'il existe, sinon dossier dans la GED (pilotage.gs)
       var nomE = "", prenomE = "";
-      try { var dEt = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(); for (var q = 1; q < dEt.length; q++) if (String(dEt[q][0]).trim() === String(p.idEtu)) { nomE = String(dEt[q][2] || "").trim(); prenomE = String(dEt[q][3] || "").trim(); break; } } catch (eE) {}
+      try { var dEt = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(); for (var q = 1; q < dEt.length; q++) if (String(dEt[q][0]).trim() === String(p.idEtu)) { nomE = String(dEt[q][2] || "").trim(); prenomE = String(dEt[q][3] || "").trim(); break; } } catch (eE) {}
       folderId = _gedDossierCrm_(ss, p.idEtu, nomE || p.nomPrenom || p.idEtu, prenomE).getId();
     }
     var folder = DriveApp.getFolderById(folderId);
@@ -10526,14 +10536,14 @@ function handleGedUploadStudentDoc(p, ss) {
     var file = folder.createFile(blob);
     var nomEtu = p.nomPrenom || p.idEtu || "?";
     var auteurLog = p.emailAuteur || p.idAuteur || "?";
-    logAction(auteurLog, p.vieScRole||p.roleAuteur||"?", "Dépôt document", "GED_ETU", p.idEtu, auteurLog + " a déposé « " + p.fileName + " » dans les documents de " + nomEtu);
-    return createJsonResponse({ success: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(auteurLog, p.vieScRole||p.roleAuteur||"?", "Dépôt document", "GED_ETU", p.idEtu, auteurLog + " a déposé « " + p.fileName + " » dans les documents de " + nomEtu);
+    return createJsonResponse_({ success: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGedAutoScanStudents(p, ss) {
+function handleGedAutoScanStudents_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var root = DriveApp.getFolderById(GED_ETU_ROOT_ID);
     var items = [];
     var subs = root.getFolders();
@@ -10542,11 +10552,11 @@ function handleGedAutoScanStudents(p, ss) {
     var fils = root.getFiles();
     while (fils.hasNext()) { var ff=fils.next(); if(ff.getMimeType()==='application/vnd.google-apps.shortcut') items.push({ name:ff.getName(), id:ff.getId(), url:ff.getUrl(), isShortcut:true }); }
 
-    var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     var students = [];
     for (var i = 1; i < dE.length; i++) { if(dE[i][0]) students.push({ id:String(dE[i][0]), nom:String(dE[i][2]||""), prenom:String(dE[i][3]||"") }); }
 
-    var ws = getOrCreateGedEtuSheet(ss);
+    var ws = getOrCreateGedEtuSheet_(ss);
     var gedData = ws.getDataRange().getValues();
     var linkedMap = {};
     for (var k = 1; k < gedData.length; k++) if (gedData[k][0]) linkedMap[String(gedData[k][0])] = String(gedData[k][2]||"");
@@ -10568,15 +10578,15 @@ function handleGedAutoScanStudents(p, ss) {
         linkedMap[stu.id] = item.id; matched++;
       }
     });
-    return createJsonResponse({ success:true, total:items.length, matched:matched });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, total:items.length, matched:matched });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 /**
  * Recherche les dossiers Drive correspondant à un étudiant dans GED_SCAN_ROOT_ID (tous niveaux, BFS).
  * Retourne les candidats sans lier — la liaison est confirmée manuellement via gedLinkStudentFolder.
  */
-function handleGedScanForStudent(p, ss) {
+function handleGedScanForStudent_(p, ss) {
   try {
     var idEtu  = String(p.idEtu  || "").trim();
     var nom    = String(p.nom    || "").trim();
@@ -10584,7 +10594,7 @@ function handleGedScanForStudent(p, ss) {
 
     // Récupère nom/prénom depuis ETUDIANTS si non fournis
     if (idEtu && (!nom || !prenom)) {
-      var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+      var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
       for (var i = 1; i < dE.length; i++) {
         if (String(dE[i][0]).trim() === idEtu) {
           nom    = String(dE[i][2] || "").trim();
@@ -10593,7 +10603,7 @@ function handleGedScanForStudent(p, ss) {
         }
       }
     }
-    if (!nom && !prenom) return createJsonResponse({ success: false, message: "Nom étudiant introuvable." });
+    if (!nom && !prenom) return createJsonResponse_({ success: false, message: "Nom étudiant introuvable." });
 
     // Normalisation : minuscules, suppression accents (Unicode range correct), espaces normalisés
     function norm(s) {
@@ -10688,48 +10698,48 @@ function handleGedScanForStudent(p, ss) {
       } catch(eChild) {}
     }
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true, candidates: candidates,
       nom: nom, prenom: prenom,
       inspected: inspected, truncated: truncated,
       scanRoots: ["Candidatures", "Dossiers étudiants"]
     });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // VIE SCOLAIRE — QUALIOPI
 // ==========================================
 
-// handleGetQualiopiPreuves : déplacée dans qualiopi.gs
-// handleSaveQualiopiPreuve : déplacée dans qualiopi.gs
-// handleDeleteQualiopiPreuve : déplacée dans qualiopi.gs
+// handleGetQualiopiPreuves_ : déplacée dans qualiopi.gs
+// handleSaveQualiopiPreuve_ : déplacée dans qualiopi.gs
+// handleDeleteQualiopiPreuve_ : déplacée dans qualiopi.gs
 // ==========================================
 // VIE SCOLAIRE — NOTES EN MASSE & RELEVÉ
 // ==========================================
 
-function normMatiere(s) {
+function normMatiere_(s) {
   var m = String(s||'').trim().match(/^(UE\s*\d+[a-zA-Z]*)/i);
   return m ? m[1].toLowerCase().replace(/\s+/g,'') : String(s||'').trim().toLowerCase();
 }
 
 /**
  * À exécuter UNE SEULE FOIS depuis l'éditeur Apps Script (après avoir, si besoin,
- * ajusté les intitulés dans Referentiel_matieres — ex: seederReferentielMatieres()).
+ * ajusté les intitulés dans Referentiel_matieres — ex: seederReferentielMatieres_()).
  *
  * Réécrit, dans NOTES_EXAMENS, l'intitulé de chaque note DCG/DSCG (ex: "UE 1",
  * "UE 1 - Introduction au droit"...) pour qu'il corresponde EXACTEMENT à l'intitulé
  * canonique actuellement défini dans Referentiel_matieres pour ce numéro d'UE
  * (ex: "UE 1 - Fondamentaux du droit"). Le rapprochement UE par UE est déjà robuste
- * aux variantes de titre (normMatiere/matKey ne regardent que le numéro d'UE), donc
+ * aux variantes de titre (normMatiere_/matKey ne regardent que le numéro d'UE), donc
  * ceci n'affecte ni les moyennes ni les mises à jour — c'est un nettoyage cosmétique
  * pour un affichage et des exports homogènes.
  * Ne fusionne pas les doublons éventuels (deux lignes pour la même UE/année) :
  * ceux-ci sont juste signalés dans le Logger pour vérification manuelle.
  */
-function harmoniserMatieresNotesExamens() {
+function harmoniserMatieresNotesExamens_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const wsRef = getSheetSafe(ss, "Referentiel_matieres");
+  const wsRef = getSheetSafe_(ss, "Referentiel_matieres");
   const dataRef = wsRef.getDataRange().getValues();
   // Table de correspondance "dcg|ue1" -> "UE 1 - Fondamentaux du droit"
   const canon = {};
@@ -10737,11 +10747,11 @@ function harmoniserMatieresNotesExamens() {
     const diplome = String(dataRef[i][0]||"").trim().toLowerCase();
     if (diplome !== "dcg" && diplome !== "dscg") continue;
     const label = String(dataRef[i][1]||"").trim();
-    const key = diplome + "|" + normMatiere(label);
+    const key = diplome + "|" + normMatiere_(label);
     canon[key] = label;
   }
 
-  const ws = getSheetSafe(ss, "NOTES_EXAMENS");
+  const ws = getSheetSafe_(ss, "NOTES_EXAMENS");
   const data = ws.getDataRange().getValues();
   const seen = {}; // "idEtu|annee|ue1" -> nb occurrences (détection doublons)
   let nbRenamed = 0;
@@ -10754,7 +10764,7 @@ function harmoniserMatieresNotesExamens() {
     const isDSCG = /dscg/i.test(classeStr);
     if (!isDCG && !isDSCG) continue;
     const diplome = isDSCG ? "dscg" : "dcg";
-    const kue = normMatiere(row[5]);
+    const kue = normMatiere_(row[5]);
     const canonLabel = canon[diplome + "|" + kue];
     if (canonLabel && String(row[5]).trim() !== canonLabel) {
       newMatiereCol[i][0] = canonLabel;
@@ -10783,8 +10793,8 @@ function harmoniserMatieresNotesExamens() {
 // ré-import accidentel plutôt que d'un vrai redoublement (où la note change généralement).
 // ==========================================
 
-function _detecterDoublonsNotesDCG(ss) {
-  const ws = getSheetSafe(ss, "NOTES_EXAMENS");
+function _detecterDoublonsNotesDCG_(ss) {
+  const ws = getSheetSafe_(ss, "NOTES_EXAMENS");
   const data = ws.getDataRange().getValues();
   const groups = {}; // "idEtu|ue1" -> [{rowIndex, id, nomPrenom, annee, note, matiere}, ...]
   for (let i = 1; i < data.length; i++) {
@@ -10798,7 +10808,7 @@ function _detecterDoublonsNotesDCG(ss) {
     const noteNum = parseFloat(rawNote);
     if (isNaN(noteNum)) continue;
     const idEtu = String(row[1]||"").trim();
-    const key = idEtu + "|" + normMatiere(row[5]);
+    const key = idEtu + "|" + normMatiere_(row[5]);
     if (!groups[key]) groups[key] = [];
     groups[key].push({ rowIndex: i, id: String(row[0]), nomPrenom: String(row[2]||""),
       annee: String(row[4]||"").trim(), note: noteNum, matiere: String(row[5]||"") });
@@ -10830,11 +10840,11 @@ function _detecterDoublonsNotesDCG(ss) {
 /**
  * ÉTAPE 1 — À exécuter depuis l'éditeur Apps Script. N'écrit rien, journalise seulement
  * (Affichage > Journaux d'exécution) le détail des doublons trouvés, pour vérification avant
- * suppression via nettoyerDoublonsNotesDCG().
+ * suppression via nettoyerDoublonsNotesDCG_().
  */
-function auditDoublonsNotesDCG() {
+function auditDoublonsNotesDCG_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const doublons = _detecterDoublonsNotesDCG(ss);
+  const doublons = _detecterDoublonsNotesDCG_(ss);
   if (!doublons.length) { Logger.log("Aucun doublon détecté."); return; }
   Logger.log(doublons.length + " doublon(s) détecté(s) — même UE, même note, années différentes :");
   doublons.forEach(function(d) {
@@ -10845,15 +10855,15 @@ function auditDoublonsNotesDCG() {
 }
 
 /**
- * ÉTAPE 2 — À exécuter APRÈS avoir vérifié le résultat de auditDoublonsNotesDCG(). Supprime les
+ * ÉTAPE 2 — À exécuter APRÈS avoir vérifié le résultat de auditDoublonsNotesDCG_(). Supprime les
  * doublons identifiés en ne conservant que la ligne de l'année la plus ancienne pour chaque
  * couple (étudiant, UE, note).
  */
-function nettoyerDoublonsNotesDCG() {
+function nettoyerDoublonsNotesDCG_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const doublons = _detecterDoublonsNotesDCG(ss);
+  const doublons = _detecterDoublonsNotesDCG_(ss);
   if (!doublons.length) { Logger.log("Aucun doublon détecté — rien à supprimer."); return; }
-  const ws = getSheetSafe(ss, "NOTES_EXAMENS");
+  const ws = getSheetSafe_(ss, "NOTES_EXAMENS");
   const rowsToDelete = [];
   doublons.forEach(function(d) { d.toDelete.forEach(function(x){ rowsToDelete.push(x.rowIndex + 1); }); });
   const uniqueRows = rowsToDelete.filter(function(r, idx, arr){ return arr.indexOf(r) === idx; })
@@ -10862,11 +10872,11 @@ function nettoyerDoublonsNotesDCG() {
   Logger.log(uniqueRows.length + " ligne(s) supprimée(s) (" + doublons.length + " doublon(s) nettoyé(s), plus ancienne année conservée à chaque fois).");
 }
 
-function handleSaveNotesBulk(p, ss) {
+function handleSaveNotesBulk_(p, ss) {
   try {
     if (!['Super-admin','Pédagogie','Administratif'].includes(p.vieScRole))
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    const ws   = getSheetSafe(ss, "NOTES_EXAMENS");
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    const ws   = getSheetSafe_(ss, "NOTES_EXAMENS");
     const data = ws.getDataRange().getValues();
     const notes = p.notes || [];
     const toDeleteIds = p.toDelete || [];
@@ -10884,7 +10894,7 @@ function handleSaveNotesBulk(p, ss) {
       for (let i = 1; i < data.length; i++) {
         if (String(data[i][1]) !== String(p.idEtu)) continue;
         if (String(data[i][4]).trim() !== String(p.annee).trim()) continue;
-        if (normMatiere(data[i][5]) !== normMatiere(n.matiere)) continue;
+        if (normMatiere_(data[i][5]) !== normMatiere_(n.matiere)) continue;
         ws.getRange(i+1,7).setValue(note);
         ws.getRange(i+1,8).setValue(coeff);
         ws.getRange(i+1,9).setValue(isNE ? 0 : points);
@@ -10915,22 +10925,22 @@ function handleSaveNotesBulk(p, ss) {
       rowsToDelete.sort((a, b) => b - a).forEach(r => { ws.deleteRow(r); nbDelete++; });
     }
 
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
       "Saisie notes: "+p.nomPrenom+" — "+p.annee+" — "+nbInsert+" créées, "+nbUpdate+" maj, "+nbDelete+" supp.");
-    return createJsonResponse({ success: true, nbInsert, nbUpdate, nbDelete });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nbInsert, nbUpdate, nbDelete });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Correction "après la saisie" : rectifie la classe déjà enregistrée sur les notes existantes
 // d'un étudiant pour une année précise (sans toucher aux autres années — un même étudiant DCG
 // peut légitimement avoir une classe différente d'une année sur l'autre : DCG1 puis DCG2...).
-function handleUpdateNotesClasse(p, ss) {
+function handleUpdateNotesClasse_(p, ss) {
   try {
     if (!['Super-admin','Pédagogie','Administratif'].includes(p.vieScRole))
-      return createJsonResponse({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
     if (!p.idEtu || !p.annee || !p.classe)
-      return createJsonResponse({ success: false, message: "Paramètres manquants." });
-    const ws = getSheetSafe(ss, "NOTES_EXAMENS");
+      return createJsonResponse_({ success: false, message: "Paramètres manquants." });
+    const ws = getSheetSafe_(ss, "NOTES_EXAMENS");
     const data = ws.getDataRange().getValues();
     let nb = 0;
     for (let i = 1; i < data.length; i++) {
@@ -10939,10 +10949,10 @@ function handleUpdateNotesClasse(p, ss) {
       ws.getRange(i+1, 4).setValue(p.classe);
       nb++;
     }
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
       "Correction classe (" + p.annee + ") → " + p.classe + " — " + nb + " ligne(s)");
-    return createJsonResponse({ success: true, nb: nb });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nb: nb });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -10951,9 +10961,9 @@ function handleUpdateNotesClasse(p, ss) {
 // cours de régularisation...) sans toucher à ses notes ni à son résultat.
 // ==========================================
 
-function _getStatsExclusionsSheet(ss) {
+function _getStatsExclusionsSheet_(ss) {
   var ws;
-  try { ws = getSheetSafe(ss, "NOTES_STATS_EXCLUSIONS"); }
+  try { ws = getSheetSafe_(ss, "NOTES_STATS_EXCLUSIONS"); }
   catch (e) {
     ws = ss.insertSheet("NOTES_STATS_EXCLUSIONS");
     ws.appendRow(["idEtu","diplome","annee","exclu","commentaire","dateModif","auteur"]);
@@ -10962,9 +10972,9 @@ function _getStatsExclusionsSheet(ss) {
   return ws;
 }
 
-function handleGetStatsExclusions(p, ss) {
+function handleGetStatsExclusions_(p, ss) {
   try {
-    const ws = _getStatsExclusionsSheet(ss);
+    const ws = _getStatsExclusionsSheet_(ss);
     const data = ws.getDataRange().getValues();
     const list = [];
     for (let i = 1; i < data.length; i++) {
@@ -10972,17 +10982,17 @@ function handleGetStatsExclusions(p, ss) {
       list.push({ idEtu: String(data[i][0]), diplome: String(data[i][1]||""), annee: String(data[i][2]||""),
         exclu: String(data[i][3]||"").toUpperCase()==="OUI", commentaire: String(data[i][4]||"") });
     }
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveStatsExclusion(p, ss) {
+function handleSaveStatsExclusion_(p, ss) {
   try {
     if (!['Super-admin','Pédagogie','Administratif'].includes(p.vieScRole))
-      return createJsonResponse({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
     if (!p.idEtu || !p.diplome || !p.annee)
-      return createJsonResponse({ success: false, message: "Paramètres manquants." });
-    const ws = _getStatsExclusionsSheet(ss);
+      return createJsonResponse_({ success: false, message: "Paramètres manquants." });
+    const ws = _getStatsExclusionsSheet_(ss);
     const data = ws.getDataRange().getValues();
     const dateStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
     const exclu = p.exclu ? "OUI" : "NON";
@@ -10990,27 +11000,27 @@ function handleSaveStatsExclusion(p, ss) {
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim()===String(p.idEtu).trim() && String(data[i][1])===String(p.diplome) && String(data[i][2])===String(p.annee)) {
         // Ligne devenue inutile (non exclu + pas de commentaire) : on la supprime pour garder la feuille propre
-        if (exclu==="NON" && !commentaire.trim()) { ws.deleteRow(i+1); return createJsonResponse({ success:true }); }
+        if (exclu==="NON" && !commentaire.trim()) { ws.deleteRow(i+1); return createJsonResponse_({ success:true }); }
         ws.getRange(i+1,4,1,4).setValues([[exclu, commentaire, dateStr, p.emailAuteur||"?"]]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    if (exclu==="NON" && !commentaire.trim()) return createJsonResponse({ success: true }); // rien à créer
+    if (exclu==="NON" && !commentaire.trim()) return createJsonResponse_({ success: true }); // rien à créer
     ws.appendRow([p.idEtu, p.diplome, p.annee, exclu, commentaire, dateStr, p.emailAuteur||"?"]);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Modification", "Vie scolaire", p.idEtu,
       "Exclusion stats (" + p.diplome + " " + p.annee + ") : " + exclu + (commentaire?" — "+commentaire:""));
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 const RELEVE_ROOT_ID = "1UGf647KDLmzbn8uZPn8xLnzxmchFAgl-";
 
-function handleUploadReleveNote(p, ss) {
+function handleUploadReleveNote_(p, ss) {
   try {
     if (!['Super-admin','Pédagogie','Administratif'].includes(p.vieScRole))
-      return createJsonResponse({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
     if (!p.base64Data || !p.fileName || !p.mimeType)
-      return createJsonResponse({ success: false, message: "Paramètres manquants." });
+      return createJsonResponse_({ success: false, message: "Paramètres manquants." });
     // Trouver/créer le sous-dossier [Diplôme]
     const root    = DriveApp.getFolderById(RELEVE_ROOT_ID);
     const diplome = (p.diplome || "Autres").replace(/[\\/:*?"<>|]/g, '_');
@@ -11032,21 +11042,21 @@ function handleUploadReleveNote(p, ss) {
     const blob  = Utilities.newBlob(Utilities.base64Decode(p.base64Data), p.mimeType, newName);
     const file  = annFolder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création","Vie scolaire",file.getId(),"Relevé de notes: "+newName);
+    logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création","Vie scolaire",file.getId(),"Relevé de notes: "+newName);
     // Persistance du relevé en base (feuille RELEVES_NOTES)
     try {
-      let wsR; try { wsR = getSheetSafe(ss, "RELEVES_NOTES"); } catch(e2) { wsR = ss.insertSheet("RELEVES_NOTES"); wsR.appendRow(["id","idEtu","nomPrenom","annee","diplome","classe","fileName","fileUrl","fileId","dateUpload"]); }
+      let wsR; try { wsR = getSheetSafe_(ss, "RELEVES_NOTES"); } catch(e2) { wsR = ss.insertSheet("RELEVES_NOTES"); wsR.appendRow(["id","idEtu","nomPrenom","annee","diplome","classe","fileName","fileUrl","fileId","dateUpload"]); }
       const dateStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
       const rid = "REL-" + new Date().getTime();
       wsR.appendRow([rid, p.idEtu||"", p.nomPrenom||"", p.annee||"", p.diplome||"", p.classe||"", newName, file.getUrl(), file.getId(), dateStr]);
     } catch(e2) { Logger.log("RELEVES_NOTES non maj : " + e2); }
-    return createJsonResponse({ success: true, id: file.getId(), url: file.getUrl(), name: newName });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: file.getId(), url: file.getUrl(), name: newName });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleGetReleveNotes(p, ss) {
+function handleGetReleveNotes_(p, ss) {
   try {
-    let ws; try { ws = getSheetSafe(ss, "RELEVES_NOTES"); } catch(e) { return createJsonResponse({ success: true, data: [] }); }
+    let ws; try { ws = getSheetSafe_(ss, "RELEVES_NOTES"); } catch(e) { return createJsonResponse_({ success: true, data: [] }); }
     const data = ws.getDataRange().getValues();
     const list = [];
     for (let i = 1; i < data.length; i++) {
@@ -11062,16 +11072,16 @@ function handleGetReleveNotes(p, ss) {
         fileName: String(data[i][6]), fileUrl: String(data[i][7]), fileId: String(data[i][8]),
         dateUpload: String(data[i][9]) });
     }
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteReleveNote(p, ss) {
+function handleDeleteReleveNote_(p, ss) {
   try {
     if (!['Super-admin','Pédagogie','Administratif'].includes(p.vieScRole))
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    if (!p.id) return createJsonResponse({ success: false, message: "Identifiant manquant." });
-    const ws = getSheetSafe(ss, "RELEVES_NOTES");
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    if (!p.id) return createJsonResponse_({ success: false, message: "Identifiant manquant." });
+    const ws = getSheetSafe_(ss, "RELEVES_NOTES");
     const data = ws.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][0]) !== String(p.id)) continue;
@@ -11079,18 +11089,18 @@ function handleDeleteReleveNote(p, ss) {
       const fileName = String(data[i][6]||"");
       if (fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch(eDrive) {} }
       ws.deleteRow(i+1);
-      logAction(p.emailAuteur||"?", p.vieScRole||"?", "Suppression", "Vie scolaire", p.id, "Relevé supprimé : " + fileName);
-      return createJsonResponse({ success: true });
+      logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Suppression", "Vie scolaire", p.id, "Relevé supprimé : " + fileName);
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Relevé introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Relevé introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // VIE SCOLAIRE — PERSONNEL LIST (GED DROITS)
 // ==========================================
 
-function handleGetPersonnelList(p, ss) {
+function handleGetPersonnelList_(p, ss) {
   try {
     const data = getPersonnelDataCached_(ss);
     const list = [];
@@ -11101,8 +11111,8 @@ function handleGetPersonnelList(p, ss) {
       const nom   = String(data[i][2]||"")+" "+String(data[i][1]||"");
       list.push({ ref: String(data[i][0]), nom: nom.trim(), email: email, role: String(data[i][5]||"") });
     }
-    return createJsonResponse({ success: true, data: list });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: list });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -11111,8 +11121,8 @@ function handleGetPersonnelList(p, ss) {
 
 const QUALIOPI_ROOT_ID = "1Byn9V9FX1N0enndO1CnI8DnIlnu-YoKl";
 
-// handleUploadQualiopiFile : déplacée dans qualiopi.gs
-// handleGetQualiopiDossierUrl : déplacée dans qualiopi.gs
+// handleUploadQualiopiFile_ : déplacée dans qualiopi.gs
+// handleGetQualiopiDossierUrl_ : déplacée dans qualiopi.gs
 // ==========================================
 // VIE SCOLAIRE — QUALIOPI : ENQUÊTE FORMATEURS (Indicateurs 14 & 17)
 // Chaque formateur en poste dispose d'un code anonyme fixe (colonne 14 de
@@ -11123,11 +11133,11 @@ const QUALIOPI_ROOT_ID = "1Byn9V9FX1N0enndO1CnI8DnIlnu-YoKl";
 // les statistiques agrégées.
 // ==========================================
 
-function _getFormateursSheet(ss) {
-  try { return getSheetSafe(ss, "Adultes"); } catch(e) { return getSheetSafe(ss, "FORMATEURS"); }
+function _getFormateursSheet_(ss) {
+  try { return getSheetSafe_(ss, "Adultes"); } catch(e) { return getSheetSafe_(ss, "FORMATEURS"); }
 }
 
-function _genCodeFormateur(existingCodes) {
+function _genCodeFormateur_(existingCodes) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans caractères ambigus (0/O, 1/I)
   let code;
   do {
@@ -11138,9 +11148,9 @@ function _genCodeFormateur(existingCodes) {
   return code;
 }
 
-function _findFormateurByCode(ss, code) {
+function _findFormateurByCode_(ss, code) {
   if (!code) return null;
-  const ws = _getFormateursSheet(ss);
+  const ws = _getFormateursSheet_(ss);
   const data = ws.getDataRange().getValues();
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][13] || "").trim() === String(code).trim()) {
@@ -11156,16 +11166,16 @@ function _findFormateurByCode(ss, code) {
  * (Les codes se génèrent aussi automatiquement à la volée sur les nouveaux
  * formateurs et lors de la génération des liens d'envoi.)
  */
-function seedCodesAnonymesFormateurs() {
+function seedCodesAnonymesFormateurs_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const ws = _getFormateursSheet(ss);
+  const ws = _getFormateursSheet_(ss);
   const data = ws.getDataRange().getValues();
   const existing = new Set();
   for (let i = 1; i < data.length; i++) if (data[i][13]) existing.add(String(data[i][13]));
   let nb = 0;
   for (let j = 1; j < data.length; j++) {
     if (!data[j][0] || data[j][13]) continue;
-    ws.getRange(j + 1, 14).setValue(_genCodeFormateur(existing));
+    ws.getRange(j + 1, 14).setValue(_genCodeFormateur_(existing));
     nb++;
   }
   Logger.log(nb + " code(s) anonyme(s) attribué(s).");
@@ -11178,12 +11188,13 @@ function seedCodesAnonymesFormateurs() {
  */
 function submitQuestionnaireQualiopi(json) {
   try {
-    const p  = JSON.parse(json);
+    const p  = _sansBalises_(JSON.parse(json));
+    if (String(json).length > 40000) throw new Error("Réponse trop longue.");
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const formateur = _findFormateurByCode(ss, p.code);
+    const formateur = _findFormateurByCode_(ss, p.code);
     if (!formateur) throw new Error("Lien invalide ou expiré.");
     let ws;
-    try { ws = getSheetSafe(ss, "QUESTIONNAIRES_QUALIOPI"); }
+    try { ws = getSheetSafe_(ss, "QUESTIONNAIRES_QUALIOPI"); }
     catch (e) {
       ws = ss.insertSheet("QUESTIONNAIRES_QUALIOPI");
       ws.appendRow(["id","code","dateReponse","reponsesJson"]);
@@ -11200,11 +11211,11 @@ function submitQuestionnaireQualiopi(json) {
 
 // Traitement statistique automatique : moyenne par question (clés numériques,
 // ex. q14_1) et regroupement des commentaires libres (clés textuelles).
-function handleGetQuestionnaireQualiopiStats(p, ss) {
+function handleGetQuestionnaireQualiopiStats_(p, ss) {
   try {
-    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse({ success:false, message:"Accès refusé." });
-    let ws; try { ws = getSheetSafe(ss, "QUESTIONNAIRES_QUALIOPI"); }
-    catch(e) { return createJsonResponse({ success:true, data:{ nbReponses:0, stats:{}, comments:{} } }); }
+    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse_({ success:false, message:"Accès refusé." });
+    let ws; try { ws = getSheetSafe_(ss, "QUESTIONNAIRES_QUALIOPI"); }
+    catch(e) { return createJsonResponse_({ success:true, data:{ nbReponses:0, stats:{}, comments:{} } }); }
     const data = ws.getDataRange().getValues();
     const stats = {}, comments = {};
     let nbReponses = 0;
@@ -11225,19 +11236,19 @@ function handleGetQuestionnaireQualiopiStats(p, ss) {
     }
     const avgStats = {};
     Object.keys(stats).forEach(function(k) { avgStats[k] = { avg: Math.round((stats[k].sum/stats[k].n)*100)/100, n: stats[k].n }; });
-    return createJsonResponse({ success:true, data:{ nbReponses: nbReponses, stats: avgStats, comments: comments } });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, data:{ nbReponses: nbReponses, stats: avgStats, comments: comments } });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // Suivi nominatif (interne) : qui a répondu, pour relance des formateurs silencieux.
-function handleGetQuestionnaireQualiopiSuivi(p, ss) {
+function handleGetQuestionnaireQualiopiSuivi_(p, ss) {
   try {
-    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse({ success:false, message:"Accès refusé." });
-    const wsP = _getFormateursSheet(ss);
+    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse_({ success:false, message:"Accès refusé." });
+    const wsP = _getFormateursSheet_(ss);
     const dataP = wsP.getDataRange().getValues();
     const repondants = {};
     try {
-      const wsQ = getSheetSafe(ss, "QUESTIONNAIRES_QUALIOPI");
+      const wsQ = getSheetSafe_(ss, "QUESTIONNAIRES_QUALIOPI");
       const dataQ = wsQ.getDataRange().getValues();
       for (let i = 1; i < dataQ.length; i++) { if (dataQ[i][0]) repondants[String(dataQ[i][1])] = String(dataQ[i][2]); }
     } catch(e2) {}
@@ -11254,15 +11265,15 @@ function handleGetQuestionnaireQualiopiSuivi(p, ss) {
         aRepondu: !!repondants[code], dateReponse: repondants[code]||""
       });
     }
-    return createJsonResponse({ success:true, data:list });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, data:list });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // Génère (et attribue si besoin) les liens individuels à copier dans le mail manuel.
-function handleGetQuestionnaireLinks(p, ss) {
+function handleGetQuestionnaireLinks_(p, ss) {
   try {
-    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse({ success:false, message:"Accès refusé." });
-    const wsP = _getFormateursSheet(ss);
+    if (!['Super-admin','Pédagogie'].includes(p.vieScRole)) return createJsonResponse_({ success:false, message:"Accès refusé." });
+    const wsP = _getFormateursSheet_(ss);
     const dataP = wsP.getDataRange().getValues();
     const existing = new Set();
     for (let k = 1; k < dataP.length; k++) if (dataP[k][13]) existing.add(String(dataP[k][13]));
@@ -11273,15 +11284,15 @@ function handleGetQuestionnaireLinks(p, ss) {
       if (String(dataP[j][12]||"").trim().toUpperCase() !== "OUI") continue;
       if (String(dataP[j][10]||"").trim() !== "") continue;
       let code = String(dataP[j][13]||"");
-      if (!code) { code = _genCodeFormateur(existing); wsP.getRange(j+1, 14).setValue(code); }
+      if (!code) { code = _genCodeFormateur_(existing); wsP.getRange(j+1, 14).setValue(code); }
       list.push({
         nom: String(dataP[j][1]||""), prenom: String(dataP[j][2]||""),
         email: String(dataP[j][4]||dataP[j][3]||""),
         lien: baseUrl + "?page=questionnaire&code=" + code
       });
     }
-    return createJsonResponse({ success:true, data:list });
-  } catch(e) { return createJsonResponse({ success:false, message:e.toString() }); }
+    return createJsonResponse_({ success:true, data:list });
+  } catch(e) { return createJsonResponse_({ success:false, message:e.toString() }); }
 }
 
 // ==========================================
@@ -11291,10 +11302,10 @@ function handleGetQuestionnaireLinks(p, ss) {
  * À exécuter UNE SEULE FOIS depuis l'éditeur Apps Script.
  * Initialise Referentiel_matieres avec BTS CG, DCG et DSCG.
  */
-function seederReferentielMatieres() {
+function seederReferentielMatieres_() {
   const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
   let ws;
-  try { ws = getSheetSafe(ss, "Referentiel_matieres"); }
+  try { ws = getSheetSafe_(ss, "Referentiel_matieres"); }
   catch(e) {
     ws = ss.insertSheet("Referentiel_matieres");
     ws.appendRow(["Diplome","Matiere","Type","Coefficient"]);
@@ -11343,19 +11354,19 @@ function seederReferentielMatieres() {
     ["DSCG","UE 8 - LV2",                                       "facultative",1],
   ];
   ws.getRange(2, 1, rows.length, 4).setValues(rows);
-  console.log("✅ seederReferentielMatieres : " + rows.length + " matières initialisées.");
+  console.log("✅ seederReferentielMatieres_ : " + rows.length + " matières initialisées.");
 }
 
 // ==========================================
 // PLANNING — MIGRATION TACHES → MISSIONS (semaine 25-30 mai 2026)
 // ==========================================
 
-function handleMigratePlanningWeek(p, ss) {
+function handleMigratePlanningWeek_(p, ss) {
   try {
-    if (p.vieScRole !== "Super-admin") return createJsonResponse({ success: false, message: "Accès refusé." });
-    var planWs   = getSheetSafe(ss, "PLANNING");
+    if (p.vieScRole !== "Super-admin") return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var planWs   = getSheetSafe_(ss, "PLANNING");
     var planData = planWs.getDataRange().getValues();
-    var mSheet   = getSheetSafe(ss, "MISSIONS");
+    var mSheet   = getSheetSafe_(ss, "MISSIONS");
     var nb = 0;
     for (var i = 1; i < planData.length; i++) {
       var dateDebut = String(planData[i][2]||"").trim();
@@ -11381,22 +11392,22 @@ function handleMigratePlanningWeek(p, ss) {
         "[Planning] " + String(planData[i][1]||"")
       ]);
       planWs.getRange(i+1, 13).setValue(mId);
-      logAction(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Missions", mId,
+      logAction_(p.emailAuteur||"?", p.vieScRole||"?", "Création", "Missions", mId,
         "Migration planning 25-30 mai : " + String(planData[i][1]||"").substring(0,60));
       nb++;
     }
-    return createJsonResponse({ success: true, nb: nb });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, nb: nb });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // TROPHEES — GET DATA
 // ==========================================
 
-function handleGetTropheeData(p, ss) {
+function handleGetTropheeData_(p, ss) {
   const emailUser  = String(p.emailUser  || "").trim().toLowerCase();
   const nomUser    = String(p.nomUser    || "").trim();
-  if (!emailUser) return createJsonResponse({ success: false, message: "emailUser manquant." });
+  if (!emailUser) return createJsonResponse_({ success: false, message: "emailUser manquant." });
 
   // Mise en cache 30s par utilisateur : cet endpoint relit 7 feuilles à chaque ouverture,
   // dont HISTORIQUE en entier — trop coûteux pour rester sans cache. Pas d'invalidation
@@ -11405,7 +11416,7 @@ function handleGetTropheeData(p, ss) {
   try {
     // --- 1. Lire HISTORIQUE et compter par catégorie ---
     var histWs, histData;
-    try { histWs = getSheetSafe(ss, "HISTORIQUE"); histData = histWs.getDataRange().getValues(); }
+    try { histWs = getSheetSafe_(ss, "HISTORIQUE"); histData = histWs.getDataRange().getValues(); }
     catch(e) { histData = []; }
 
     const XP_MAP = {
@@ -11540,7 +11551,7 @@ function handleGetTropheeData(p, ss) {
     // --- 5. Lire feuille RECOMPENSE ---
     var trophees = [];
     try {
-      var recWs = getSheetSafe(ss, "RECOMPENSE");
+      var recWs = getSheetSafe_(ss, "RECOMPENSE");
       var recData = recWs.getDataRange().getValues();
       const CAT_NORM = {
         'Actions':'Actions','Offres':'Offres','Carnet de route':'CarnetRoute',
@@ -11610,7 +11621,7 @@ function handleGetTropheeData(p, ss) {
     // --- 7. Lire feuille PERSONNAGE ---
     var personnages = [];
     try {
-      var persoWs = getSheetSafe(ss, "PERSONNAGE");
+      var persoWs = getSheetSafe_(ss, "PERSONNAGE");
       var persoData = persoWs.getDataRange().getValues();
       for (var p2 = 1; p2 < persoData.length; p2++) {
         if (!persoData[p2][0] && !persoData[p2][1]) continue;
@@ -11658,13 +11669,13 @@ function handleGetTropheeData(p, ss) {
       try { suiviWs.getRange(suiviWs.getLastRow() + 1, 1, suiviToAppend.length, 3).setValues(suiviToAppend); } catch(eS) {}
     }
 
-    return createJsonResponse({
+    return createJsonResponse_({
       success: true,
       xpTotal: xpTotal, niveau: niveau, count: count,
       trophees: trophees, personnages: personnages,
       actionRows: actionRows, prefs: prefs, newUnlocks: newUnlocks
     });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -11712,11 +11723,11 @@ function getTropheeCatalogueV2_() {
 // TROPHEES — SAVE PREFS
 // ==========================================
 
-function handleSaveTropheePrefs(p, ss) {
+function handleSaveTropheePrefs_(p, ss) {
   try {
     const emailUser = String(p.emailUser || "").trim().toLowerCase();
-    if (!emailUser) return createJsonResponse({ success: false, message: "emailUser manquant." });
-    var persWs = getSheetSafe(ss, "Personnel");
+    if (!emailUser) return createJsonResponse_({ success: false, message: "emailUser manquant." });
+    var persWs = getSheetSafe_(ss, "Personnel");
     var persData = getPersonnelDataCached_(ss);
     try { CacheService.getScriptCache().remove('personnel_data_v1'); } catch(eC) {}
     bumpEntityCacheVersion_('trophee_data', emailUser);
@@ -11726,54 +11737,54 @@ function handleSaveTropheePrefs(p, ss) {
         if (p.field === 'pseudo')               persWs.getRange(row, 9).setValue(String(p.val||""));   // col I
         else if (p.field === 'personnageChoisi') persWs.getRange(row, 10).setValue(String(p.val||"")); // col J
         else if (p.field === 'emblemeChoisi')    persWs.getRange(row, 11).setValue(String(p.val||"")); // col K
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Utilisateur introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Utilisateur introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // TROPHEES — MARK VUS
 // ==========================================
 
-function handleMarkTropheesVus(p, ss) {
+function handleMarkTropheesVus_(p, ss) {
   try {
     const emailUser = String(p.emailUser || "").trim().toLowerCase();
-    if (!emailUser) return createJsonResponse({ success: false, message: "emailUser manquant." });
-    var persWs = getSheetSafe(ss, "Personnel");
+    if (!emailUser) return createJsonResponse_({ success: false, message: "emailUser manquant." });
+    var persWs = getSheetSafe_(ss, "Personnel");
     var persData = getPersonnelDataCached_(ss);
     for (var i = 1; i < persData.length; i++) {
       if (String(persData[i][6]||"").trim().toLowerCase() === emailUser) {
         persWs.getRange(i + 1, 12).setValue(new Date().toISOString()); // col L
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Utilisateur introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Utilisateur introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // ALTERNANTS — DÉTACHEMENT BIDIRECTIONNEL
 // ==========================================
 
-function handleDetachStudentFromEnterprise(p, ss) {
+function handleDetachStudentFromEnterprise_(p, ss) {
   try {
     var idEtu = String(p.idEtu || "").trim().toUpperCase();
-    var sheet = getSheetSafe(ss, "ETUDIANTS");
+    var sheet = getSheetSafe_(ss, "ETUDIANTS");
     var data = sheet.getDataRange().getValues();
     var rowIndex = -1;
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][0]).trim().toUpperCase() === idEtu) { rowIndex = i + 1; break; }
     }
-    if (rowIndex === -1) return createJsonResponse({ success: false, message: "Étudiant introuvable." });
+    if (rowIndex === -1) return createJsonResponse_({ success: false, message: "Étudiant introuvable." });
 
     var oldRow = data[rowIndex - 1];
     var oldIdEnt = String(oldRow[11] || "").trim();
     var oldNomEnt = String(oldRow[21] || "").trim();
-    if (!oldIdEnt) return createJsonResponse({ success: false, message: "Aucune entreprise liée à cet étudiant." });
+    if (!oldIdEnt) return createJsonResponse_({ success: false, message: "Aucune entreprise liée à cet étudiant." });
 
-    _saveAncienLien(ss, {
+    _saveAncienLien_(ss, {
       idEtu: idEtu,
       nom: String(oldRow[2]||""),
       prenom: String(oldRow[3]||""),
@@ -11789,25 +11800,25 @@ function handleDetachStudentFromEnterprise(p, ss) {
 
     var auteur = p.emailAuteur || p.idAuteur || "?";
     var nomEtu = String(oldRow[3]||"") + " " + String(oldRow[2]||"");
-    logAction(auteur, p.roleAuteur||"?", "Modification", "Dossier étudiant", idEtu,
+    logAction_(auteur, p.roleAuteur||"?", "Modification", "Dossier étudiant", idEtu,
       auteur + " a retiré l'entreprise « " + oldNomEnt + " » du dossier de " + nomEtu + " — Mouvement enregistré dans Anciens alternants");
-    logAction(auteur, p.roleAuteur||"?", "Création", "AncienAlternant", idEtu,
+    logAction_(auteur, p.roleAuteur||"?", "Création", "AncienAlternant", idEtu,
       nomEtu + " quitte « " + oldNomEnt + " » (retrait depuis dossier étudiant)");
     _invalidatePartnersCache_();
     _invalidatePartnerDetailsCache_(oldIdEnt);
     _invalidateStudentDetailsCache_(idEtu);
 
-    return createJsonResponse({ success: true, oldEntreprise: oldNomEnt, oldIdEnt: oldIdEnt, nomEtu: nomEtu });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, oldEntreprise: oldNomEnt, oldIdEnt: oldIdEnt, nomEtu: nomEtu });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // GED — NAVIGATION SOUS-DOSSIERS
 // ==========================================
 
-function handleGedGetSubfolder(p, ss) {
+function handleGedGetSubfolder_(p, ss) {
   try {
-    if (!p.folderId) return createJsonResponse({ success: false, message: "folderId manquant." });
+    if (!p.folderId) return createJsonResponse_({ success: false, message: "folderId manquant." });
     var folder = DriveApp.getFolderById(p.folderId);
     var files = [], fichesPos = _fpRegistreParFichier_(ss);
     var fils = folder.getFiles();
@@ -11822,21 +11833,21 @@ function handleGedGetSubfolder(p, ss) {
       var sf = subs.next();
       subfolders.push({ id: sf.getId(), name: sf.getName(), url: sf.getUrl() });
     }
-    return createJsonResponse({ success: true, folderName: folder.getName(), folderId: p.folderId, files: files, subfolders: subfolders });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, folderName: folder.getName(), folderId: p.folderId, files: files, subfolders: subfolders });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // SALLES & SIMULATIONS
 // ==========================================
 
-function _getSallesSheet(ss) {
+function _getSallesSheet_(ss) {
   var ws = ss.getSheetByName("Classe");
   if (!ws) throw new Error("Onglet 'Classe' introuvable.");
   return ws;
 }
 
-function _getSimulationsSheet(ss) {
+function _getSimulationsSheet_(ss) {
   var ws = ss.getSheetByName("Simulations");
   if (!ws) {
     ws = ss.insertSheet("Simulations");
@@ -11847,10 +11858,10 @@ function _getSimulationsSheet(ss) {
   return ws;
 }
 
-function _countStudentsByClasse(ss) {
+function _countStudentsByClasse_(ss) {
   var map = {};
   try {
-    var ws = getSheetSafe(ss, "ETUDIANTS");
+    var ws = getSheetSafe_(ss, "ETUDIANTS");
     var data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       var classe = String(data[i][14]||"").trim();
@@ -11862,11 +11873,11 @@ function _countStudentsByClasse(ss) {
   return map;
 }
 
-function handleGetSalles(p, ss) {
+function handleGetSalles_(p, ss) {
   try {
-    var ws = _getSallesSheet(ss);
+    var ws = _getSallesSheet_(ss);
     var data = ws.getDataRange().getValues();
-    var classeCount = _countStudentsByClasse(ss);
+    var classeCount = _countStudentsByClasse_(ss);
     var rows = [];
     for (var i = 1; i < data.length; i++) {
       var campus = String(data[i][0]||"").trim();
@@ -11888,17 +11899,17 @@ function handleGetSalles(p, ss) {
         _row: i + 1
       });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveSalle(p, ss) {
+function handleSaveSalle_(p, ss) {
   try {
     if (["Super-admin", "Pédagogie", "Administratif"].indexOf(String(p.vieScRole || "")) === -1)   // tous ceux qui ont accès aux Salles (déc. 2026)
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSallesSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSallesSheet_(ss);
     var data = ws.getDataRange().getValues();
-    var classeCount = _countStudentsByClasse(ss);
+    var classeCount = _countStudentsByClasse_(ss);
     var campus = String(p.campus||"").trim();
     var numsalle = String(p.numsalle||"").trim();
     var capacite = parseInt(p.capacite)||0;
@@ -11924,29 +11935,29 @@ function handleSaveSalle(p, ss) {
     if (!found) {
       ws.appendRow([campus, numsalle, capacite, classeDebut, effectifDebut, tauxDebut+'%', classeFin, effectifFin, tauxFin+'%', commentaire]);
     }
-    try { logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", found ? "Modification" : "Création", "Vie scolaire — Salles", campus + "||" + numsalle, "Salle " + numsalle + " (" + campus + ") : capacité " + capacite + " place(s)"); } catch (eL) {}
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    try { logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", found ? "Modification" : "Création", "Vie scolaire — Salles", campus + "||" + numsalle, "Salle " + numsalle + " (" + campus + ") : capacité " + capacite + " place(s)"); } catch (eL) {}
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteSalle(p, ss) {
+function handleDeleteSalle_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSallesSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSallesSheet_(ss);
     var data = ws.getDataRange().getValues();
     var parts = String(p.id||"").split("||");
     var campus = parts[0]||"", numsalle = parts[1]||"";
     for (var i = data.length - 1; i >= 1; i--) {
       if (String(data[i][0]||"").trim() === campus && String(data[i][1]||"").trim() === numsalle) {
-        ws.deleteRow(i+1); return createJsonResponse({ success: true });
+        ws.deleteRow(i+1); return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Salle introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Salle introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function _fmtDateStr(val) {
+function _fmtDateStr_(val) {
   if (!val) return "";
   if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");
   var s = String(val).trim();
@@ -11956,30 +11967,30 @@ function _fmtDateStr(val) {
   return s;
 }
 
-function handleGetSimulations(p, ss) {
+function handleGetSimulations_(p, ss) {
   try {
-    var ws = _getSimulationsSheet(ss);
+    var ws = _getSimulationsSheet_(ss);
     var data = ws.getDataRange().getValues();
     var rows = [];
     for (var i = 1; i < data.length; i++) {
       if (!data[i][0]) continue;
       rows.push({
         id: String(data[i][0]), titre: String(data[i][1]||""),
-        dateDebut: _fmtDateStr(data[i][2]),
-        dateFin: _fmtDateStr(data[i][3]),
+        dateDebut: _fmtDateStr_(data[i][2]),
+        dateFin: _fmtDateStr_(data[i][3]),
         data: String(data[i][4]||"{}"), savedAt: String(data[i][5]||"")
       });
     }
     rows.reverse();
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveSimulation(p, ss) {
+function handleSaveSimulation_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSimulationsSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSimulationsSheet_(ss);
     var data = ws.getDataRange().getValues();
     var now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
     var id = String(p.id||"").trim();
@@ -11987,44 +11998,44 @@ function handleSaveSimulation(p, ss) {
       for (var i = 1; i < data.length; i++) {
         if (String(data[i][0]) === id) {
           ws.getRange(i+1, 1, 1, 6).setValues([[id, p.titre||"", p.dateDebut||"", p.dateFin||"", p.data||"{}", now]]);
-          return createJsonResponse({ success: true, id: id });
+          return createJsonResponse_({ success: true, id: id });
         }
       }
     }
     id = "SIM-" + Date.now();
     ws.appendRow([id, p.titre||"", p.dateDebut||"", p.dateFin||"", p.data||"{}", now]);
-    return createJsonResponse({ success: true, id: id });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: id });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteSimulation(p, ss) {
+function handleDeleteSimulation_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSimulationsSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSimulationsSheet_(ss);
     var data = ws.getDataRange().getValues();
     for (var i = data.length - 1; i >= 1; i--) {
       if (String(data[i][0]) === String(p.id||"")) {
-        ws.deleteRow(i+1); return createJsonResponse({ success: true });
+        ws.deleteRow(i+1); return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Simulation introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Simulation introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // SUIVI EXB
 // ==========================================
 
-function _getSuiviEXBSheet(ss) {
+function _getSuiviEXBSheet_(ss) {
   var ws = ss.getSheetByName("SuiviEXB");
   if (!ws) throw new Error("Onglet 'SuiviEXB' introuvable.");
   return ws;
 }
 
-function handleGetSuiviEXB(p, ss) {
+function handleGetSuiviEXB_(p, ss) {
   try {
-    var ws = _getSuiviEXBSheet(ss);
+    var ws = _getSuiviEXBSheet_(ss);
     var data = ws.getDataRange().getValues();
     var rows = [];
     for (var i = 1; i < data.length; i++) {
@@ -12046,15 +12057,15 @@ function handleGetSuiviEXB(p, ss) {
         _row: i + 1
       });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveSuiviEXB(p, ss) {
+function handleSaveSuiviEXB_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSuiviEXBSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSuiviEXBSheet_(ss);
     var data = ws.getDataRange().getValues();
     var row = [
       String(p.refexb||""), String(p.classe||""), String(p.matiere||""), String(p.formateur||""),
@@ -12066,25 +12077,25 @@ function handleSaveSuiviEXB(p, ss) {
       var rowIdx = parseInt(idStr.slice(4));
       if (rowIdx >= 1 && rowIdx < data.length) {
         ws.getRange(rowIdx+1, 1, 1, 12).setValues([row]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
     ws.appendRow(row);
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Génération batch depuis le backend (lit ETUDIANTS directement → fiable même si front pas chargé)
-function handleCreateEXBBatchByTypo(p, ss) {
+function handleCreateEXBBatchByTypo_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
     var typo = String(p.typo || "").trim();
     var refexb = String(p.refexb || "").trim();
-    if (!typo || !refexb) return createJsonResponse({ success: false, message: "Paramètres manquants (typo, refexb)." });
+    if (!typo || !refexb) return createJsonResponse_({ success: false, message: "Paramètres manquants (typo, refexb)." });
 
     // Lire les entrées existantes pour éviter les doublons
-    var exbWs = _getSuiviEXBSheet(ss);
+    var exbWs = _getSuiviEXBSheet_(ss);
     var exbData = exbWs.getDataRange().getValues();
     var existing = new Set();
     for (var i = 1; i < exbData.length; i++) {
@@ -12098,7 +12109,7 @@ function handleCreateEXBBatchByTypo(p, ss) {
 
     if (typo === '1') {
       // ── BTS CG : lire les classes depuis ETUDIANTS ──────────────
-      var etuWs = getSheetSafe(ss, "ETUDIANTS");
+      var etuWs = getSheetSafe_(ss, "ETUDIANTS");
       var etuData = etuWs.getDataRange().getValues();
       var btsClasses = [];
       var btsSet = new Set();
@@ -12128,7 +12139,7 @@ function handleCreateEXBBatchByTypo(p, ss) {
 
     } else if (typo === '2') {
       // DSCG : classes depuis ETUDIANTS + matières refMatieres
-      var etuWs2 = getSheetSafe(ss, "ETUDIANTS");
+      var etuWs2 = getSheetSafe_(ss, "ETUDIANTS");
       var etuData2 = etuWs2.getDataRange().getValues();
       var dscgSet = new Set();
       for (var k2 = 1; k2 < etuData2.length; k2++) {
@@ -12146,7 +12157,7 @@ function handleCreateEXBBatchByTypo(p, ss) {
 
     } else if (typo === '3') {
       // Autres filières
-      var etuWs3 = getSheetSafe(ss, "ETUDIANTS");
+      var etuWs3 = getSheetSafe_(ss, "ETUDIANTS");
       var etuData3 = etuWs3.getDataRange().getValues();
       var otherSet = new Set();
       for (var k3 = 1; k3 < etuData3.length; k3++) {
@@ -12161,21 +12172,21 @@ function handleCreateEXBBatchByTypo(p, ss) {
       });
 
     } else {
-      return createJsonResponse({ success: false, message: "Typo inconnue : " + typo });
+      return createJsonResponse_({ success: false, message: "Typo inconnue : " + typo });
     }
 
-    if (!toCreate.length) return createJsonResponse({ success: true, created: 0, refexb: refexb });
+    if (!toCreate.length) return createJsonResponse_({ success: true, created: 0, refexb: refexb });
 
     toCreate.forEach(function(row) { exbWs.appendRow(row); });
-    return createJsonResponse({ success: true, created: toCreate.length, refexb: refexb });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, created: toCreate.length, refexb: refexb });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleCreateEXBBatch(p, ss) {
+function handleCreateEXBBatch_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSuiviEXBSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSuiviEXBSheet_(ss);
     var items = p.items || [];
     var created = 0;
     items.forEach(function(item) {
@@ -12184,14 +12195,14 @@ function handleCreateEXBBatch(p, ss) {
         "","","",""]);
       created++;
     });
-    return createJsonResponse({ success: true, created: created });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, created: created });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUploadEXBFile(p, ss) {
+function handleUploadEXBFile_(p, ss) {
   try {
     if (!p.base64Data || !p.fileName || !p.mimeType)
-      return createJsonResponse({ success: false, message: "Paramètres manquants." });
+      return createJsonResponse_({ success: false, message: "Paramètres manquants." });
     var blob = Utilities.newBlob(Utilities.base64Decode(p.base64Data), p.mimeType, p.fileName);
     var folder;
     if (p.folderId) {
@@ -12209,32 +12220,32 @@ function handleUploadEXBFile(p, ss) {
     }
     var file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    return createJsonResponse({ success: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: file.getId(), url: file.getUrl(), name: file.getName() });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteSuiviEXB(p, ss) {
+function handleDeleteSuiviEXB_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSuiviEXBSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSuiviEXBSheet_(ss);
     var data = ws.getDataRange().getValues();
     var idStr = String(p.id||"");
     if (idStr.startsWith("EXB-")) {
       var rowIdx = parseInt(idStr.slice(4));
       if (rowIdx >= 1 && rowIdx < data.length) {
-        ws.deleteRow(rowIdx+1); return createJsonResponse({ success: true });
+        ws.deleteRow(rowIdx+1); return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Entrée introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Entrée introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteEXBSession(p, ss) {
+function handleDeleteEXBSession_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin" && p.vieScRole !== "Pédagogie")
-      return createJsonResponse({ success: false, message: "Accès refusé." });
-    var ws = _getSuiviEXBSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès refusé." });
+    var ws = _getSuiviEXBSheet_(ss);
     var data = ws.getDataRange().getValues();
     var ids = Array.isArray(p.ids) ? p.ids.map(String) : [];
     // Extraire les index de lignes (tri décroissant pour supprimer sans décalage)
@@ -12247,25 +12258,25 @@ function handleDeleteEXBSession(p, ss) {
     });
     rowsToDelete.sort(function(a,b){return b-a;});
     rowsToDelete.forEach(function(row){ ws.deleteRow(row); });
-    return createJsonResponse({ success: true, deleted: rowsToDelete.length });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, deleted: rowsToDelete.length });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
 // MMOK — RÉSEAUX SOCIAUX
 // ==========================================
 
-function _getMMOKSheet(ss) {
+function _getMMOKSheet_(ss) {
   var ws = ss.getSheetByName("MMOK");
   if (!ws) throw new Error("Onglet 'MMOK' introuvable.");
   return ws;
 }
 
-function handleGetMMOK(p, ss) {
+function handleGetMMOK_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin")
-      return createJsonResponse({ success: false, message: "Accès Super-admin requis." });
-    var ws = _getMMOKSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès Super-admin requis." });
+    var ws = _getMMOKSheet_(ss);
     var data = ws.getDataRange().getValues();
     var rows = [];
     for (var i = 1; i < data.length; i++) {
@@ -12287,15 +12298,15 @@ function handleGetMMOK(p, ss) {
         _row: i + 1
       });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveMMOK(p, ss) {
+function handleSaveMMOK_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin")
-      return createJsonResponse({ success: false, message: "Accès Super-admin requis." });
-    var ws = _getMMOKSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès Super-admin requis." });
+    var ws = _getMMOKSheet_(ss);
     var data = ws.getDataRange().getValues();
     var refpost = String(p.refpost||"").trim() || ("MMOK-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd-HHmmss"));
     var row = [refpost, String(p.plateforme||""), String(p.sujet||""), String(p.datePrevue||""), String(p.ideeContenu||""), String(p.contenu||""), String(p.dateReelle||""), String(p.etat||"Planifié"), String(p.theme||""), String(p.lien||""), String(p.visuals||"")];
@@ -12304,29 +12315,29 @@ function handleSaveMMOK(p, ss) {
       var rowIdx = parseInt(idStr.slice(5));
       if (rowIdx >= 1 && rowIdx < data.length) {
         ws.getRange(rowIdx+1, 1, 1, 11).setValues([row]);
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
     }
     ws.appendRow(row);
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteMMOK(p, ss) {
+function handleDeleteMMOK_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin")
-      return createJsonResponse({ success: false, message: "Accès Super-admin requis." });
-    var ws = _getMMOKSheet(ss);
+      return createJsonResponse_({ success: false, message: "Accès Super-admin requis." });
+    var ws = _getMMOKSheet_(ss);
     var data = ws.getDataRange().getValues();
     var idStr = String(p.id||"");
     if (idStr.startsWith("MMOK-")) {
       var rowIdx = parseInt(idStr.slice(5));
       if (rowIdx >= 1 && rowIdx < data.length) {
-        ws.deleteRow(rowIdx+1); return createJsonResponse({ success: true });
+        ws.deleteRow(rowIdx+1); return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Post introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Post introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ==========================================
@@ -12336,7 +12347,7 @@ function handleDeleteMMOK(p, ss) {
 function sendMMOKReminders() {
   try {
     var ss   = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
-    var ws   = _getMMOKSheet(ss);
+    var ws   = _getMMOKSheet_(ss);
     var data = ws.getDataRange().getValues();
     var tz   = Session.getScriptTimeZone();
     var now  = new Date();
@@ -12414,19 +12425,19 @@ function setupMMOKReminderTrigger() {
 // SUIVI POST COM — RÉSEAUX SOCIAUX COM & ÉVÉNEMENT
 // ==========================================
 
-function _getSuiviPostComSheet(ss) {
+function _getSuiviPostComSheet_(ss) {
   var ws = ss.getSheetByName("suivipostcom");
   if (!ws) throw new Error("Onglet 'suivipostcom' introuvable.");
   return ws;
 }
 
-function _parseSPCJson(raw) {
+function _parseSPCJson_(raw) {
   try { return JSON.parse(String(raw||'[]')); } catch(e) { return []; }
 }
 
-function handleGetSuiviPostCom(p, ss) {
+function handleGetSuiviPostCom_(p, ss) {
   try {
-    var ws = _getSuiviPostComSheet(ss);
+    var ws = _getSuiviPostComSheet_(ss);
     var data = ws.getDataRange().getValues();
     var rows = [];
     for (var i = 1; i < data.length; i++) {
@@ -12446,18 +12457,18 @@ function handleGetSuiviPostCom(p, ss) {
         visuals:          String(data[i][9]||"").trim(),
         dateButoir:       db instanceof Date ? Utilities.formatDate(db, Session.getScriptTimeZone(), "yyyy-MM-dd") : String(db||"").trim(),
         validationEtat:   String(data[i][11]||"En attente").trim(),
-        carnetEchanges:   _parseSPCJson(data[i][12]),
-        historiqueStatuts:_parseSPCJson(data[i][13]),
+        carnetEchanges:   _parseSPCJson_(data[i][12]),
+        historiqueStatuts:_parseSPCJson_(data[i][13]),
         _row: i + 1
       });
     }
-    return createJsonResponse({ success: true, data: rows });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveSuiviPostCom(p, ss) {
+function handleSaveSuiviPostCom_(p, ss) {
   try {
-    var ws = _getSuiviPostComSheet(ss);
+    var ws = _getSuiviPostComSheet_(ss);
     var data = ws.getDataRange().getValues();
     var refpost = String(p.refpost||"").trim() || ("SPC-" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyyMMdd-HHmmss"));
     var newValidationEtat = String(p.validationEtat||"En attente").trim();
@@ -12479,7 +12490,7 @@ function handleSaveSuiviPostCom(p, ss) {
     }
 
     // Historique des statuts de validation
-    var historiqueStatuts = _parseSPCJson(existingHistorique);
+    var historiqueStatuts = _parseSPCJson_(existingHistorique);
     if (isNew || oldValidationEtat !== newValidationEtat) {
       historiqueStatuts.push({
         date:       Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm"),
@@ -12528,67 +12539,67 @@ function handleSaveSuiviPostCom(p, ss) {
         });
       } catch(eNotif) { Logger.log("Erreur notif SPC : " + eNotif); }
     }
-    return createJsonResponse({ success: true });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteSuiviPostCom(p, ss) {
+function handleDeleteSuiviPostCom_(p, ss) {
   try {
-    var ws = _getSuiviPostComSheet(ss);
+    var ws = _getSuiviPostComSheet_(ss);
     var data = ws.getDataRange().getValues();
     var idStr = String(p.id||"");
     if (idStr.startsWith("SPC-")) {
       var rowIdx = parseInt(idStr.slice(4));
       if (rowIdx >= 1 && rowIdx < data.length) {
-        ws.deleteRow(rowIdx+1); return createJsonResponse({ success: true });
+        ws.deleteRow(rowIdx+1); return createJsonResponse_({ success: true });
       }
     }
-    return createJsonResponse({ success: false, message: "Post introuvable." });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Post introuvable." });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleAddSPCEchange(p, ss) {
+function handleAddSPCEchange_(p, ss) {
   try {
-    var ws = _getSuiviPostComSheet(ss);
+    var ws = _getSuiviPostComSheet_(ss);
     var data = ws.getDataRange().getValues();
     var idStr = String(p.id||"");
-    if (!idStr.startsWith("SPC-")) return createJsonResponse({ success: false, message: "ID invalide." });
+    if (!idStr.startsWith("SPC-")) return createJsonResponse_({ success: false, message: "ID invalide." });
     var rowIdx = parseInt(idStr.slice(4));
-    if (rowIdx < 1 || rowIdx >= data.length) return createJsonResponse({ success: false, message: "Post introuvable." });
-    var carnet = _parseSPCJson(data[rowIdx][12]);
+    if (rowIdx < 1 || rowIdx >= data.length) return createJsonResponse_({ success: false, message: "Post introuvable." });
+    var carnet = _parseSPCJson_(data[rowIdx][12]);
     carnet.push({
       date:    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm"),
       auteur:  String(p.nomAuteur || p.idAuteur || "Inconnu"),
       message: String(p.message||"").trim()
     });
     ws.getRange(rowIdx+1, 13).setValue(JSON.stringify(carnet));
-    return createJsonResponse({ success: true, carnetEchanges: carnet });
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, carnetEchanges: carnet });
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function _uploadVisualToFolder(p, folderId) {
+function _uploadVisualToFolder_(p, folderId) {
   var base64   = String(p.base64||"");
   var mimeType = String(p.mimeType||"image/jpeg");
   var filename = String(p.filename||"visuel.jpg");
-  if (!base64) return createJsonResponse({ success: false, message: "Aucune donnee recue." });
+  if (!base64) return createJsonResponse_({ success: false, message: "Aucune donnee recue." });
   var folder   = DriveApp.getFolderById(folderId);
   var blob     = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, filename);
   var file     = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return createJsonResponse({ success: true, fileId: file.getId(), filename: file.getName() });
+  return createJsonResponse_({ success: true, fileId: file.getId(), filename: file.getName() });
 }
 
-function handleUploadSPCVisual(p, ss) {
-  try { return _uploadVisualToFolder(p, "1qbOS58i09FIdNThwsHIxEdnrXsdK2icM"); }
-  catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+function handleUploadSPCVisual_(p, ss) {
+  try { return _uploadVisualToFolder_(p, "1qbOS58i09FIdNThwsHIxEdnrXsdK2icM"); }
+  catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleUploadMMOKVisual(p, ss) {
+function handleUploadMMOKVisual_(p, ss) {
   try {
     if (p.vieScRole !== "Super-admin")
-      return createJsonResponse({ success: false, message: "Acces Super-admin requis." });
-    return _uploadVisualToFolder(p, "1qbOS58i09FIdNThwsHIxEdnrXsdK2icM");
-  } catch(e) { return createJsonResponse({ success: false, message: e.toString() }); }
+      return createJsonResponse_({ success: false, message: "Acces Super-admin requis." });
+    return _uploadVisualToFolder_(p, "1qbOS58i09FIdNThwsHIxEdnrXsdK2icM");
+  } catch(e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Le moteur de synchronisation Google Contacts est dans synchrocontacts.gs (fichier séparé).
@@ -12597,7 +12608,7 @@ function handleUploadMMOKVisual(p, ss) {
 // ONE-SHOT — CORRECTION COEFFICIENTS BTS CG
 // ==========================================
 // Exécuter UNE SEULE FOIS depuis l'éditeur Apps Script pour corriger les coefficients BTS CG.
-function corrigerCoefficientsBTSCG() {
+function corrigerCoefficientsBTSCG_() {
   const ss  = SpreadsheetApp.getActiveSpreadsheet();
   const ws  = ss.getSheetByName("Referentiel_matieres");
   if (!ws) { Logger.log("❌ Feuille 'Referentiel_matieres' introuvable."); return; }

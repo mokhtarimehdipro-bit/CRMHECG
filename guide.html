@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HECG - Guides des process</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="guides.js?v=1"></script>
-<script src="nouveautes.js?v=1"></script>
+<script src="guides.js?v=2"></script>
+<script src="nouveautes.js?v=2"></script>
 <style>
   body{font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;background:#f5f7fb;color:#334155}
   .g-item{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-weight:600;font-size:13.5px;color:#475569}
@@ -74,7 +74,7 @@ function ouvrir(id) {
   courant = id; history.replaceState(null, '', '#' + id); lister();
   document.getElementById('gMain').innerHTML = `
     <div class="flex flex-wrap items-center gap-2 mb-1"><span class="g-badge bg-blue-50 text-[#1A4E8A]">Version ${esc(g.version)} — ${esc(g.date)}</span><span class="g-badge bg-gray-100 text-gray-600">${esc(g.public)}</span>
-    ${g.page ? `<a href="${esc(g.page)}" class="g-badge bg-orange-50 text-[#F26522] hover:underline">Ouvrir la rubrique</a>` : ''}</div>
+    ${g.page ? `<a href="${esc(g.page)}" class="g-badge bg-orange-50 text-[#F26522] hover:underline">Ouvrir la rubrique</a>` : ''}${g.pdf ? `<a href="${esc(g.pdf)}" target="_blank" rel="noopener" class="g-badge bg-red-50 text-red-700 hover:underline">Télécharger le PDF</a>` : ''}</div>
     <h1 class="text-2xl font-extrabold text-slate-900 mt-2">${esc(g.titre)}</h1>
     <p class="text-gray-500 mt-1">${esc(g.resume)}</p>
     ${(g.sections || []).map(s => `<h2>${esc(s.t)}</h2>${(s.p || []).map(x => `<p>${esc(x)}</p>`).join('')}${s.l ? `<ul>${s.l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`).join('')}

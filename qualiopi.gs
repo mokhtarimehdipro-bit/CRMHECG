@@ -14,7 +14,7 @@ function _qEstSuper_(p) { return String(p.vieScRole || "") === "Super-admin" || 
 function _qPeutLire_(p) { return _qEstSuper_(p) || String(p.vieScRole || "") === "Pédagogie"; }
 
 function _qFeuille_(ss) {
-  var ws = getSheetSafe(ss, "QUALIOPI_PREUVES");
+  var ws = getSheetSafe_(ss, "QUALIOPI_PREUVES");
   var h = ws.getRange(1, 1, 1, Math.max(ws.getLastColumn(), Q_ENTETES.length)).getValues()[0];
   if (String(h[4] || "") !== "Type" || String(h[10] || "") !== "ID") ws.getRange(1, 1, 1, Q_ENTETES.length).setValues([Q_ENTETES]).setFontWeight("bold");
   return ws;
@@ -34,7 +34,7 @@ function _qValiditeDefaut_(type, nom) {
 }
 function _qId_() { return "QP-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e4).toString(36); }
 
-function handleGetQualiopiPreuves(p, ss) {
+function handleGetQualiopiPreuves_(p, ss) {
   try {
     var ws = _qFeuille_(ss), data = ws.getDataRange().getValues(), rows = [], aCompleter = [];
     for (var i = 1; i < data.length; i++) {
@@ -48,8 +48,8 @@ function handleGetQualiopiPreuves(p, ss) {
         captureUrl: String(r[8] || ""), source: String(r[9] || ""), id: id });
     }
     aCompleter.forEach(function (x) { ws.getRange(x[0], 11).setValue(x[1]); });   // identifiants des anciennes lignes
-    return createJsonResponse({ success: true, data: rows });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: rows });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 function _qLigne_(p, url, type) {
@@ -60,52 +60,52 @@ function _qLigne_(p, url, type) {
 }
 
 // Lien web (ou fichier déjà présent dans Drive)
-function handleSaveQualiopiPreuve(p, ss) {
+function handleSaveQualiopiPreuve_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var url = String(p.urlFichier || "").trim();
-    if (!/^https?:\/\//i.test(url)) return createJsonResponse({ success: false, message: "Lien invalide (il doit commencer par https://)." });
+    if (!/^https?:\/\//i.test(url)) return createJsonResponse_({ success: false, message: "Lien invalide (il doit commencer par https://)." });
     var type = p.type === "capture" ? "capture" : (/drive\.google|docs\.google/.test(url) ? "document" : "lien");
     var ligne = _qLigne_(p, url, type);
     _qFeuille_(ss).appendRow(ligne);
-    logAction(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Indicateur " + p.indicateur,
+    logAction_(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Indicateur " + p.indicateur,
       "Preuve (" + type + ") : " + p.nomPreuve + " — " + url);
-    return createJsonResponse({ success: true, id: ligne[10] });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, id: ligne[10] });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Dépôt d'un fichier (sous-dossier CRITERE_INDICATEUR du dossier Qualiopi)
-function handleUploadQualiopiFile(p, ss) {
+function handleUploadQualiopiFile_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
-    if (!p.base64Data || !p.fileName || !p.mimeType) return createJsonResponse({ success: false, message: "Paramètres manquants." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
+    if (!p.base64Data || !p.fileName || !p.mimeType) return createJsonResponse_({ success: false, message: "Paramètres manquants." });
     var folder = _qDossier_(p.critere, p.indicateur);
     var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(p.base64Data), p.mimeType, p.fileName));
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     var ligne = _qLigne_({ indicateur: p.indicateur, nomPreuve: p.nomPreuve || p.fileName, commentaire: p.commentaire, dateDocument: p.dateDocument || p.dateDepot,
       validite: p.validite, source: "Dépôt dans l'application" }, file.getUrl(), "document");
     _qFeuille_(ss).appendRow(ligne);
-    logAction(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Indicateur " + p.indicateur, "Preuve déposée : " + p.fileName);
-    return createJsonResponse({ success: true, id: ligne[10], url: file.getUrl(), folderUrl: folder.getUrl() });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Indicateur " + p.indicateur, "Preuve déposée : " + p.fileName);
+    return createJsonResponse_({ success: true, id: ligne[10], url: file.getUrl(), folderUrl: folder.getUrl() });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 function _qDossier_(critere, indicateur) {
   var nom = String(critere || "0") + "_" + String(indicateur || "0");
   var root = DriveApp.getFolderById(QUALIOPI_ROOT_ID), it = root.getFoldersByName(nom);
   return it.hasNext() ? it.next() : root.createFolder(nom);
 }
-function handleGetQualiopiDossierUrl(p, ss) {
+function handleGetQualiopiDossierUrl_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var root = DriveApp.getFolderById(QUALIOPI_ROOT_ID), it = root.getFoldersByName(String(p.critere || "0") + "_" + String(p.indicateur || "0"));
-    return createJsonResponse({ success: true, url: it.hasNext() ? it.next().getUrl() : root.getUrl() });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, url: it.hasNext() ? it.next().getUrl() : root.getUrl() });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // Modification : date du document, validité, commentaire, libellé, indicateur
-function handleUpdateQualiopiPreuve(p, ss) {
+function handleUpdateQualiopiPreuve_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var ws = _qFeuille_(ss), data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][10]) !== String(p.id)) continue;
@@ -117,28 +117,28 @@ function handleUpdateQualiopiPreuve(p, ss) {
       if (p.dateDocument) r[6] = _qDateIso_(p.dateDocument);
       if (p.validite !== undefined && p.validite !== "") r[7] = Number(p.validite) || 0;
       ws.getRange(i + 1, 1, 1, 11).setValues([r]);
-      logAction(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Modification", "Vie scolaire — Qualiopi", "Indicateur " + r[0],
+      logAction_(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Modification", "Vie scolaire — Qualiopi", "Indicateur " + r[0],
         "Preuve modifiée : " + r[1] + " (document du " + r[6] + ", validité " + r[7] + " mois)");
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Preuve introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Preuve introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleDeleteQualiopiPreuve(p, ss) {
+function handleDeleteQualiopiPreuve_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var ws = _qFeuille_(ss), data = ws.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       var ok = p.id ? String(data[i][10]) === String(p.id)
         : (String(data[i][0]) === String(p.indicateur) && String(data[i][1]) === String(p.nomPreuve) && String(data[i][2]) === String(p.urlFichier));
       if (!ok) continue;
       ws.deleteRow(i + 1);
-      logAction(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Suppression", "Vie scolaire — Qualiopi", "Indicateur " + data[i][0], "Preuve retirée : " + data[i][1]);
-      return createJsonResponse({ success: true });
+      logAction_(p.nomAuteur || p.emailAuteur || "?", p.vieScRole || "", "Suppression", "Vie scolaire — Qualiopi", "Indicateur " + data[i][0], "Preuve retirée : " + data[i][1]);
+      return createJsonResponse_({ success: true });
     }
-    return createJsonResponse({ success: false, message: "Preuve introuvable." });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Preuve introuvable." });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Plan d'actions avant audit ───────────────────────────────────────────────
@@ -188,33 +188,33 @@ var Q_ACTIONS_INITIALES = [
   ["32", "Haute", "Plan d'amélioration continue 2026 issu de l'analyse des appréciations et réclamations + ANALYSE DES RISQUES sur la qualité des formations (ind. 32 modifié) — dossier 32 vide."],
   ["33", "Haute", "NOUVEAU (CFA) : dispositif d'évaluation des contenus et des enseignements par les apprenants, distinct de la satisfaction, résultats partagés avec les formateurs, démarche d'amélioration et mesure de son efficacité — à créer (le module Formulaires de Vie scolaire peut le porter)."]
 ];
-function handleGetQualiopiActions(p, ss) {
+function handleGetQualiopiActions_(p, ss) {
   try {
-    if (!_qPeutLire_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qPeutLire_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var data = _qActionsFeuille_(ss).getDataRange().getValues(), out = [];
     for (var i = 1; i < data.length; i++) if (data[i][0])
       out.push({ id: String(data[i][0]), indicateur: String(data[i][1]), priorite: String(data[i][2]), action: String(data[i][3]), statut: String(data[i][4] || "À faire"),
         maj: _qDateIso_(data[i][5]), par: String(data[i][6] || "") });
-    return createJsonResponse({ success: true, data: out });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, data: out });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
-function handleSaveQualiopiAction(p, ss) {
+function handleSaveQualiopiAction_(p, ss) {
   try {
-    if (!_qEstSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (!_qEstSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
     var ws = _qActionsFeuille_(ss), data = ws.getDataRange().getValues();
     var date = Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"), par = p.nomAuteur || p.emailAuteur || "";
     for (var i = 1; i < data.length; i++) if (String(data[i][0]) === String(p.id)) {
       if (p.statut) ws.getRange(i + 1, 5).setValue(p.statut);
       if (p.action) ws.getRange(i + 1, 4).setValue(String(p.action).slice(0, 1000));
       ws.getRange(i + 1, 6, 1, 2).setValues([[date, par]]);
-      logAction(par, p.vieScRole || "", "Modification", "Vie scolaire — Qualiopi", "Action " + p.id, "Indicateur " + data[i][1] + " : « " + String(data[i][3]).slice(0, 80) + " » → " + (p.statut || "modifiée"));
-      return createJsonResponse({ success: true });
+      logAction_(par, p.vieScRole || "", "Modification", "Vie scolaire — Qualiopi", "Action " + p.id, "Indicateur " + data[i][1] + " : « " + String(data[i][3]).slice(0, 80) + " » → " + (p.statut || "modifiée"));
+      return createJsonResponse_({ success: true });
     }
     var id = "QA-" + Date.now().toString(36);
     ws.appendRow([id, String(p.indicateur || ""), String(p.priorite || "Moyenne"), String(p.action || "").slice(0, 1000), "À faire", date, par]);
-    logAction(par, p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Action " + id, "Indicateur " + p.indicateur + " : " + String(p.action).slice(0, 120));
-    return createJsonResponse({ success: true, id: id });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(par, p.vieScRole || "", "Création", "Vie scolaire — Qualiopi", "Action " + id, "Indicateur " + p.indicateur + " : " + String(p.action).slice(0, 120));
+    return createJsonResponse_({ success: true, id: id });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Import unique des captures d'écran du site (pack préparé le 09/11/2026) ──
@@ -248,7 +248,7 @@ function _qualiopiPackAuto_() {
     });
     if (lignes.length) ws.getRange(ws.getLastRow() + 1, 1, lignes.length, 11).setValues(lignes);
     props.setProperty("QUALIOPI_PACK_V1", "fait " + new Date().toISOString() + " — " + bilan.captures + " captures" + (bilan.erreurs.length ? " — erreurs : " + bilan.erreurs.join(" | ").slice(0, 500) : ""));
-    logAction("Préparation Qualiopi (automatique)", "Super-admin", "Création", "Vie scolaire — Qualiopi", "QUALIOPI_PREUVES",
+    logAction_("Préparation Qualiopi (automatique)", "Super-admin", "Création", "Vie scolaire — Qualiopi", "QUALIOPI_PREUVES",
       lignes.length + " preuves issues du site hecg.fr ajoutées (" + bilan.captures + " captures d'écran surlignées enregistrées dans le Drive Qualiopi)" + (bilan.erreurs.length ? " — " + bilan.erreurs.length + " erreur(s)" : ""));
   } catch (e) {
     props.deleteProperty("QUALIOPI_PACK_V1");   // nouvel essai au prochain passage (5 min)

@@ -64,7 +64,7 @@ function _exsuiviDossier_(sim, classe) {
 function _exsuiviFormateurs_(ss) {
   var out = {};
   try {
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e1) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e1) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var fd = ws.getDataRange().getValues();
     for (var f = 1; f < fd.length; f++) {
       if (!fd[f][0]) continue;
@@ -183,12 +183,12 @@ function _exsuiviRelancer_(ss) {
       } catch (e) { ko.push(ep.classe + " · " + (ep.matiere || "épreuve") + " : " + e.message); }
     });
   }
-  if (envoyes || ko.length) logAction("Système", "Auto", "Action", EXSUIVI_CAT + " — Relances sujets", "EXSIM_SUIVI",
+  if (envoyes || ko.length) logAction_("Système", "Auto", "Action", EXSUIVI_CAT + " — Relances sujets", "EXSIM_SUIVI",
     "Relances formateurs (sujets/corrigés) : " + envoyes + " envoyée(s)" + (ko.length ? " — non envoyées : " + ko.join(" ; ") : ""));
   return { envoyes: envoyes, nonEnvoyes: ko };
 }
 
-// Opérations front (appelées depuis handleExsim)
+// Opérations front (appelées depuis handleExsim_)
 function _exsuiviOp_(p, ss, op, auteur) {
   var simId = String(p.id || "");
   if (op === "suivi") {
@@ -212,31 +212,31 @@ function _exsuiviOp_(p, ss, op, auteur) {
       if (x[type] && x[type].id) { try { DriveApp.getFileById(x[type].id).setTrashed(true); } catch (eT) {} }
       x[type] = { id: fichier.getId(), url: fichier.getUrl(), nom: nom };
     }, auteur);
-    logAction(auteur, p.vieScRole || "", "Ajout", EXSUIVI_CAT + " — Sujets", simId, (type === "sujet" ? "Sujet" : "Corrigé") + " déposé : " + lib + " (« " + sim.titre + " ») → GED « " + nom + " »");
+    logAction_(auteur, p.vieScRole || "", "Ajout", EXSUIVI_CAT + " — Sujets", simId, (type === "sujet" ? "Sujet" : "Corrigé") + " déposé : " + lib + " (« " + sim.titre + " ») → GED « " + nom + " »");
     return { success: true, data: _exsuiviPub_(o) };
   }
   if (op === "docRetirer") {
     var t2 = p.type === "corrige" ? "corrige" : "sujet";
     var o2 = _exsuiviMaj_(ss, sim, simId, ep, function (x) { if (x[t2] && x[t2].id) { try { DriveApp.getFileById(x[t2].id).setTrashed(true); } catch (eT) {} } x[t2] = null; }, auteur);
-    logAction(auteur, p.vieScRole || "", "Suppression", EXSUIVI_CAT + " — Sujets", simId, (t2 === "sujet" ? "Sujet" : "Corrigé") + " retiré : " + lib);
+    logAction_(auteur, p.vieScRole || "", "Suppression", EXSUIVI_CAT + " — Sujets", simId, (t2 === "sujet" ? "Sujet" : "Corrigé") + " retiré : " + lib);
     return { success: true, data: _exsuiviPub_(o2) };
   }
   if (op === "imprime") {
     var o3 = _exsuiviMaj_(ss, sim, simId, ep, function (x) { x.imprime = String(p.valeur) === "true" || p.valeur === true; }, auteur);
-    logAction(auteur, p.vieScRole || "", "Modification", EXSUIVI_CAT + " — Sujets", simId, "Impression " + (o3.imprime ? "faite" : "à faire") + " : " + lib);
+    logAction_(auteur, p.vieScRole || "", "Modification", EXSUIVI_CAT + " — Sujets", simId, "Impression " + (o3.imprime ? "faite" : "à faire") + " : " + lib);
     return { success: true, data: _exsuiviPub_(o3) };
   }
   if (op === "valider") {
     var v = String(p.valeur) === "true" || p.valeur === true;
     var o5 = _exsuiviMaj_(ss, sim, simId, ep, function (x) { x.valide = v; x.validePar = v ? (auteur || "") + " · " + Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm") : ""; }, auteur);
-    logAction(auteur, p.vieScRole || "", "Modification", EXSUIVI_CAT + " — Sujets", simId, "Épreuve " + (v ? "validée" : "remise à valider") + " : " + lib);
+    logAction_(auteur, p.vieScRole || "", "Modification", EXSUIVI_CAT + " — Sujets", simId, "Épreuve " + (v ? "validée" : "remise à valider") + " : " + lib);
     return { success: true, data: _exsuiviPub_(o5) };
   }
   if (op === "relancer") {
     var prev = _exsuiviLire_(ss, simId)[simId + "|" + ep.id] || { relances: [] };
     var err = _exsuiviEnvoyer_(ss, simId, sim, ep, _exsuiviFormateurs_(ss), (prev.relances || []).length > 0, auteur || "Manuel");
     if (err) return { success: false, message: "Relance non envoyée : " + err + "." };
-    logAction(auteur, p.vieScRole || "", "Envoi", EXSUIVI_CAT + " — Relances sujets", simId, "Relance manuelle aux formateurs : " + lib);
+    logAction_(auteur, p.vieScRole || "", "Envoi", EXSUIVI_CAT + " — Relances sujets", simId, "Relance manuelle aux formateurs : " + lib);
     var o4 = _exsuiviLire_(ss, simId)[simId + "|" + ep.id];
     return { success: true, data: _exsuiviPub_(o4) };
   }

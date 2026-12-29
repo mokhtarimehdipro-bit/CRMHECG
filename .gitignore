@@ -12,3 +12,12 @@ HECG_leads_export.xlsx
 Signature HECG/
 Synchrocontacts/
 _secrets.gs
+
+# Audits de sécurité : jamais publiés
+sécurité/
+securite/
+
+# Secrets et données personnelles retirés du dépôt public (audit 28/12/2026)
+synchrocontacts.txt
+import_leads_2111.gs
+CV HECG/

@@ -361,7 +361,7 @@ function _adrReferenceBrute_(lignes) {
 
 // Adresse actuelle d'une entreprise (pour un nouveau contact : il hérite de cette adresse)
 function _adrEntreprise_(ss, idEnt) {
-  var ws = getSheetSafe(ss, "PARTENARIAT");
+  var ws = getSheetSafe_(ss, "PARTENARIAT");
   var data = ws.getDataRange().getValues();
   var C = _adrColsLecture_(data[0]);
   var id = String(idEnt || "").trim().toUpperCase(), lignes = [];
@@ -413,9 +413,9 @@ var POSTES_TYPES = [
   "Comptable", "Responsable paie", "Gestionnaire de paie", "RH", "Responsable RH", "Chargé de recrutement",
   "Assistant de direction", "Office manager", "Standard"
 ];
-function handleGetPostesContacts(p, ss) {
+function handleGetPostesContacts_(p, ss) {
   return getCachedJsonResponse_("postes_contacts_v1", 300, function () {
-    var data = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+    var data = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
     var vus = {}, liste = [];
     function ajouter(v, n) {
       v = String(v || "").replace(/\s+/g, " ").trim();
@@ -427,7 +427,7 @@ function handleGetPostesContacts(p, ss) {
     POSTES_TYPES.forEach(function (v) { ajouter(v, 0); });
     for (var i = 1; i < data.length; i++) ajouter(data[i][13], 1);
     liste.sort(function (a, b) { return b.nb - a.nb || a.poste.localeCompare(b.poste, "fr"); });
-    return createJsonResponse({ success: true, data: liste });
+    return createJsonResponse_({ success: true, data: liste });
   });
 }
 
@@ -746,7 +746,7 @@ function _adrRecaler_(groupes, ordre, sireneLot, geocoderLot, communeLot, inclur
 }
 
 function _adrHarmoniser_(ss, forcer, silencieux, plage) {
-  var ws = getSheetSafe(ss, "PARTENARIAT");
+  var ws = getSheetSafe_(ss, "PARTENARIAT");
   var C = _adrCols_(ws);
   _ADR_T0_ = Date.now(); _ADR_DIAG_ = [];
   if (plage && plage.csvKo) _ADR_CSV_KO_ = true;
@@ -852,14 +852,14 @@ function _adrRapportFeuille_(ss, R) {
   } catch (e) { console.error("rapport audit : " + e); }
 }
 
-function handleHarmoniserAdresses(p, ss) {
+function handleHarmoniserAdresses_(p, ss) {
   var isAdmin = String(p.roleAuteur || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
-  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  if (!isAdmin) return createJsonResponse_({ success: false, message: "Réservé aux administrateurs." });
   var etat = _adrEtat_();
   if (etat && etat.enCours && Date.now() - etat.maj < 15 * 60 * 1000)
-    return createJsonResponse({ success: true, enCours: true, message: "Un audit est déjà en cours (" + etat.debut + " / " + etat.total + " entreprises traitées)." });
+    return createJsonResponse_({ success: true, enCours: true, message: "Un audit est déjà en cours (" + etat.debut + " / " + etat.total + " entreprises traitées)." });
   _adrAuditDemarrer_(p.nomAuteur || p.idAuteur || "Administrateur", p.roleAuteur || "Administrateur", false);
-  return createJsonResponse({ success: true, enCours: true, message: "Audit lancé en arrière-plan : traitement par lots de " + ADR_LOT + " entreprises (environ 1 minute par lot). Résultat dans l'onglet « Audit adresses » et dans l'Historique." });
+  return createJsonResponse_({ success: true, enCours: true, message: "Audit lancé en arrière-plan : traitement par lots de " + ADR_LOT + " entreprises (environ 1 minute par lot). Résultat dans l'onglet « Audit adresses » et dans l'Historique." });
 }
 
 // ---------------------------------------------------------------------------
@@ -920,8 +920,8 @@ function auditAdressesTick() {
   try { if (typeof _maintAuto_ === 'function') _maintAuto_(); } catch (eM) { console.warn('tickets : ' + eM); }   // formulaires.gs — numérotation
   try { if (typeof _fNotifAuto_ === 'function') _fNotifAuto_(); } catch (eFN) { console.warn('alertes formulaires : ' + eFN); }   // formulaires.gs — alertes « nouvelle réponse » (formulaires Google)
   try { if (typeof _fpAuto_ === 'function') _fpAuto_(t0); } catch (eP) { console.error('fiches de positionnement : ' + eP); }   // positionnement.gs
-  try { var bB = 200000 - (Date.now() - t0); if (typeof fp2BachRefaireTick === 'function' && bB > 90000) fp2BachRefaireTick(bB); } catch (eB) { console.error('fiches Bachelor 2026-2027 : ' + eB); }   // fp2_bachelor.gs
-  try { var bFp2 = 200000 - (Date.now() - t0); if (typeof fp2Tick === 'function' && bFp2 > 60000) fp2Tick(bFp2); } catch (eF2) { console.error('fiches de positionnement (refonte) : ' + eF2); }   // fp2.gs
+  try { var bB = 200000 - (Date.now() - t0); if (typeof fp2BachRefaireTick_ === 'function' && bB > 90000) fp2BachRefaireTick_(bB); } catch (eB) { console.error('fiches Bachelor 2026-2027 : ' + eB); }   // fp2_bachelor.gs
+  try { var bFp2 = 200000 - (Date.now() - t0); if (typeof fp2Tick_ === 'function' && bFp2 > 60000) fp2Tick_(bFp2); } catch (eF2) { console.error('fiches de positionnement (refonte) : ' + eF2); }   // fp2.gs
   _ADR_LIMITE_ = t0 + 320000;
   var etat = _adrEtat_();
   var h = Number(Utilities.formatDate(new Date(), "Europe/Paris", "H"));
@@ -974,7 +974,7 @@ function _adrAuditTerminer_(ss, etat) {
     ws.getRange(2, 1).setValue(resume);
   } catch (e) {}
   if (!etat.silencieux || etat.c.lignesModifiees)
-    logAction(etat.auteur || "Système", etat.role || "", "Modification", "Entreprises — normalisation des adresses", "PARTENARIAT",
+    logAction_(etat.auteur || "Système", etat.role || "", "Modification", "Entreprises — normalisation des adresses", "PARTENARIAT",
       resume + (etat.rc.length ? " | Recalages : " + etat.rc.join(" ; ") : "") + (etat.ex.length ? " | Exemples : " + etat.ex.join(" ; ") : ""));
 }
 // Onglet « Audit adresses » : (re)créé au 1er lot, puis lignes ajoutées à chaque lot
@@ -1017,14 +1017,14 @@ function auditAdressesNocturne() { _adrAuditDemarrer_("Recalage nocturne des adr
 // CARTE DES ENTREPRISES PARTENAIRES (espace étudiant, dossier.html — demande 2026-11-09)
 // Données volontairement réduites : nom de l'ENTREPRISE (jamais les contacts), adresse,
 // position et NOMBRE d'alternants HECG en cours (jamais leurs noms).
-function handleGetCarteEntreprises(p, ss) {
+function handleGetCarteEntreprises_(p, ss) {
   try {
-    logAction(p.idAuteur || p.nomAuteur || "Inconnu", p.roleAuteur || "", "Consultation", "Dossier étudiant — carte des entreprises",
+    logAction_(p.idAuteur || p.nomAuteur || "Inconnu", p.roleAuteur || "", "Consultation", "Dossier étudiant — carte des entreprises",
       String(p.targetId || p.id_etu || ""), "Ouverture de la carte des entreprises partenaires");
   } catch (eL) {}
   return getCachedJsonResponse_("carte_entreprises_v3", 600, function () {
-    var dP = getSheetSafe(ss, "Partenariat").getDataRange().getValues();
-    var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var dP = getSheetSafe_(ss, "Partenariat").getDataRange().getValues();
+    var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     var C = _adrColsLecture_(dP[0]);
     var H = dP[0].map(function (x) { return String(x || "").trim(); }), cAct = H.indexOf("Activité"), cEff = H.indexOf("Effectif"), cOrd = H.indexOf("Ordre des experts-comptables");
     var ents = {}, ordre = [];
@@ -1052,7 +1052,7 @@ function handleGetCarteEntreprises(p, ss) {
         cabinet: !!e.cabinet, ordre: !!e.ordre, effectif: e.effectif || "" });
     });
     out.sort(function (x, y) { return x.nom.localeCompare(y.nom, "fr"); });
-    return createJsonResponse({ success: true, data: out });
+    return createJsonResponse_({ success: true, data: out });
   });
 }
 
@@ -1060,26 +1060,26 @@ function handleGetCarteEntreprises(p, ss) {
 // RECALAGE SIRENE DEPUIS LE NAVIGATEUR (bouton 🏛️ de partenaires.html) : l'annuaire
 // recherche-entreprises refuse les serveurs Google (HTTP 502), le navigateur l'interroge donc
 // et transmet les résultats bruts ; les contrôles (nom, rue / commune, département) restent ici.
-function handleRecalerAdressesSirene(p, ss) {
+function handleRecalerAdressesSirene_(p, ss) {
   var isAdmin = String(p.roleAuteur || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1;
-  if (!isAdmin) return createJsonResponse({ success: false, message: "Réservé aux administrateurs." });
+  if (!isAdmin) return createJsonResponse_({ success: false, message: "Réservé aux administrateurs." });
   var sirene = {}, ids = [];
   try { sirene = typeof p.resultats === "string" ? JSON.parse(p.resultats) : (p.resultats || {}); } catch (e) { sirene = {}; }
   Object.keys(sirene).forEach(function (k) { var K = String(k).trim().toUpperCase(); ids.push(K); if (K !== k) sirene[K] = sirene[k]; });
-  if (!ids.length) return createJsonResponse({ success: false, message: "Aucune entreprise à recaler." });
+  if (!ids.length) return createJsonResponse_({ success: false, message: "Aucune entreprise à recaler." });
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return createJsonResponse({ success: false, message: "Un audit des adresses est en cours, réessayez dans quelques minutes." });
+  if (!lock.tryLock(30000)) return createJsonResponse_({ success: false, message: "Un audit des adresses est en cours, réessayez dans quelques minutes." });
   try {
     var R = _adrHarmoniser_(ss, false, false, { ids: ids, sirene: sirene });
     var resume = ids.length + " entreprises à recaler soumises à SIRENE — " + R.recalSirene + " recalées via SIRENE (adresse officielle INSEE + SIRET), "
       + (R.recalees - R.recalSirene) + " via la Base Adresse Nationale, " + R.harmonisees + " harmonisées, ALERTES restantes : " + R.aVerifier + " à vérifier + " + R.multiples + " adresses multiples";
     var rc = R.recalages.slice(0, 30).map(function (e) { return e.nom + " : « " + e.avant + " » → « " + e.apres + " » [" + e.source + "]"; });
-    logAction(p.nomAuteur || p.idAuteur || "Administrateur", p.roleAuteur || "", "Modification", "Entreprises — recalage SIRENE des adresses", "PARTENARIAT",
+    logAction_(p.nomAuteur || p.idAuteur || "Administrateur", p.roleAuteur || "", "Modification", "Entreprises — recalage SIRENE des adresses", "PARTENARIAT",
       resume + (rc.length ? " | " + rc.join(" ; ") : ""));
     _invalidatePartnersCache_();
-    return createJsonResponse({ success: true, resume: resume, rapport: { soumises: ids.length, sirene: R.recalSirene, autres: R.recalees - R.recalSirene,
+    return createJsonResponse_({ success: true, resume: resume, rapport: { soumises: ids.length, sirene: R.recalSirene, autres: R.recalees - R.recalSirene,
       harmonisees: R.harmonisees, aVerifier: R.aVerifier, multiples: R.multiples, recalages: R.recalages.slice(0, 200) } });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   } finally { lock.releaseLock(); }
 }

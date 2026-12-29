@@ -44,7 +44,7 @@ function _cubeDateParts_(s) {
 
 function _cubeLoadActivite_(ss, cache) {
   const tz = Session.getScriptTimeZone();
-  const d = cache.HISTORIQUE || (cache.HISTORIQUE = getSheetSafe(ss, "HISTORIQUE").getDataRange().getValues());
+  const d = cache.HISTORIQUE || (cache.HISTORIQUE = getSheetSafe_(ss, "HISTORIQUE").getDataRange().getValues());
   const jours = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
   const out = [];
   const start = Math.max(1, d.length - CUBE_MAX_ACTIVITE);
@@ -101,12 +101,12 @@ function _cubeBuild_(ss, sources, join, cache, allowActivite) {
     if (join && (src === "etudiants" || src === "contacts" || src === "offres")) {
       loadEnt();
       if (src === "etudiants") {
-        const dE = cache.ETUDIANTS || (cache.ETUDIANTS = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues());
+        const dE = cache.ETUDIANTS || (cache.ETUDIANTS = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues());
         const idEntByEtu = {};
         for (let j = 1; j < dE.length; j++) idEntByEtu[String(dE[j][0] || "").trim()] = String(dE[j][11] || "").trim().toUpperCase();
         joinKeyFn = function(it) { return entById[idEntByEtu[String(it.id).trim()]] || null; };
       } else if (src === "contacts") {
-        const dP = cache.PARTENARIAT || (cache.PARTENARIAT = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues());
+        const dP = cache.PARTENARIAT || (cache.PARTENARIAT = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues());
         const idEntByContact = {};
         for (let j = 1; j < dP.length; j++) idEntByContact[String(dP[j][0] || "").trim()] = String(dP[j][1] || "").trim().toUpperCase();
         joinKeyFn = function(it) { return entById[idEntByContact[String(it.id).trim()]] || null; };
@@ -170,8 +170,8 @@ function _cubeBuild_(ss, sources, join, cache, allowActivite) {
 }
 
 // ── Lecture (front) ───────────────────────────────────────────────
-function handleGetCubeData(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetCubeData_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const act = _cubeCanSeeActivite_(p);
     const srcs = (p.sources || []).filter(function(s) { return CUBE_SOURCES[s]; }).slice().sort();
@@ -179,9 +179,9 @@ function handleGetCubeData(p, ss) {
     // Jeu de données mis en cache 5 min (compressé, cf. getCachedJsonResponse_), invalidé à chaque écriture CRM
     return getCachedJsonResponse_(key, 300, function() {
       const data = _cubeBuild_(ss, srcs, p.join === true, {}, act);
-      return createJsonResponse({ success: true, fields: data.fields, rows: data.rows, activiteAutorisee: act, genereLe: new Date().toISOString() });
+      return createJsonResponse_({ success: true, fields: data.fields, rows: data.rows, activiteAutorisee: act, genereLe: new Date().toISOString() });
     });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 // ── Export → vrai tableau croisé dynamique Google Sheets ─────────
@@ -259,17 +259,17 @@ function _cubeWriteSheets_(ss, file, entry, cache, allowActivite) {
   return { lignes: data.rows.length };
 }
 
-function handleExportCubeToSheet(p, ss) {
-  if (!_tabSuiviCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleExportCubeToSheet_(p, ss) {
+  if (!_tabSuiviCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
     const reg = _tabSuiviGetRegistre_(ss);
     const f = _tabSuiviFindRow_(reg, p.id);
-    if (!f) return createJsonResponse({ success: false, message: "Tableau introuvable." });
-    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse({ success: false, message: "Seul l'auteur (ou un Super-admin) peut ajouter un cube dans ce tableau." });
+    if (!f) return createJsonResponse_({ success: false, message: "Tableau introuvable." });
+    if (!_tabSuiviIsOwnerOrAdmin_(p, f.row)) return createJsonResponse_({ success: false, message: "Seul l'auteur (ou un Super-admin) peut ajouter un cube dans ce tableau." });
     const cfg = p.config || {};
-    if ((cfg.sources || []).indexOf("activite") !== -1 && !_cubeCanSeeActivite_(p)) return createJsonResponse({ success: false, message: "Source « Activité CRM » réservée aux administrateurs." });
+    if ((cfg.sources || []).indexOf("activite") !== -1 && !_cubeCanSeeActivite_(p)) return createJsonResponse_({ success: false, message: "Source « Activité CRM » réservée aux administrateurs." });
 
     const file = SpreadsheetApp.openById(String(f.row[TS_COL.FILE_ID]));
     let base = ("🧊 " + (String(cfg.nom || "").trim() || "Cube")).replace(/[\[\]\*\?\/\\:]/g, " ").substring(0, 80);
@@ -286,10 +286,10 @@ function handleExportCubeToSheet(p, ss) {
     imports.push(entry);
     reg.getRange(f.index, TS_COL.IMPORTS + 1).setValue(JSON.stringify(imports));
     reg.getRange(f.index, TS_COL.SYNCHRO + 1).setValue(new Date());
-    logAction(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, "Cube « " + tab + " » (" + res.lignes + " lignes) ajouté à « " + f.row[TS_COL.NOM] + " »");
-    return createJsonResponse({ success: true, onglet: tab, lignes: res.lignes, url: String(f.row[TS_COL.URL] || "") });
+    logAction_(p.nomAuteur || p.emailAuteur, p.roleAuteur || p.vieScRole || "", "Modification", "Tableau de suivi", p.id, "Cube « " + tab + " » (" + res.lignes + " lignes) ajouté à « " + f.row[TS_COL.NOM] + " »");
+    return createJsonResponse_({ success: true, onglet: tab, lignes: res.lignes, url: String(f.row[TS_COL.URL] || "") });
   } catch (e) {
-    return createJsonResponse({ success: false, message: "Erreur export cube : " + e.toString() });
+    return createJsonResponse_({ success: false, message: "Erreur export cube : " + e.toString() });
   } finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 

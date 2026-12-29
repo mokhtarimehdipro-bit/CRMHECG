@@ -27,14 +27,14 @@ function _lgClassesPilotage_(ss) {
   return _pilClasses_(ss).filter(function (c) { return c.actif; }).map(function (c) {
     var form = (c.formateurs === null ? formateurs.filter(function (f) { return !f.sorti && f.classes.indexOf(c.classe) !== -1; }).map(function (f) { return f.id; }) : c.formateurs)
       .map(function (id) { return fParId[id] && /@hecg\.fr$/.test(fParId[id].email) ? fParId[id].email : ""; }).filter(Boolean);
-    return { cle: sc2NormLabel(c.classe), classe: c.classe, etu: c.etu, form: c.form,
+    return { cle: sc2NormLabel_(c.classe), classe: c.classe, etu: c.etu, form: c.form,
       etuMembres: c.etudiants.filter(function (e) { return e.email; }).map(function (e) { return e.email; }), formMembres: form };
   });
 }
 
 // Cibles : libellé → { groupe, nom, membres }
 function _lgCibles_(ss) {
-  var listes = sc2PersonnesCrm(ss, { adresses: true }).listes, classes = {}, cibles = {};
+  var listes = sc2PersonnesCrm_(ss, { adresses: true }).listes, classes = {}, cibles = {};
   _lgClassesPilotage_(ss).forEach(function (c) { classes[c.cle] = c; });
   listes.forEach(function (L) {
     var l = L.nom, m;
@@ -84,7 +84,7 @@ function synchroGroupesListes_(ss, budgetMs) {
   var txt = res.groupes + " groupe(s) de liste synchronisé(s), " + res.crees.length + " créé(s), " + res.ajouts + " membre(s) ajouté(s), " + res.retraits + " retiré(s)"
     + (res.restants ? ", " + res.restants + " reporté(s) (temps)" : "") + (res.erreurs.length ? " — " + res.erreurs.length + " erreur(s) : " + res.erreurs.slice(0, 5).join(" ; ") : "");
   Logger.log("📧 " + txt);
-  try { logAction("Synchro nocturne", "", "Modification", "Contacts — listes de diffusion (groupes Workspace)", "Groupes", txt); } catch (eL) {}
+  try { logAction_("Synchro nocturne", "", "Modification", "Contacts — listes de diffusion (groupes Workspace)", "Groupes", txt); } catch (eL) {}
   res.texte = txt; res.correspondance = map;
   return res;
 }

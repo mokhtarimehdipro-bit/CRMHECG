@@ -95,15 +95,16 @@
         const PROSPECTS_CACHE_KEY = 'hecg_cache_prospects_v1';
         const PROSPECTS_CACHE_TTL_MS = 90 * 1000;
 
+        const _S = v => String(v == null ? '' : v).replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
         function _applyProspectsPayload(data) {
             document.getElementById('loader').classList.add('hidden');
             document.getElementById('prospectsTable').classList.remove('hidden');
             if(data.success) {
                 document.getElementById('prospectList').innerHTML = data.data.map(p => `
                     <tr class="hover:bg-gray-50 transition">
-                        <td class="p-4 font-bold text-gray-800">${p.nom} ${p.prenom}</td>
-                        <td class="p-4 text-sm"><a href="mailto:${p.mail}" class="text-blue-500 font-bold hover:underline">${p.mail}</a><br><span class="text-gray-400 font-mono">${p.tel}</span></td>
-                        <td class="p-4"><span class="bg-orange-50 text-orange-600 px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wide">${p.source}</span></td>
+                        <td class="p-4 font-bold text-gray-800">${_S(p.nom)} ${_S(p.prenom)}</td>
+                        <td class="p-4 text-sm"><a href="mailto:${_S(p.mail)}" class="text-blue-500 font-bold hover:underline">${_S(p.mail)}</a><br><span class="text-gray-400 font-mono">${_S(p.tel)}</span></td>
+                        <td class="p-4"><span class="bg-orange-50 text-orange-600 px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wide">${_S(p.source)}</span></td>
                         <td class="p-4 text-center">
                             <button onclick="deleteProspect('${p.id}')" class="text-red-400 hover:text-red-600 font-bold text-sm">Supprimer</button>
                         </td>

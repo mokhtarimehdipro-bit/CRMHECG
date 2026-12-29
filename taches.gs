@@ -22,7 +22,7 @@ function _tacheIsAdmin_(p) {
 }
 
 function _tacheSheet_(ss) {
-  const ws = getSheetSafe(ss, "MISSIONS");
+  const ws = getSheetSafe_(ss, "MISSIONS");
   // En-têtes des nouvelles colonnes (une seule fois)
   if (ws.getMaxColumns() < 24) ws.insertColumnsAfter(ws.getMaxColumns(), 24 - ws.getMaxColumns());
   const h = ws.getRange(1, 15, 1, TACHE_EXTRA_HEADERS.length).getValues()[0];
@@ -73,7 +73,7 @@ function _tacheRowToObj_(r) {
 }
 
 // ── Lecture ───────────────────────────────────────────────────────
-function handleGetTaches(p, ss) {
+function handleGetTaches_(p, ss) {
   const isAdmin = _tacheIsAdmin_(p);
   const me = String(p.emailAuteur || "").toLowerCase();
   return getEntityCachedJsonResponse_('taches_v1', isAdmin ? 'admin' : me, 60, function() {
@@ -88,13 +88,13 @@ function handleGetTaches(p, ss) {
         if (!isAdmin && String(d[i][TACHE_COL.EMAIL] || "").toLowerCase() !== me) continue;
         list.push(_tacheRowToObj_(d[i]));
       }
-      return createJsonResponse({ success: true, data: list, isAdmin: isAdmin });
-    } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+      return createJsonResponse_({ success: true, data: list, isAdmin: isAdmin });
+    } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
 // Référentiels : équipe, catégories, paramètres + index des « mandats » (admin)
-function handleGetTachesRef(p, ss) {
+function handleGetTachesRef_(p, ss) {
   const isAdmin = _tacheIsAdmin_(p);
   return getCachedJsonResponse_('taches_ref_v2_' + (isAdmin ? 'a' : 'u'), 300, function() {
     try {
@@ -114,7 +114,7 @@ function handleGetTachesRef(p, ss) {
       let mandats = [];
       if (isAdmin) {
         // Format compact : [type, id, libellé, précision]
-        const dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+        const dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
         const classes = {};
         for (let k = 1; k < dE.length; k++) {
           const id = String(dE[k][0] || "").trim(); if (!id) continue;
@@ -124,7 +124,7 @@ function handleGetTachesRef(p, ss) {
           mandats.push(["etudiant", id, lib, cl + (/^sortie/.test(String(dE[k][20] || "").toLowerCase()) ? (/alumni/i.test(String(dE[k][20])) ? " · alumni" : " · sortie") : "")]);
         }
         Object.keys(classes).sort().forEach(function(c) { mandats.push(["classe", c, c, "Classe"]); });
-        const dPa = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+        const dPa = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
         const ents = {};
         for (let k = 1; k < dPa.length; k++) {
           const idE = String(dPa[k][1] || "").trim().toUpperCase(), nomE = String(dPa[k][2] || "").trim();
@@ -135,15 +135,15 @@ function handleGetTachesRef(p, ss) {
         }
         equipe.forEach(function(e) { mandats.push(["personnel", e.ref, e.nom, e.role]); });
         try {
-          const dO = getSheetSafe(ss, "OFFRES").getDataRange().getValues();
+          const dO = getSheetSafe_(ss, "OFFRES").getDataRange().getValues();
           for (let k = Math.max(1, dO.length - 400); k < dO.length; k++) {
             if (String(dO[k][9] || "").toLowerCase() === "obsolète") continue;
             if (dO[k][0]) mandats.push(["offre", String(dO[k][0]), String(dO[k][14] || "Offre"), String(dO[k][4] || "")]);
           }
         } catch (eO) {}
       }
-      return createJsonResponse({ success: true, equipe: equipe, categories: cats, params: params, mandats: mandats, isAdmin: isAdmin });
-    } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+      return createJsonResponse_({ success: true, equipe: equipe, categories: cats, params: params, mandats: mandats, isAdmin: isAdmin });
+    } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   });
 }
 
@@ -159,7 +159,7 @@ function _tacheInvalidate_(email) {
  * p.id vide → création ; sinon seuls les champs présents dans p.champs sont modifiés.
  * Titulaire : peut cocher « terminée » et écrire un commentaire. Admin : tout.
  */
-function handleSaveTache(p, ss) {
+function handleSaveTache_(p, ss) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -171,9 +171,9 @@ function handleSaveTache(p, ss) {
     const c = p.champs || {};
 
     if (!p.id) {
-      if (!isAdmin) return createJsonResponse({ success: false, message: "Seul l'administrateur attribue des tâches." });
+      if (!isAdmin) return createJsonResponse_({ success: false, message: "Seul l'administrateur attribue des tâches." });
       const titre = String(c.titre || "").trim();
-      if (!titre) return createJsonResponse({ success: false, message: "Le nom de la tâche est obligatoire." });
+      if (!titre) return createJsonResponse_({ success: false, message: "Le nom de la tâche est obligatoire." });
       const email = String(c.email || me).trim().toLowerCase();
       const id = "T" + now.getTime();
       const row = new Array(23).fill("");
@@ -198,12 +198,12 @@ function handleSaveTache(p, ss) {
       const nextRow = ws.getLastRow() + 1;
       ws.getRange(nextRow, TACHE_COL.ECHEANCE + 1).setNumberFormat("@");
       ws.getRange(nextRow, 1, 1, 23).setValues([row]);
-      logAction(p.idAuteur || p.nomAuteur, p.roleAuteur, "Création", "Missions", id, "Tâche : " + titre.substring(0, 80) + " | Pour : " + (c.collab || email));
+      logAction_(p.idAuteur || p.nomAuteur, p.roleAuteur, "Création", "Missions", id, "Tâche : " + titre.substring(0, 80) + " | Pour : " + (c.collab || email));
       _tacheInvalidate_(email);
       _ensureRelanceTachesTrigger_();
       let mail = false;
       if (_tacheParams_(ss).values.notifMail !== "Non" && email && email.indexOf("@") > 0 && email !== me) mail = _tacheNotifier_(email, row, ss);
-      return createJsonResponse({ success: true, id: id, tache: _tacheRowToObj_(row), mailEnvoye: mail });
+      return createJsonResponse_({ success: true, id: id, tache: _tacheRowToObj_(row), mailEnvoye: mail });
     }
 
     const d = ws.getDataRange().getValues();
@@ -212,7 +212,7 @@ function handleSaveTache(p, ss) {
       const r = d[i].slice(); while (r.length < 23) r.push("");
       const titulaire = String(r[TACHE_COL.EMAIL] || "").toLowerCase();
       const isTitulaire = titulaire === me;
-      if (!isAdmin && !isTitulaire) return createJsonResponse({ success: false, message: "Accès refusé." });
+      if (!isAdmin && !isTitulaire) return createJsonResponse_({ success: false, message: "Accès refusé." });
       const allowed = isAdmin ? ["titre", "detail", "email", "collab", "echeance", "urgent", "categorie", "mandatType", "mandatId", "mandatLabel", "commentaire", "fait", "supprimer"]
                               : ["fait", "commentaire"];
       const ancienEmail = titulaire;
@@ -242,7 +242,7 @@ function handleSaveTache(p, ss) {
       ws.getRange(i + 1, TACHE_COL.ECHEANCE + 1).setNumberFormat("@");
       ws.getRange(i + 1, 1, 1, 23).setValues([r.slice(0, 23)]);
       const resume = Object.keys(c).filter(function(k) { return allowed.indexOf(k) !== -1; }).join(", ");
-      logAction(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", p.id,
+      logAction_(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", p.id,
         (c.fait === true ? "Tâche terminée (clôturé) : " : (c.supprimer ? "Tâche supprimée : " : "Tâche modifiée (" + resume + ") : ")) + String(r[TACHE_COL.OBJET]).substring(0, 70));
       // Sync planning : tâche terminée → tâche planning liée terminée
       if (c.fait === true) {
@@ -258,11 +258,11 @@ function handleSaveTache(p, ss) {
       if (reassigne) _tacheInvalidate_(r[TACHE_COL.EMAIL]);
       let mail = false;
       if (reassigne && _tacheParams_(ss).values.notifMail !== "Non" && r[TACHE_COL.EMAIL] !== me) mail = _tacheNotifier_(r[TACHE_COL.EMAIL], r, ss);
-      return createJsonResponse({ success: true, tache: _tacheRowToObj_(r), mailEnvoye: mail });
+      return createJsonResponse_({ success: true, tache: _tacheRowToObj_(r), mailEnvoye: mail });
     }
-    return createJsonResponse({ success: false, message: "Tâche introuvable." });
+    return createJsonResponse_({ success: false, message: "Tâche introuvable." });
   } catch (e) {
-    return createJsonResponse({ success: false, message: e.toString() });
+    return createJsonResponse_({ success: false, message: e.toString() });
   } finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 
@@ -373,12 +373,12 @@ function relancerTachesEquipe(force) {
       MailApp.sendEmail(opts); nbMails++;
     } catch (eM) { Logger.log("Relance tâches " + email + " : " + eM); }
   });
-  if (nbMails) logAction("Système", "Auto", "Action", "Missions — relances", "Relance auto", nbMails + " mail(s) de rappel envoyé(s) (tâches du jour / en retard), copie " + TACHE_SUPERVISEUR);
+  if (nbMails) logAction_("Système", "Auto", "Action", "Missions — relances", "Relance auto", nbMails + " mail(s) de rappel envoyé(s) (tâches du jour / en retard), copie " + TACHE_SUPERVISEUR);
 }
 
 // Paramétrage (admin) : liste des catégories + notifications
-function handleSaveTachesParams(p, ss) {
-  if (!_tacheIsAdmin_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveTachesParams_(p, ss) {
+  if (!_tacheIsAdmin_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     if (Array.isArray(p.categories)) {
       const ws = _tacheCatSheet_(ss);
@@ -397,11 +397,11 @@ function handleSaveTachesParams(p, ss) {
     };
     if (p.notifMail !== undefined) setParam("notifMail", p.notifMail);
     if (p.relanceAuto !== undefined) { setParam("relanceAuto", p.relanceAuto); if (p.relanceAuto) _ensureRelanceTachesTrigger_(); }
-    logAction(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", "PARAMS", "Paramètres des tâches mis à jour"
+    logAction_(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", "PARAMS", "Paramètres des tâches mis à jour"
       + (p.notifMail !== undefined ? " — notifications mail : " + (p.notifMail ? "activées" : "désactivées") : "")
       + (p.relanceAuto !== undefined ? " — relances 2 h : " + (p.relanceAuto ? "activées" : "désactivées") : ""));
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
 
@@ -410,14 +410,14 @@ function handleSaveTachesParams(p, ss) {
  * La date d'archivage est écrite en colonne X ; le statut est conservé
  * (une tâche terminée continue de compter pour les trophées).
  */
-function handlePurgeTaches(p, ss) {
-  if (!_tacheIsAdmin_(p)) return createJsonResponse({ success: false, message: "Seul l'administrateur peut purger des tâches." });
+function handlePurgeTaches_(p, ss) {
+  if (!_tacheIsAdmin_(p)) return createJsonResponse_({ success: false, message: "Seul l'administrateur peut purger des tâches." });
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
     const ids = {}; (Array.isArray(p.ids) ? p.ids : []).forEach(function(id) { ids[String(id)] = true; });
     const n = Object.keys(ids).length;
-    if (!n) return createJsonResponse({ success: false, message: "Aucune tâche sélectionnée." });
+    if (!n) return createJsonResponse_({ success: false, message: "Aucune tâche sélectionnée." });
     const ws = _tacheSheet_(ss);
     const d = ws.getDataRange().getValues();
     const col = ws.getRange(2, TACHE_COL.ARCHIVE + 1, Math.max(1, d.length - 1), 1).getValues();
@@ -431,8 +431,8 @@ function handlePurgeTaches(p, ss) {
     }
     if (count) ws.getRange(2, TACHE_COL.ARCHIVE + 1, col.length, 1).setValues(col);
     Object.keys(emails).forEach(function(e) { _tacheInvalidate_(e); });
-    logAction(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", "PURGE", count + " tâche(s) archivée(s) (purge en masse)");
-    return createJsonResponse({ success: true, archivees: count });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    logAction_(p.idAuteur || p.nomAuteur, p.roleAuteur, "Modification", "Missions", "PURGE", count + " tâche(s) archivée(s) (purge en masse)");
+    return createJsonResponse_({ success: true, archivees: count });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }

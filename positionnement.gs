@@ -5,7 +5,7 @@
 //       BTS CG 1 → NMAS · BTS CG 2 → AMHO · DCG 1 à 3 → RBEN · BTS GPME → LKEB
 //       DSCG 1 et 2 → MMOK · Bachelor → DBEN · tout étudiant aixois (campus Aix ou classe AIX_…) → VVEL
 //     Appliqué à la création d'un étudiant et à chaque changement de classe / campus
-//     (code.gs handleAddStudent / handleUpdateStudent), plus une passe de contrôle sur tous
+//     (code.gs handleAddStudent_ / handleUpdateStudent_), plus une passe de contrôle sur tous
 //     les étudiants non sortis (rapport : feuille CONTROLE_REFERENTS).
 //
 //  2) Fiche de positionnement (modèle Excel « ETUDIANT MODELE - Fiche de positionnement - HECG »,
@@ -36,7 +36,7 @@ function _referentPourClasse_(classe, campus) {
 
 // Passe de contrôle sur tous les étudiants non sortis : corrige la col. H et trace les écarts.
 function _referentsPasse_(ss, auteur) {
-  var ws = getSheetSafe(ss, "ETUDIANTS"), d = ws.getDataRange().getValues();
+  var ws = getSheetSafe_(ss, "ETUDIANTS"), d = ws.getDataRange().getValues();
   var lignes = [], corriges = 0, sansRegle = 0, conformes = 0;
   for (var i = 1; i < d.length; i++) {
     var id = String(d[i][0] || "").trim(); if (!id) continue;
@@ -57,7 +57,7 @@ function _referentsPasse_(ss, auteur) {
   if (lignes.length) wr.getRange(2, 1, lignes.length, 8).setValues(lignes);
   wr.setFrozenRows(1);
   var resume = corriges + " référent(s) corrigé(s), " + conformes + " déjà conforme(s), " + sansRegle + " classe(s) sans règle";
-  logAction(auteur || "Contrôle automatique", "", "Modification", "Étudiants — référents pédagogiques", "ETUDIANTS", "Passe de contrôle des référents par classe : " + resume);
+  logAction_(auteur || "Contrôle automatique", "", "Modification", "Étudiants — référents pédagogiques", "ETUDIANTS", "Passe de contrôle des référents par classe : " + resume);
   PropertiesService.getScriptProperties().setProperty("REFERENTS_PASSE_RESUME", Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm") + " — " + resume);
   return { corriges: corriges, conformes: conformes, sansRegle: sansRegle };
 }
@@ -179,7 +179,7 @@ function _fpDossierGed_(ss, id, nom, prenom) {
   return _gedDossierCrm_(ss, id, nom, prenom);   // pilotage.gs : dossier d'origine prioritaire (pas de doublon)
 }
 function _fpDossierGedAncien_(ss, id, nom, prenom) {
-  var ws = getOrCreateGedEtuSheet(ss), d = ws.getDataRange().getValues();
+  var ws = getOrCreateGedEtuSheet_(ss), d = ws.getDataRange().getValues();
   for (var i = 1; i < d.length; i++) if (String(d[i][0]).trim() === id && String(d[i][2] || "").trim()) {
     try { return DriveApp.getFolderById(String(d[i][2]).trim()); } catch (e) { break; }
   }
@@ -250,14 +250,14 @@ function _fpModeleCharge_(ss) {
   var id = _fpModele_(), sh = SpreadsheetApp.openById(id).getSheets()[0];
   var rg = sh.getRange("B2:L37"), v = rg.getValues(), f = rg.getFormulas();
   for (var i = 0; i < v.length; i++) for (var j = 0; j < v[i].length; j++) if (f[i][j]) v[i][j] = f[i][j];
-  var hE = getSheetSafe(ss, "ETUDIANTS").getRange(1, 1, 1, 40).getValues()[0];
+  var hE = getSheetSafe_(ss, "ETUDIANTS").getRange(1, 1, 1, 40).getValues()[0];
   var colCrea = hE.map(function (h) { return String(h || "").trim().toLowerCase(); }).indexOf(DATE_CREATION_HEADER.toLowerCase());
   return { id: id, valeurs: v, colCrea: colCrea };
 }
 
 function _fpEstCible_(r) {
   var typo = String(r[20] || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "")
-    || String(calculerTypoEtu(r[17], r[18], r[14])).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
+    || String(calculerTypoEtu_(r[17], r[18], r[14])).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
   return (typo === "INSCRIT" || typo === "PREINSCRIT") && String(r[14] || "").trim() !== "";
 }
 
@@ -269,7 +269,7 @@ function _fpLot_(ss, limiteMs) {
   var test = dR.length < 2;
   if (!test && String(dR[1][11] || "").indexOf("OK") === -1 && /TEST|pause/i.test(String(dR[1][11] || ""))) return 1;
   for (var i = 1; i < dR.length; i++) if (dR[i][0]) deja[String(dR[i][0]).trim()] = 1;
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   var cibles = dE.slice(1).filter(function (r) { var id = String(r[0] || "").trim(); return id && id.toUpperCase() !== "ETU000X" && !deja[id] && _fpEstCible_(r); });
   if (!cibles.length) return 0;
   var dP = getPersonnelDataCached_(ss), persoMap = {};
@@ -287,7 +287,7 @@ function _fpLot_(ss, limiteMs) {
       reg.appendRow([id, r[2], r[3], r[14], "ERREUR", "", "", "", "", "", new Date(), (test ? "FICHE TEST EN ERREUR - pause : " : "") + String(e).slice(0, 300)]);
     }
   }
-  if (faits || erreurs) logAction("Génération automatique", "", "Création", "Étudiants — fiches de positionnement", "GED_ETU",
+  if (faits || erreurs) logAction_("Génération automatique", "", "Création", "Étudiants — fiches de positionnement", "GED_ETU",
     faits + " fiche(s) de positionnement créée(s) dans les documents étudiants" + (erreurs ? ", " + erreurs + " erreur(s) (voir FICHES_POSITIONNEMENT)" : "") + " — reste " + Math.max(0, cibles.length - faits - erreurs));
   return test ? 1 : Math.max(0, cibles.length - faits - erreurs);   // après la fiche test : attente du « OK »
 }

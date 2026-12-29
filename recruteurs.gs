@@ -168,11 +168,11 @@ function _rcAudit_(ss, auteur, budgetMs) {
   var enAttente = fiches.filter(function (f) { return f.url && !cache[f.url]; }).length;
 
   // Étudiants du CRM
-  var wsE = getSheetSafe(ss, "ETUDIANTS"), C = _rcColonnes_(wsE), dE = wsE.getDataRange().getValues();
+  var wsE = getSheetSafe_(ss, "ETUDIANTS"), C = _rcColonnes_(wsE), dE = wsE.getDataRange().getValues();
   // Alternants chez HECG (entreprise « HECG » dans PARTENARIAT) : doivent rester DISPONIBLES sur la CVthèque,
   // comme les étudiants en recherche (demande direction 2026-11-26).
   var idsHecg = {};
-  try { getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues().forEach(function (r) {
+  try { getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues().forEach(function (r) {
     if (/^\s*HECG\s*$/i.test(String(r[2] || "")) && r[1]) idsHecg[String(r[1]).trim().toUpperCase()] = 1; }); } catch (eH) {}
   var etus = [];
   for (var j = 1; j < dE.length; j++) {
@@ -246,7 +246,7 @@ function _rcAudit_(ss, auteur, budgetMs) {
   etus.forEach(function (e) { if (!maj[e.ligne] && e.ancienEcart) maj[e.ligne] = { lien: null, drive: null, date: null, dispo: null, ecart: "" }; });
 
   // Écriture dans ETUDIANTS + note au carnet de route à l'apparition d'un nouvel écart
-  var wsN = getSheetSafe(ss, "Carnet_route"), maintenant = new Date(), notes = 0, nouvellesNotes = [];
+  var wsN = getSheetSafe_(ss, "Carnet_route"), maintenant = new Date(), notes = 0, nouvellesNotes = [];
   var nL = dE.length - 1, cols = {};
   Object.keys(C).forEach(function (k) { cols[k] = dE.slice(1).map(function (r) { return [r[C[k]] === undefined ? "" : r[C[k]]]; }); });   // écriture groupée par colonne
   Object.keys(maj).forEach(function (l) {
@@ -290,42 +290,42 @@ function _rcAudit_(ss, auteur, budgetMs) {
   // Passage automatique au résultat identique au précédent : pas de nouvelle ligne dans l'Historique
   var sigProp = "RC_LOG_SIG", sig = Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd") + "|" + texteLog;
   if (!auto || PropertiesService.getScriptProperties().getProperty(sigProp) !== sig) {
-    logAction(auteur, "", "Action", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS", texteLog);
+    logAction_(auteur, "", "Action", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS", texteLog);
     if (auto) PropertiesService.getScriptProperties().setProperty(sigProp, sig);
   }
   return R;
 }
 
 // ── Actions de l'application ─────────────────────────────────────────────────
-function handleGetAuditRecruteurs(p, ss) {
-  if (!_rcPeut_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetAuditRecruteurs_(p, ss) {
+  if (!_rcPeut_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var props = PropertiesService.getScriptProperties(), meta = props.getProperty("RC_DERNIER"), ws = ss.getSheetByName("AUDIT_RECRUTEURS"), ecarts = [];
   if (ws && ws.getLastRow() > 4) ws.getRange(5, 1, ws.getLastRow() - 4, 6).getValues().forEach(function (r) { ecarts.push({ gravite: r[0], type: r[1], nom: r[2], id: r[3], detail: r[4], url: r[5] }); });
-  return createJsonResponse({ success: true, mdpConfigure: !!props.getProperty("RECRUTEURS_MDP"), dernier: meta ? JSON.parse(meta) : null, ecarts: ecarts });
+  return createJsonResponse_({ success: true, mdpConfigure: !!props.getProperty("RECRUTEURS_MDP"), dernier: meta ? JSON.parse(meta) : null, ecarts: ecarts });
 }
-function handleLancerAuditRecruteurs(p, ss) {
-  if (!_rcPeut_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleLancerAuditRecruteurs_(p, ss) {
+  if (!_rcPeut_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return createJsonResponse({ success: false, message: "Un autre traitement est en cours, réessayez dans une minute." });
+  if (!lock.tryLock(20000)) return createJsonResponse_({ success: false, message: "Un autre traitement est en cours, réessayez dans une minute." });
   try {
     var R = _rcAudit_(ss, p.nomAuteur || p.emailAuteur || "Manuel", 200000);
     if (p.envoyerMail === true || p.envoyerMail === "true") _rcMailEcarts_(R, R.ecartsDetail);
     delete R.ecartsDetail;
-    return createJsonResponse({ success: true, rapport: R });
+    return createJsonResponse_({ success: true, rapport: R });
   } catch (e) {
     var m = String(e.message || e);
-    if (m === "MDP_MANQUANT") return createJsonResponse({ success: false, mdp: true, message: "Le mot de passe de l'espace recruteurs n'est pas encore enregistré." });
-    if (m === "MDP_INCORRECT") return createJsonResponse({ success: false, mdp: true, message: "Mot de passe de l'espace recruteurs refusé par le site." });
-    return createJsonResponse({ success: false, message: m });
+    if (m === "MDP_MANQUANT") return createJsonResponse_({ success: false, mdp: true, message: "Le mot de passe de l'espace recruteurs n'est pas encore enregistré." });
+    if (m === "MDP_INCORRECT") return createJsonResponse_({ success: false, mdp: true, message: "Mot de passe de l'espace recruteurs refusé par le site." });
+    return createJsonResponse_({ success: false, message: m });
   } finally { lock.releaseLock(); }
 }
-function handleSaveMdpRecruteurs(p, ss) {
-  if (String(p.vieScRole || "") !== "Super-admin" && String(p.emailAuteur || "").toLowerCase() !== "m.mokhtari@hecg.fr") return createJsonResponse({ success: false, message: "Réservé au Super-admin." });
+function handleSaveMdpRecruteurs_(p, ss) {
+  if (String(p.vieScRole || "") !== "Super-admin" && String(p.emailAuteur || "").toLowerCase() !== "m.mokhtari@hecg.fr") return createJsonResponse_({ success: false, message: "Réservé au Super-admin." });
   var mdp = String(p.mdp || "").trim();
-  if (!mdp || mdp.length > 100) return createJsonResponse({ success: false, message: "Mot de passe invalide." });
+  if (!mdp || mdp.length > 100) return createJsonResponse_({ success: false, message: "Mot de passe invalide." });
   PropertiesService.getScriptProperties().setProperty("RECRUTEURS_MDP", mdp);
-  logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Étudiants — audit espace recruteurs", "Paramètre", "Mot de passe de l'espace recruteurs enregistré (non journalisé)");
-  return createJsonResponse({ success: true });
+  logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Étudiants — audit espace recruteurs", "Paramètre", "Mot de passe de l'espace recruteurs enregistré (non journalisé)");
+  return createJsonResponse_({ success: true });
 }
 // Passage automatique (appelé par auditAdressesTick) : chaque nuit à 6 h, puis suite des CV à lire
 function _rcAuto_() {
@@ -372,7 +372,7 @@ function _rcMailEcarts_(R, ecarts) {
     '<p style="font-size:11px;color:#94a3b8;margin-top:14px">Règles : « Lien CV » (fond bleu) = en recherche ; « PLUS DISPONIBLE » (fond gris) = plus disponible. Un étudiant sorti ne doit jamais être présenté en recherche. ' +
     "Détail complet : CRM › Vie scolaire › Espace recruteurs. Envoi automatique tous les 2 jours.</p></div>";
   MailApp.sendEmail({ to: RC_MAIL_DEST.join(","), subject: "🔎 Audit espace recruteurs — " + ecarts.length + " écart(s) — " + R.date.slice(0, 10), htmlBody: html, name: "CRM HECG" });
-  logAction("Système", "", "Envoi mail", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS", "Rapport des écarts (" + ecarts.length + ") envoyé à " + RC_MAIL_DEST.join(", "));
+  logAction_("Système", "", "Envoi mail", "Étudiants — audit espace recruteurs", "AUDIT_RECRUTEURS", "Rapport des écarts (" + ecarts.length + ") envoyé à " + RC_MAIL_DEST.join(", "));
 }
 
 // Lancement manuel depuis l'éditeur : audit complet + mail des écarts (sans attendre le passage de nuit)

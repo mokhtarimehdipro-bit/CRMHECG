@@ -49,7 +49,7 @@ function _wsOuAnciens_(chemin) {
 }
 // Feuille Adultes : A=ID B=Nom C=Prénom D=Mail perso E=Mail pro K=Date de sortie M=Formateur (OUI/NON)
 function _wsAdultes_(ss) {
-  var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e) { try { ws = getSheetSafe(ss, "FORMATEURS"); } catch (e2) { return []; } }
+  var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e) { try { ws = getSheetSafe_(ss, "FORMATEURS"); } catch (e2) { return []; } }
   var d = ws.getDataRange().getValues(), out = [];
   for (var i = 1; i < d.length; i++) {
     if (!d[i][0]) continue;
@@ -111,19 +111,19 @@ function _wsApercu_(ss) {
   return { items: items, orphelins: orphelins, total: comptes.length };
 }
 
-function handleWorkspaceComptes(p, ss) {
-  if (!_fp2Autorise_(p) && !_pilAutorise_(p)) return createJsonResponse({ success: false, message: "Module réservé à m.mokhtari@hecg.fr et a.mhoudini@hecg.fr." });
+function handleWorkspaceComptes_(p, ss) {
+  if (!_fp2Autorise_(p) && !_pilAutorise_(p)) return createJsonResponse_({ success: false, message: "Module réservé à m.mokhtari@hecg.fr et a.mhoudini@hecg.fr." });
   var par = String(p.nomAuteur || p.emailAuteur || ""), op = String(p.op || "");
   try {
     if (op === "apercu") {
       var A = _wsApercu_(ss);
-      logAction(par, p.roleAuteur || "", "Consultation", "Comptes Workspace — étudiants sortis", "annuaire",
+      logAction_(par, p.roleAuteur || "", "Consultation", "Comptes Workspace — étudiants sortis", "annuaire",
         "Rapprochement : " + A.items.length + " sorti(s) avec compte (" + A.items.filter(function (x) { return x.type !== "Étudiant"; }).length + " formateur(s)/encadrant(s), " + A.items.filter(function (x) { return x.sansUnite; }).length + " sans unité ; " + A.items.filter(function (x) { return !x.bloque && !x.suspendu; }).length + " actif(s) traitable(s)), " + A.orphelins.length + " compte(s) étudiant(s) sans fiche CRM");
-      return createJsonResponse({ success: true, items: A.items, orphelins: A.orphelins, total: A.total, ouAnciens: WS_OU_ANCIENS, ouAnciensAdultes: WS_OU_ANCIENS_ADULTES });
+      return createJsonResponse_({ success: true, items: A.items, orphelins: A.orphelins, total: A.total, ouAnciens: WS_OU_ANCIENS, ouAnciensAdultes: WS_OU_ANCIENS_ADULTES });
     }
     if (op === "suspendre" || op === "reactiver" || op === "supprimer") {
       var emails = (p.emails || []).map(function (x) { return String(x).trim().toLowerCase(); }).filter(Boolean).slice(0, 15);
-      if (op === "supprimer" && String(p.confirmation || "") !== "SUPPRIMER") return createJsonResponse({ success: false, message: "Confirmation manquante." });
+      if (op === "supprimer" && String(p.confirmation || "") !== "SUPPRIMER") return createJsonResponse_({ success: false, message: "Confirmation manquante." });
       // garde-fou : on revérifie le rapprochement côté serveur (jamais un compte bloqué, jamais un compte hors liste)
       var A2 = _wsApercu_(ss), ok = {}; A2.items.forEach(function (x) { if (x.email && !x.bloque) ok[x.email] = x; });
       if (op === "reactiver") A2.items.forEach(function (x) { if (x.email) ok[x.email] = x; });
@@ -156,12 +156,12 @@ function handleWorkspaceComptes(p, ss) {
         } catch (eU) { res.push({ email: em, statut: "erreur", detail: String(eU.message || eU).slice(0, 200) }); lignes.push([new Date(), em, x.nomCrm || "", op, "", "", x.etuId || "", par, "ÉCHEC : " + String(eU.message || eU).slice(0, 200)]); }
       });
       _wsJournal_(ss, lignes);
-      logAction(par, p.roleAuteur || "", op === "supprimer" ? "Suppression" : "Modification", "Comptes Workspace — étudiants / formateurs sortis", res.length + " compte(s)",
+      logAction_(par, p.roleAuteur || "", op === "supprimer" ? "Suppression" : "Modification", "Comptes Workspace — étudiants / formateurs sortis", res.length + " compte(s)",
         ({ suspendre: "Suspension", reactiver: "Réactivation", supprimer: "SUPPRESSION DÉFINITIVE" })[op] + " — " + res.map(function (r) { return r.email + " : " + r.statut + (r.statut === "ok" ? " (" + r.detail + ")" : " (" + r.detail + ")"); }).join(" ; "));
-      return createJsonResponse({ success: true, resultats: res });
+      return createJsonResponse_({ success: true, resultats: res });
     }
-    return createJsonResponse({ success: false, message: "Opération inconnue : " + op });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 // À lancer UNE fois dans l'éditeur : autorise la gestion des comptes et des unités (droits admin.directory.user / orgunit)
 function autoriserGestionComptesWorkspace() { Logger.log(_wsComptes_().length + " comptes lus ; unités : " + (_wsFetch_("get", "/customer/my_customer/orgunits?type=all").organizationUnits || []).length); }
@@ -186,7 +186,7 @@ function _wsMailsEtudiants_(ss, appliquer, par) {
     if (c.admin || exclus[c.email]) return;
     [_vsuNorm_(c.prenomWs + " " + c.nomWs), _vsuNorm_(c.nomWs + " " + c.prenomWs), _vsuNorm_(c.nom)].forEach(function (k) { if (k) { parNom[k] = parNom[k] || []; if (parNom[k].indexOf(c) === -1) parNom[k].push(c); } });
   });
-  var ws = getSheetSafe(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), pris = {};
+  var ws = getSheetSafe_(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), pris = {};
   for (var i = 1; i < d.length; i++) { var a0 = String(d[i][26] || "").trim().toLowerCase(); if (a0 && parMail[a0]) pris[parMail[a0].email] = String(d[i][0]).trim(); }
   var props = [], sansCompte = [], homonymes = [];
   for (var r = 1; r < d.length; r++) {
@@ -220,7 +220,7 @@ function _wsMailsEtudiants_(ss, appliquer, par) {
     jr.getRange(jr.getLastRow() + 1, 1, props.length, WS_MAJ_MAILS_H.length).setValues(props.map(function (p) { return [now, par || "", p.id, p.nom, p.typo, p.avant, p.apres, p.persoAvant, p.persoApres, p.methode]; }));
     try { bumpDataVersion_(); } catch (e) {}
     try { _invalidateStudentAlertsCache_(); } catch (e) {}
-    logAction(par || "Direction", "", "Modification", "Étudiants — adresses @hecg.fr", props.length + " fiche(s)", "Colonne Mail HECG complétée/corrigée depuis l'annuaire Workspace (avant/après : feuille MAJ_MAILS_HECG) — "
+    logAction_(par || "Direction", "", "Modification", "Étudiants — adresses @hecg.fr", props.length + " fiche(s)", "Colonne Mail HECG complétée/corrigée depuis l'annuaire Workspace (avant/après : feuille MAJ_MAILS_HECG) — "
       + props.slice(0, 40).map(function (p) { return p.id + " " + (p.avant || "∅") + " → " + p.apres; }).join(" ; "));
   }
   return { props: props, sansCompte: sansCompte, homonymes: homonymes };
@@ -231,5 +231,5 @@ function _wsMailsLog_(R, titre) {
   Logger.log("Inscrits / préinscrits sans compte Workspace trouvé (" + R.sansCompte.length + ") :" + nl + R.sansCompte.join(nl));
   Logger.log("Cas ambigus non traités (" + R.homonymes.length + ") :" + nl + R.homonymes.join(nl));
 }
-function apercuMailsHecgEtudiants() { _wsMailsLog_(_wsMailsEtudiants_(null, false), "APERÇU (rien n'est modifié)"); }
-function corrigerMailsHecgEtudiants() { _wsMailsLog_(_wsMailsEtudiants_(null, true, "Direction (éditeur)"), "CORRIGÉ"); }
+function apercuMailsHecgEtudiants_() { _wsMailsLog_(_wsMailsEtudiants_(null, false), "APERÇU (rien n'est modifié)"); }
+function corrigerMailsHecgEtudiants_() { _wsMailsLog_(_wsMailsEtudiants_(null, true, "Direction (éditeur)"), "CORRIGÉ"); }

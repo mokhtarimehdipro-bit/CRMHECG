@@ -3,14 +3,14 @@
 // ==========================================
 // Feuille SALLES_PLANS : une ligne par salle (ID = « campus||numéro », même clé que getSalles).
 // Plan (JSON) : { largeur, hauteur, bureaux:[{ id, type:"eleve"|"prof", x, y, w, h, places:[nom, …], label }] }
-// Comptage des étudiants par classe = même règle que _countStudentsByClasse (hors SORTIE / PROSPECT).
+// Comptage des étudiants par classe = même règle que _countStudentsByClasse_ (hors SORTIE / PROSPECT).
 
 var SPLAN_HEADERS = ["ID salle", "Campus", "Salle", "Plan (JSON)", "Classe simulée", "Mis à jour le", "Par"];
 
 function _splanSheet_(ss) { return _vsxSheet_(ss, "SALLES_PLANS", SPLAN_HEADERS); }
 
 function _splanEtudiantsParClasse_(ss) {
-  const d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  const d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   const map = {};
   for (let i = 1; i < d.length; i++) {
     const classe = String(d[i][14] || "").trim(), typo = String(d[i][20] || "").trim().toUpperCase();
@@ -21,8 +21,8 @@ function _splanEtudiantsParClasse_(ss) {
   return map;
 }
 
-function handleGetSallePlan(p, ss) {
-  if (!_vsxCanUse_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetSallePlan_(p, ss) {
+  if (!_vsxCanUse_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     const d = _splanSheet_(ss).getDataRange().getValues();
     let plan = null, classe = "", maj = "", par = "";
@@ -35,19 +35,19 @@ function handleGetSallePlan(p, ss) {
     }
     const parClasse = _splanEtudiantsParClasse_(ss);
     const classes = Object.keys(parClasse).sort().map(function(c) { return { classe: c, effectif: parClasse[c].length }; });
-    return createJsonResponse({ success: true, plan: plan, classe: classe, maj: maj, par: par, classes: classes, etudiantsParClasse: parClasse });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true, plan: plan, classe: classe, maj: maj, par: par, classes: classes, etudiantsParClasse: parClasse });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
 }
 
-function handleSaveSallePlan(p, ss) {
-  if (["Super-admin", "Pédagogie", "Administratif"].indexOf(String(p.vieScRole || "")) === -1 && !_vsxIsSuper_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });   // tous ceux qui ont accès aux Salles (déc. 2026)
+function handleSaveSallePlan_(p, ss) {
+  if (["Super-admin", "Pédagogie", "Administratif"].indexOf(String(p.vieScRole || "")) === -1 && !_vsxIsSuper_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });   // tous ceux qui ont accès aux Salles (déc. 2026)
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
     const plan = p.plan || {};
     const bureaux = Array.isArray(plan.bureaux) ? plan.bureaux.slice(0, 300) : [];
     const json = JSON.stringify({ largeur: Number(plan.largeur) || 900, hauteur: Number(plan.hauteur) || 600, bureaux: bureaux });
-    if (json.length > 45000) return createJsonResponse({ success: false, message: "Plan trop volumineux." });
+    if (json.length > 45000) return createJsonResponse_({ success: false, message: "Plan trop volumineux." });
     const ws = _splanSheet_(ss), d = ws.getDataRange().getValues();
     const parts = String(p.salleId || "").split("||");
     const row = [String(p.salleId), parts[0] || "", parts[1] || "", json, String(p.classe || ""), new Date(), String(p.nomAuteur || p.emailAuteur || "")];
@@ -56,9 +56,9 @@ function handleSaveSallePlan(p, ss) {
     if (!found) ws.appendRow(row);
     const nbPlaces = bureaux.filter(function(b) { return b.type !== "prof"; }).reduce(function(s, b) { return s + (Array.isArray(b.places) ? b.places.length : 0); }, 0);
     const nbNommees = bureaux.filter(function(b) { return b.type !== "prof"; }).reduce(function(s, b) { return s + (Array.isArray(b.places) ? b.places.filter(function(x) { return String(x || "").trim(); }).length : 0); }, 0);
-    logAction(p.nomAuteur || p.emailAuteur, p.vieScRole || "", found ? "Modification" : "Création", "Vie scolaire — Salles", String(p.salleId),
+    logAction_(p.nomAuteur || p.emailAuteur, p.vieScRole || "", found ? "Modification" : "Création", "Vie scolaire — Salles", String(p.salleId),
       "Plan de salle " + (parts[1] || "") + " (" + (parts[0] || "") + ") : " + bureaux.length + " bureau(x), " + nbPlaces + " place(s)" + (p.classe ? ", simulation " + p.classe + " (" + nbNommees + " place(s) nommée(s))" : ""));
-    return createJsonResponse({ success: true });
-  } catch (e) { return createJsonResponse({ success: false, message: e.toString() }); }
+    return createJsonResponse_({ success: true });
+  } catch (e) { return createJsonResponse_({ success: false, message: e.toString() }); }
   finally { try { lock.releaseLock(); } catch (eL) {} }
 }

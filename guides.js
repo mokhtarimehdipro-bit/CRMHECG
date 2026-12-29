@@ -333,5 +333,52 @@ window.HECG_GUIDES = [
     { t: 'Ce que l\'on peut faire', l: ['Voir ses trophées, son arbre de compétences et ses actions, choisir un personnage, un emblème et un pseudo.'] }
   ],
   historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version.'] }]
+},
+{
+ "id": "securite",
+ "titre": "Sécurité et bonnes pratiques",
+ "public": "Toute l'équipe",
+ "page": "",
+ "pdf": "guides_pdf/securite-crm-hecg.pdf",
+ "version": "1.0",
+ "date": "29/12/2026",
+ "resume": "Ce que le CRM fait pour protéger les données, et les bons réflexes de chacun.",
+ "sections": [
+  {
+   "t": "Ce qui a changé le 29 décembre 2026",
+   "l": [
+    "Ordinateur partagé : quand une autre personne se connecte, les données consultées par la précédente sont effacées de la mémoire du navigateur.",
+    "Les textes saisis par des personnes extérieures ou par les étudiants (inscriptions aux événements, carnet de route, noms de fichiers du dossier, commentaires des questionnaires) s'affichent désormais comme du simple texte, sans pouvoir déclencher d'action sur votre écran.",
+    "Même protection dans l'Historique, le journal des mails et l'aperçu des relances.",
+    "Votre connexion n'est transmise qu'au serveur du CRM.",
+    "L'application salon n'agit plus que sur sa propre page."
+   ]
+  },
+  {
+   "t": "Ce qui ne change pas",
+   "p": [
+    "Vos écrans, vos droits et vos habitudes restent les mêmes. Vous n'avez rien à installer."
+   ]
+  },
+  {
+   "t": "Les bons réflexes",
+   "l": [
+    "Cliquez sur « Déconnexion » en quittant un poste partagé.",
+    "Choisissez un mot de passe long, différent de vos autres comptes, et ne le communiquez à personne, même par mail.",
+    "N'envoyez pas de liste d'étudiants hors de l'école ; supprimez les exports Excel dont vous n'avez plus besoin.",
+    "Avant d'ouvrir un lien ou une pièce jointe reçus par mail, vérifiez l'expéditeur.",
+    "Un comportement étrange, un mail douteux, un poste perdu : prévenez tout de suite m.mokhtari@hecg.fr."
+   ]
+  }
+ ],
+ "historique": [
+  {
+   "version": "1.0",
+   "date": "29/12/2026",
+   "changements": [
+    "Première version : protections ajoutées le 29/12/2026 et bons réflexes."
+   ]
+  }
+ ]
 }
 ];

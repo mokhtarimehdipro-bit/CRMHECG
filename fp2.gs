@@ -14,7 +14,7 @@
 //    fiches historiques (civilité, ville, nationalité, langues, cursus…), pièces d'identité /
 //    dossiers d'inscription du dossier GED lus par OCR (valeurs signalées « à vérifier »).
 //  • Bachelor : onglet « Critères d'admission » pondérés (paramétrables) + tests d'admission.
-//  • Moteur en arrière-plan (déclencheur fp2Tick chaque minute, bail de 5 min) avec curseur et
+//  • Moteur en arrière-plan (déclencheur fp2Tick_ chaque minute, bail de 5 min) avec curseur et
 //    journal : reprise automatique après coupure, suivi en temps réel dans positionnement.html.
 //  Les fiches générées le 10/11/2026 (positionnement.gs) partent à la corbeille une fois remplacées.
 // =============================================================================
@@ -65,11 +65,11 @@ function _fp2Diplome_(formation) {
 
 // ── Étudiants du CRM ─────────────────────────────────────────────────────────
 function _fp2Etudiants_(ss) {
-  var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), out = {};
+  var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), out = {};
   var h = d[0].map(function (x) { return String(x || "").trim().toLowerCase(); }), colCrea = h.indexOf(String(DATE_CREATION_HEADER).toLowerCase());
   for (var i = 1; i < d.length; i++) {
     var r = d[i], id = String(r[0] || "").trim(); if (!id || id.toUpperCase() === "ETU000X") continue;
-    var typo = String(r[20] || "").trim() || String(calculerTypoEtu(r[17], r[18], r[14]));
+    var typo = String(r[20] || "").trim() || String(calculerTypoEtu_(r[17], r[18], r[14]));
     out[id] = { id: id, ligne: i + 1, nom: String(r[2] || "").trim(), prenom: String(r[3] || "").trim(), typo: typo,
       typoN: _fp2N_(typo).replace(/ /g, ""), classe: String(r[14] || "").trim(), campus: String(r[22] || "").trim(),
       statut: String(r[13] || "").trim(), entreprise: String(r[21] || "").trim(), ref: String(r[7] || "").trim(),
@@ -127,7 +127,7 @@ function _fp2Inventaire_(ss) {
 
   // dossiers GED → étudiant
   var parDossier = {};
-  try { getOrCreateGedEtuSheet(ss).getDataRange().getValues().slice(1).forEach(function (r) { if (r[0] && r[2]) parDossier[String(r[2]).trim()] = String(r[0]).trim(); }); } catch (e) {}
+  try { getOrCreateGedEtuSheet_(ss).getDataRange().getValues().slice(1).forEach(function (r) { if (r[0] && r[2]) parDossier[String(r[2]).trim()] = String(r[0]).trim(); }); } catch (e) {}
   // index nom → étudiants
   var liste = Object.keys(etus).map(function (k) { return etus[k]; });
   liste.forEach(function (e) { e._nom = _fp2N_(e.nom).split(" ").filter(function (t) { return t.length > 1; }); e._pre = _fp2N_(e.prenom).split(" ").filter(Boolean); });
@@ -510,7 +510,7 @@ function _fp2Generer_(ss, row, ctx) {
     }
   } catch (eR) {}
   if (refus) {
-    try { getSheetSafe(ss, "ETUDIANTS").getRange(e.ligne, 21).setValue("REFUSÉ"); _invalidateStudentDetailsCache_(e.id); } catch (eU) {}
+    try { getSheetSafe_(ss, "ETUDIANTS").getRange(e.ligne, 21).setValue("REFUSÉ"); _invalidateStudentDetailsCache_(e.id); } catch (eU) {}
   }
   return { id: classeur.getId(), url: classeur.getUrl(), manquants: manq, onglets: onglets.length, historiques: histos.length };
 }
@@ -747,7 +747,7 @@ function _fp2CompleterLot_(ss, deadline) {
 
 // Passage de travail : appelé par auditAdressesTick (toutes les 5 min) et, tant que la page de suivi
 // est ouverte, relancé par elle dès que le précédent est fini. Un seul passage à la fois (bail de 5 min 30).
-function fp2Tick(budget) {
+function fp2Tick_(budget) {
   var t0 = Date.now(), props = PropertiesService.getScriptProperties();
   var lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return;
   try {
@@ -782,7 +782,7 @@ function fp2Tick(budget) {
       if (!restC) {
         job = _fp2Job_(); job.phase = "termine"; job.actif = false; job.fin = Date.now(); _fp2SetJob_(job);
         _fp2Log_(ss, "Phase", "Traitement terminé ✓");
-        logAction(FP2_MAITRE, "", "Création", "Étudiants — Fiches de positionnement (refonte)", "FP2_ETUDIANTS", "Génération terminée");
+        logAction_(FP2_MAITRE, "", "Création", "Étudiants — Fiches de positionnement (refonte)", "FP2_ETUDIANTS", "Génération terminée");
         _fp2Declencheur_(false);
       }
     }
@@ -802,8 +802,8 @@ function _fp2Relancer_(phase) {
 }
 
 // ── API (compte maître) ──────────────────────────────────────────────────────
-function handleFp2(p, ss) {
-  if (!_fp2Autorise_(p)) return createJsonResponse({ success: false, message: "Espace réservé au compte maître." });
+function handleFp2_(p, ss) {
+  if (!_fp2Autorise_(p)) return createJsonResponse_({ success: false, message: "Espace réservé au compte maître." });
   try {
     var op = String(p.op || "etat"), ws = _fp2Etu_(ss);
     if (op === "etat") {
@@ -813,7 +813,7 @@ function handleFp2(p, ss) {
       var jr = ss.getSheetByName("FP2_JOURNAL"), journal = [];
       if (jr && jr.getLastRow() > 1) { var n = Math.min(80, jr.getLastRow() - 1); journal = jr.getRange(jr.getLastRow() - n + 1, 1, n, 3).getDisplayValues().reverse(); }
       var job = _fp2Job_(), trig = ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === "auditAdressesTick"; });
-      return createJsonResponse({ success: true, job: job, etats: cpt, decisions: dec, histo: hx, avecManquants: manq, journal: journal, declencheur: trig,
+      return createJsonResponse_({ success: true, job: job, etats: cpt, decisions: dec, histo: hx, avecManquants: manq, journal: journal, declencheur: trig,
         bail: Number(PropertiesService.getScriptProperties().getProperty("FP2_BAIL") || 0), maintenant: Date.now() });
     }
     if (op === "liste") {
@@ -833,15 +833,15 @@ function handleFp2(p, ss) {
         return { id: r[0], nom: r[1], prenom: r[2], typo: r[3], classe: r[4], diplome: r[5], histo: h, decision: r[7], lien: r[8], noteRefus: r[9], motifRefus: r[10],
           url: r[12], etat: r[13], manquants: m, message: r[15], suggestions: r[7] === "attente" ? sugg(r[1], r[2]) : [] };
       });
-      return createJsonResponse({ success: true, liste: L });
+      return createJsonResponse_({ success: true, liste: L });
     }
-    if (op === "demarrer") { _fp2Relancer_(p.phase || "inventaire"); _fp2Log_(ss, "Commande", "Lancement (" + (p.phase || "inventaire") + ") par la direction"); logAction(p.emailAuteur, "", "Action", "Étudiants — Fiches de positionnement (refonte)", "FP2", "Lancement : " + (p.phase || "inventaire")); return createJsonResponse({ success: true }); }
-    if (op === "pause" || op === "reprendre") { var j = _fp2Job_(); j.pause = op === "pause"; if (op === "reprendre") { j.actif = true; _fp2Declencheur_(true); } _fp2SetJob_(j); _fp2Log_(ss, "Commande", op === "pause" ? "Mise en pause" : "Reprise"); return createJsonResponse({ success: true }); }
+    if (op === "demarrer") { _fp2Relancer_(p.phase || "inventaire"); _fp2Log_(ss, "Commande", "Lancement (" + (p.phase || "inventaire") + ") par la direction"); logAction_(p.emailAuteur, "", "Action", "Étudiants — Fiches de positionnement (refonte)", "FP2", "Lancement : " + (p.phase || "inventaire")); return createJsonResponse_({ success: true }); }
+    if (op === "pause" || op === "reprendre") { var j = _fp2Job_(); j.pause = op === "pause"; if (op === "reprendre") { j.actif = true; _fp2Declencheur_(true); } _fp2SetJob_(j); _fp2Log_(ss, "Commande", op === "pause" ? "Mise en pause" : "Reprise"); return createJsonResponse_({ success: true }); }
     if (op === "decision") {
       var dd = ws.getDataRange().getValues();
       for (var i = 1; i < dd.length; i++) if (String(dd[i][0]) === String(p.id)) {
         var decI = String(p.decision), lien = String(p.lien || "").trim();
-        if (decI === "redirection" && !/[-\w]{25,}/.test(lien)) return createJsonResponse({ success: false, message: "Lien de fiche invalide" });
+        if (decI === "redirection" && !/[-\w]{25,}/.test(lien)) return createJsonResponse_({ success: false, message: "Lien de fiche invalide" });
         var hh = []; try { hh = JSON.parse(dd[i][FP2_C.histo] || "[]"); } catch (e) {}
         if (decI === "redirection") {
           var idL = lien.match(/[-\w]{25,}/)[0], f = DriveApp.getFileById(idL);
@@ -852,27 +852,27 @@ function handleFp2(p, ss) {
         ws.getRange(i + 1, FP2_C.etat + 1).setValue(decI === "attente" ? "attente décision" : "à faire");
         _fp2Log_(ss, "Décision", dd[i][1] + " " + dd[i][2] + " → " + (decI === "redirection" ? "redirection vers une fiche" : decI === "generer" ? "nouvelle fiche" : decI));
         if (decI !== "attente") _fp2Relancer_(decI === "redirection" ? "extraction" : "generation");
-        return createJsonResponse({ success: true });
+        return createJsonResponse_({ success: true });
       }
-      return createJsonResponse({ success: false, message: "Étudiant absent du registre" });
+      return createJsonResponse_({ success: false, message: "Étudiant absent du registre" });
     }
     if (op === "regenerer") {
       var dg = ws.getDataRange().getValues(), n2 = 0;
       for (var g = 1; g < dg.length; g++) if ((p.ids || []).indexOf(String(dg[g][0])) >= 0 && dg[g][FP2_C.decision] !== "attente") { ws.getRange(g + 1, FP2_C.etat + 1).setValue("à faire"); n2++; }
       _fp2Relancer_("generation");
       if (p.pilote) PropertiesService.getScriptProperties().setProperty("FP2_PILOTE", "1");   // propriété à part : jamais écrasée par un passage en cours
-      return createJsonResponse({ success: true, n: n2 });
+      return createJsonResponse_({ success: true, n: n2 });
     }
     if (op === "sortis") {
       var etus = _fp2Etudiants_(ss), deja = {}; ws.getDataRange().getValues().slice(1).forEach(function (r) { deja[String(r[0])] = r[FP2_C.decision]; });
       var S = Object.keys(etus).map(function (k) { return etus[k]; }).filter(function (e) { return /^sortie/.test(e.typoN) || e.typoN === "refuse"; })
         .map(function (e) { return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, typo: e.typo, sortie: e.sortie instanceof Date ? _fp2Fmt_(e.sortie) : String(e.sortie || ""), motif: e.motifSortie, decision: deja[e.id] || "" }; });
-      return createJsonResponse({ success: true, sortis: S });
+      return createJsonResponse_({ success: true, sortis: S });
     }
     if (op === "refuser") {
       var note = Number(String(p.note).replace(",", "."));
-      if (isNaN(note) || note >= 10 || note < 0) return createJsonResponse({ success: false, message: "La note doit être comprise entre 0 et 9,99" });
-      if (!String(p.motif || "").trim()) return createJsonResponse({ success: false, message: "Motif de refus obligatoire" });
+      if (isNaN(note) || note >= 10 || note < 0) return createJsonResponse_({ success: false, message: "La note doit être comprise entre 0 et 9,99" });
+      if (!String(p.motif || "").trim()) return createJsonResponse_({ success: false, message: "Motif de refus obligatoire" });
       var et = _fp2Etudiants_(ss), dr = ws.getDataRange().getValues(), idx = {}, nb = 0;
       for (var a = 1; a < dr.length; a++) idx[String(dr[a][0])] = a + 1;
       (p.ids || []).forEach(function (id) {
@@ -883,40 +883,40 @@ function handleFp2(p, ss) {
         nb++;
       });
       _fp2Log_(ss, "Décision", nb + " étudiant(s) sorti(s) à refuser (note " + note + ", motif : " + p.motif + ")");
-      logAction(p.emailAuteur, "", "Modification", "Étudiants — Fiches de positionnement (refonte)", "Refus", nb + " fiche(s) de refus demandée(s) — " + p.motif);
+      logAction_(p.emailAuteur, "", "Modification", "Étudiants — Fiches de positionnement (refonte)", "Refus", nb + " fiche(s) de refus demandée(s) — " + p.motif);
       _fp2Relancer_("inventaire");   // l'inventaire rattache leurs fiches historiques avant la génération
-      return createJsonResponse({ success: true, n: nb });
+      return createJsonResponse_({ success: true, n: nb });
     }
     if (op === "bachelor") {
       if (p.criteres) {
         var tot = p.criteres.reduce(function (s, c) { return s + Number(c[2] || 0); }, 0);
-        if (tot !== 100) return createJsonResponse({ success: false, message: "La somme des poids doit faire 100 % (actuellement " + tot + " %)" });
+        if (tot !== 100) return createJsonResponse_({ success: false, message: "La somme des poids doit faire 100 % (actuellement " + tot + " %)" });
         PropertiesService.getScriptProperties().setProperty("FP2_BACH_CRITERES", JSON.stringify(p.criteres));
         _fp2Log_(ss, "Paramètres", "Critères Bachelor mis à jour");
       }
       var T = null; try { T = JSON.parse(PropertiesService.getScriptProperties().getProperty("FP2_BACH_TESTS") || "null"); } catch (e) {}
-      return createJsonResponse({ success: true, criteres: _fp2BachCriteres_(), tests: T });
+      return createJsonResponse_({ success: true, criteres: _fp2BachCriteres_(), tests: T });
     }
-    if (op === "lire") { var conv = _fp2Convertir_(p.id, DriveApp.getFileById(p.id).getMimeType()); var Dl = _fp2Lire_(conv); if (conv !== p.id) DriveApp.getFileById(conv).setTrashed(true); return createJsonResponse({ success: true, d: Dl }); }
+    if (op === "lire") { var conv = _fp2Convertir_(p.id, DriveApp.getFileById(p.id).getMimeType()); var Dl = _fp2Lire_(conv); if (conv !== p.id) DriveApp.getFileById(conv).setTrashed(true); return createJsonResponse_({ success: true, d: Dl }); }
     if (op === "reextraire") {
       var wh = _fp2Histo_(ss); if (wh.getLastRow() > 1) wh.getRange(2, 9, wh.getLastRow() - 1, 3).clearContent();
       var jx = _fp2Job_(); jx.phase = "extraction"; jx.phaseDebut = Date.now(); jx.actif = true; jx.pause = false; _fp2SetJob_(jx);
-      _fp2Log_(ss, "Commande", "Relecture de toutes les fiches historiques"); return createJsonResponse({ success: true });
+      _fp2Log_(ss, "Commande", "Relecture de toutes les fiches historiques"); return createJsonResponse_({ success: true });
     }
-    if (op === "formule") { var shF = SpreadsheetApp.openById(p.id).getSheetByName(p.onglet) || SpreadsheetApp.openById(p.id).getSheets()[0]; return createJsonResponse({ success: true, f: shF.getRange(p.a1).getFormula(), v: shF.getRange(p.a1).getDisplayValue(), modele: SpreadsheetApp.openById(_fpModele_()).getSheets()[0].getRange(p.a1).getFormula() }); }
-    if (op === "entetes") { return createJsonResponse({ success: true, f: ss.getSheets().map(function (sh) { var c = sh.getLastColumn(); return { n: sh.getName(), l: sh.getLastRow(), h: c ? sh.getRange(1, 1, 1, Math.min(c, 80)).getDisplayValues()[0].filter(String) : [] }; }) }); }
+    if (op === "formule") { var shF = SpreadsheetApp.openById(p.id).getSheetByName(p.onglet) || SpreadsheetApp.openById(p.id).getSheets()[0]; return createJsonResponse_({ success: true, f: shF.getRange(p.a1).getFormula(), v: shF.getRange(p.a1).getDisplayValue(), modele: SpreadsheetApp.openById(_fpModele_()).getSheets()[0].getRange(p.a1).getFormula() }); }
+    if (op === "entetes") { return createJsonResponse_({ success: true, f: ss.getSheets().map(function (sh) { var c = sh.getLastColumn(); return { n: sh.getName(), l: sh.getLastRow(), h: c ? sh.getRange(1, 1, 1, Math.min(c, 80)).getDisplayValues()[0].filter(String) : [] }; }) }); }
     if (op === "completer") {
       PropertiesService.getScriptProperties().deleteProperty("FP2_COMPL");
       var jc = _fp2Job_(); jc.phase = "completion"; jc.phaseDebut = Date.now(); jc.actif = true; jc.pause = false; _fp2SetJob_(jc);
       _fp2Log_(ss, "Commande", "Complétion des champs (civilité, ville, naissance, nationalité, permis, véhicule) sur toutes les fiches faites");
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
     if (op === "fichiersDossier") {
       var etF = _fp2Etudiants_(ss), out = [];
       (p.ids || []).forEach(function (id) { var e = etF[id]; if (!e) return; var dos = _fpDossierGed_(ss, e.id, e.nom, e.prenom), L = [];
         var parc = function (f, ch, prof) { var it = f.getFiles(); while (it.hasNext()) { var x = it.next(); L.push(ch + x.getName() + " [" + x.getMimeType().split(/[./]/).pop() + "]"); } if (prof < 2) { var sf = f.getFolders(); while (sf.hasNext()) { var y = sf.next(); parc(y, ch + y.getName() + "/", prof + 1); } } };
         parc(dos, "", 0); out.push({ id: id, nom: e.nom + " " + e.prenom, fichiers: L }); });
-      return createJsonResponse({ success: true, dossiers: out });
+      return createJsonResponse_({ success: true, dossiers: out });
     }
     if (op === "fichiersAutour") {
       var outA = [];
@@ -926,37 +926,37 @@ function handleFp2(p, ss) {
           parc(base, base.getName() + "/", 0);
         } catch (x) { L.push("ERR " + x); }
         outA.push({ f: fid, fichiers: L }); });
-      return createJsonResponse({ success: true, r: outA });
+      return createJsonResponse_({ success: true, r: outA });
     }
-    if (op === "ocr") { return createJsonResponse({ success: true, texte: _fp2OcrTexte_(p.id).slice(0, 6000) }); }
+    if (op === "ocr") { return createJsonResponse_({ success: true, texte: _fp2OcrTexte_(p.id).slice(0, 6000) }); }
     if (op === "pieces") { var etP = _fp2Etudiants_(ss)[p.etu], hvP = []; ws.getDataRange().getValues().forEach(function (r) { if (String(r[0]) === p.etu) { try { hvP = JSON.parse(r[FP2_C.histo] || "[]"); } catch (x) {} } });
       var dsP = _fp2DossiersEtudiant_(etP, hvP.map(function (h) { return h.id; }), _fpDossierGed_(ss, etP.id, etP.nom, etP.prenom));
-      return createJsonResponse({ success: true, dossiers: dsP.map(function (d) { return d.getName(); }), pieces: _fp2Pieces_(dsP) }); }
+      return createJsonResponse_({ success: true, dossiers: dsP.map(function (d) { return d.getName(); }), pieces: _fp2Pieces_(dsP) }); }
     if (op === "alumni") {   // sortis en fin d'études → SORTIE ALUMNI (aperçu, puis application avec appliquer:true)
-      var wsE2 = getSheetSafe(ss, "ETUDIANTS"), dA = wsE2.getDataRange().getValues(), cibles = [];
+      var wsE2 = getSheetSafe_(ss, "ETUDIANTS"), dA = wsE2.getDataRange().getValues(), cibles = [];
       for (var a2 = 1; a2 < dA.length; a2++) { var ty = String(dA[a2][20] || "").toUpperCase();
         if (/^SORTIE$/.test(ty.trim()) && _estFinEtudes_(dA[a2][19])) cibles.push({ ligne: a2 + 1, id: dA[a2][0], nom: dA[a2][2] + " " + dA[a2][3], motif: dA[a2][19], classe: dA[a2][14] }); }
       if (p.appliquer === true) {
         cibles.forEach(function (c) { wsE2.getRange(c.ligne, 21).setValue("SORTIE ALUMNI"); try { _invalidateStudentDetailsCache_(c.id); } catch (x) {} });
-        logAction(p.emailAuteur, "", "Modification", "Étudiants — statut Alumni", "ETUDIANTS", cibles.length + " sorti(s) en fin d'études passé(s) au statut SORTIE ALUMNI");
+        logAction_(p.emailAuteur, "", "Modification", "Étudiants — statut Alumni", "ETUDIANTS", cibles.length + " sorti(s) en fin d'études passé(s) au statut SORTIE ALUMNI");
       }
-      return createJsonResponse({ success: true, n: cibles.length, applique: p.appliquer === true, parMotif: cibles.reduce(function (o, c) { o[c.motif] = (o[c.motif] || 0) + 1; return o; }, {}) });
+      return createJsonResponse_({ success: true, n: cibles.length, applique: p.appliquer === true, parMotif: cibles.reduce(function (o, c) { o[c.motif] = (o[c.motif] || 0) + 1; return o; }, {}) });
     }
     if (op === "deplacerDossier") {   // compte maître : déplacer un dossier Drive (aperçu sans appliquer)
       var fD = DriveApp.getFolderById(String(p.id)), dD = DriveApp.getFolderById(String(p.dest || GED_ROOT_ID)), parD = fD.getParents(), avant = parD.hasNext() ? parD.next() : null;
       var info = { nom: fD.getName(), proprietaire: (function () { try { return fD.getOwner().getEmail(); } catch (x) { return ""; } })(), parent: avant ? avant.getName() : "(racine)", dest: dD.getName() };
       if (p.appliquer) { fD.moveTo(dD); info.deplace = true;
-        logAction(p.nomAuteur || p.emailAuteur || "", "", "Modification", "Étudiants — Fiches de positionnement (refonte)", String(p.id), "Dossier « " + info.nom + " » déplacé de « " + info.parent + " » vers « " + info.dest + " »"); }
-      return createJsonResponse({ success: true, info: info }); }
+        logAction_(p.nomAuteur || p.emailAuteur || "", "", "Modification", "Étudiants — Fiches de positionnement (refonte)", String(p.id), "Dossier « " + info.nom + " » déplacé de « " + info.parent + " » vers « " + info.dest + " »"); }
+      return createJsonResponse_({ success: true, info: info }); }
     if (op === "ranger") {
       var rg = [_fp2DossierTravail_()];
       ["Bachelor CDSP — Tests d'admission", "CRM — Fiches de positionnement (copies de travail)"].forEach(function (n) { var itR = DriveApp.getFoldersByName(n); while (itR.hasNext()) rg.push(_fp2Ranger_(itR.next())); });
-      return createJsonResponse({ success: true, app: _fp2DossierApp_().getUrl(), ranges: rg.map(function (d) { return d.getName(); }) }); }
-    if (op === "bachRefaire") return createJsonResponse(_fp2bEtat_(ss, true));
-    if (op === "bachEtat") return createJsonResponse(_fp2bEtat_(ss, false));
-    if (op === "kick") { fp2Tick(280000); return createJsonResponse({ success: true }); }
-    if (op === "declencheurs") return createJsonResponse({ success: true, liste: ScriptApp.getProjectTriggers().map(function (t) { return { f: t.getHandlerFunction(), type: String(t.getEventType()), src: String(t.getTriggerSource()) }; }) });
-    if (op === "tests") { var R = _fp2TestsBachelor_(); _fp2Log_(ss, "Bachelor", "Tests d'admission générés"); logAction(p.emailAuteur, "", "Création", "Étudiants — Fiches de positionnement (refonte)", "Bachelor", "Tests d'admission (sujet + corrigé)"); return createJsonResponse({ success: true, tests: R }); }
-    return createJsonResponse({ success: false, message: "Opération inconnue" });
-  } catch (e) { return createJsonResponse({ success: false, message: String(e) }); }
+      return createJsonResponse_({ success: true, app: _fp2DossierApp_().getUrl(), ranges: rg.map(function (d) { return d.getName(); }) }); }
+    if (op === "bachRefaire") return createJsonResponse_(_fp2bEtat_(ss, true));
+    if (op === "bachEtat") return createJsonResponse_(_fp2bEtat_(ss, false));
+    if (op === "kick") { fp2Tick_(280000); return createJsonResponse_({ success: true }); }
+    if (op === "declencheurs") return createJsonResponse_({ success: true, liste: ScriptApp.getProjectTriggers().map(function (t) { return { f: t.getHandlerFunction(), type: String(t.getEventType()), src: String(t.getTriggerSource()) }; }) });
+    if (op === "tests") { var R = _fp2TestsBachelor_(); _fp2Log_(ss, "Bachelor", "Tests d'admission générés"); logAction_(p.emailAuteur, "", "Création", "Étudiants — Fiches de positionnement (refonte)", "Bachelor", "Tests d'admission (sujet + corrigé)"); return createJsonResponse_({ success: true, tests: R }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue" });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e) }); }
 }

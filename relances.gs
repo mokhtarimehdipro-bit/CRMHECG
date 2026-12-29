@@ -13,8 +13,8 @@ var RELANCE_CAND_HEURE = 9;
 function _relNorm_(v) { return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, ""); }
 
 function _relCandCibles_(ss) {
-  var dE = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
-  var dT = getSheetSafe(ss, "TSUIVI").getDataRange().getValues(), derniere = {}, total = {};
+  var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
+  var dT = getSheetSafe_(ss, "TSUIVI").getDataRange().getValues(), derniere = {}, total = {};
   for (var i = 1; i < dT.length; i++) {
     var id = String(dT[i][0] || "").trim().toUpperCase();
     if (!id) continue;
@@ -27,7 +27,7 @@ function _relCandCibles_(ss) {
     var r = dE[j], id2 = String(r[0] || "").trim();
     if (!id2 || id2.toUpperCase() === "ETU000X") continue;
     if (!/recherche/i.test(String(r[13] || ""))) continue;
-    var typo = _relNorm_(r[20]) || _relNorm_(calculerTypoEtu(r[17], r[18], r[14]));   // colonne U « Typo » (sinon recalculée)
+    var typo = _relNorm_(r[20]) || _relNorm_(calculerTypoEtu_(r[17], r[18], r[14]));   // colonne U « Typo » (sinon recalculée)
     if (typo !== "INSCRIT" && typo !== "PREINSCRIT") continue;            // uniquement inscrits et préinscrits
     if (_etuMotifRefus_(r)) continue;                                   // sortis et prospects exclus
     var mail = String(r[4] || "").trim();
@@ -70,13 +70,13 @@ function _relCandEnvoyer_(ss, auteur) {
     try {
       GmailApp.sendEmail(c.mail, sujet, "", { htmlBody: _relCandHtml_(c), from: SENDER_EMAIL, replyTo: POLE_PEDA_EMAIL, name: "HECG — Pôle pédagogique" });
       envoyes++; envoyesListe.push(c);
-      try { logMailDetail(ss, { auteur: auteur, categorie: "Relance auto", sousCat: "Relance quotidienne candidatures", objet: sujet, destinataires: [c.mail],
+      try { logMailDetail_(ss, { auteur: auteur, categorie: "Relance auto", sousCat: "Relance quotidienne candidatures", objet: sujet, destinataires: [c.mail],
         corps: c.prenom + " " + c.nom + " — " + c.nb + " candidature(s), dernière : " + (c.derniere || "aucune"), sourceId: "RELCAND-" + c.id + "-" + Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd") }); } catch (eL) {}
     } catch (e) { erreurs.push(c.mail + " : " + e); }
   });
   var synthese = false;
   if (envoyesListe.length || erreurs.length) { try { _relCandSynthese_(envoyesListe, erreurs, auteur); synthese = true; } catch (eS) { erreurs.push("Synthèse pôle pédagogique : " + eS); } }
-  logAction(auteur, "", "Action", "Étudiants — relance candidatures", "TSUIVI",
+  logAction_(auteur, "", "Action", "Étudiants — relance candidatures", "TSUIVI",
     envoyes + " relance(s) envoyée(s) aux étudiants en recherche sans candidature depuis 24 h" + (synthese ? " — synthèse envoyée à " + POLE_PEDA_EMAIL : "") + (erreurs.length ? " — " + erreurs.length + " erreur(s)" : ""));
   PropertiesService.getScriptProperties().setProperty("RELANCE_CAND_DERNIER", JSON.stringify({ date: Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm"), envoyes: envoyes, erreurs: erreurs.length, auteur: auteur }));
   return { envoyes: envoyes, erreurs: erreurs };
@@ -115,23 +115,23 @@ function _relCandAuto_() {
 }
 
 // ── Actions de l'application ──
-function handleGetRelanceCandidatures(p, ss) {
-  if (!_rcPeut_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleGetRelanceCandidatures_(p, ss) {
+  if (!_rcPeut_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   var props = PropertiesService.getScriptProperties(), d = props.getProperty("RELANCE_CAND_DERNIER");
-  return createJsonResponse({ success: true, active: props.getProperty("RELANCE_CAND_ACTIVE") !== "0", heure: RELANCE_CAND_HEURE, copie: POLE_PEDA_EMAIL,
+  return createJsonResponse_({ success: true, active: props.getProperty("RELANCE_CAND_ACTIVE") !== "0", heure: RELANCE_CAND_HEURE, copie: POLE_PEDA_EMAIL,
     dernier: d ? JSON.parse(d) : null, envoyeAujourdhui: props.getProperty("RELANCE_CAND_JOUR") === Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"),
     cibles: _relCandCibles_(ss) });
 }
-function handleSaveRelanceCandidatures(p, ss) {
-  if (!_rcPeut_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+function handleSaveRelanceCandidatures_(p, ss) {
+  if (!_rcPeut_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   if (p.active !== undefined) {
     PropertiesService.getScriptProperties().setProperty("RELANCE_CAND_ACTIVE", p.active ? "1" : "0");
-    logAction(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Étudiants — relance candidatures", "Paramètre", "Relance quotidienne " + (p.active ? "activée" : "désactivée"));
+    logAction_(p.nomAuteur || p.emailAuteur || "", p.vieScRole || "", "Modification", "Étudiants — relance candidatures", "Paramètre", "Relance quotidienne " + (p.active ? "activée" : "désactivée"));
   }
   if (p.envoyerMaintenant) {
     var r = _relCandEnvoyer_(ss, p.nomAuteur || p.emailAuteur || "Envoi manuel");
     PropertiesService.getScriptProperties().setProperty("RELANCE_CAND_JOUR", Utilities.formatDate(new Date(), "Europe/Paris", "yyyy-MM-dd"));
-    return createJsonResponse({ success: true, envoyes: r.envoyes, erreurs: r.erreurs });
+    return createJsonResponse_({ success: true, envoyes: r.envoyes, erreurs: r.erreurs });
   }
-  return createJsonResponse({ success: true });
+  return createJsonResponse_({ success: true });
 }

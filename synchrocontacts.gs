@@ -28,9 +28,9 @@ const TARGET_USERS = [
 function synchroniserTousLesContacts() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  const dataEtu   = extractEtudiants(ss);
-  const dataPart  = extractPartenaires(ss);
-  const dataPerso = extractPersonnelVieScolaire(ss);
+  const dataEtu   = extractEtudiants_(ss);
+  const dataPart  = extractPartenaires_(ss);
+  const dataPerso = extractPersonnelVieScolaire_(ss);
   const tousLesContacts = [...dataEtu, ...dataPart, ...dataPerso];
 
   Logger.log(`🔍 ${tousLesContacts.length} contacts trouvés. Début de la synchronisation...`);
@@ -41,7 +41,7 @@ function synchroniserTousLesContacts() {
 
     let token;
     try {
-      token = getServiceAccountToken(email);
+      token = getServiceAccountToken_(email);
     } catch(e) {
       Logger.log(`❌ Échec d'authentification pour ${email} : ${e.message}`);
       continue;
@@ -53,7 +53,7 @@ function synchroniserTousLesContacts() {
       const lbls = c.labels || [c.label];
       lbls.forEach(l => { if (l) tousLesLibelles.add(l); });
     });
-    const groupesMap = preparerGroupes(token, tousLesLibelles);
+    const groupesMap = preparerGroupes_(token, tousLesLibelles);
 
     // 2. Contacts valides à synchroniser
     const contactsValides = tousLesContacts.filter(c =>
@@ -61,26 +61,26 @@ function synchroniserTousLesContacts() {
     );
 
     // 3. Lire les contacts déjà présents dans Google Contacts
-    const existants = lireContactsExistants(token);
+    const existants = lireContactsExistants_(token);
     Logger.log(`📖 ${existants.length} contacts existants lus.`);
 
     // 4. Si 0 contacts mais des groupes existent → leurs compteurs internes sont corrompus
     //    (ghost member counts causant MY_CONTACTS_OVERFLOW_COUNT sur batchCreate).
     //    On les purge sans deleteContacts (aucun contact à supprimer) pour réinitialiser.
     if (existants.length === 0) {
-      purgerGroupesFantomes(token);
+      purgerGroupesFantomes_(token);
       // Reconstruire la map des groupes après purge
       Object.keys(groupesMap).forEach(k => delete groupesMap[k]);
-      const freshMap = preparerGroupes(token, tousLesLibelles);
+      const freshMap = preparerGroupes_(token, tousLesLibelles);
       Object.assign(groupesMap, freshMap);
     }
 
     // 5. Smart sync : create / update / delete
-    const stats = syncerContacts(token, contactsValides, existants, groupesMap);
+    const stats = syncerContacts_(token, contactsValides, existants, groupesMap);
     Logger.log(`✅ Terminé pour ${email} : ${stats.created} créés, ${stats.updated} mis à jour, ${stats.deleted} supprimés.`);
 
     // 6. Supprimer les groupes qui ne correspondent plus à aucun libellé actif
-    nettoyerGroupesObsoletes(token, tousLesLibelles);
+    nettoyerGroupesObsoletes_(token, tousLesLibelles);
   }
 }
 
@@ -88,17 +88,17 @@ function synchroniserTousLesContacts() {
 // LECTURE DES FEUILLES
 // ==========================================
 
-function extractEtudiants(ss) {
-  const sheet   = getSheetSafe(ss, "ETUDIANTS");
+function extractEtudiants_(ss) {
+  const sheet   = getSheetSafe_(ss, "ETUDIANTS");
   const data    = sheet.getDataRange().getValues();
-  const partMap = buildPartenaireMap(ss);
+  const partMap = buildPartenaireMap_(ss);
   let contacts  = [];
 
   for (let i = 1; i < data.length; i++) {
     const nom    = String(data[i][2]  || "").trim();
     const prenom = String(data[i][3]  || "").trim();
     const mail   = String(data[i][4]  || "").trim();
-    const tel    = formatPhone(data[i][5]);
+    const tel    = formatPhone_(data[i][5]);
     const typo   = String(data[i][20] || "").toLowerCase();
     const statut = String(data[i][13] || "").trim();
     const classe = String(data[i][14] || "").trim();
@@ -147,8 +147,8 @@ function extractEtudiants(ss) {
   return contacts;
 }
 
-function buildPartenaireMap(ss) {
-  const sheet = getSheetSafe(ss, "Partenariat");
+function buildPartenaireMap_(ss) {
+  const sheet = getSheetSafe_(ss, "Partenariat");
   const data  = sheet.getDataRange().getValues();
   const map   = {};
   for (let i = 1; i < data.length; i++) {
@@ -156,7 +156,7 @@ function buildPartenaireMap(ss) {
     if (!id) continue;
     const prenom = String(data[i][4] || "").trim();
     const nom    = String(data[i][3] || "").trim();
-    const tel    = formatPhone(data[i][5]) || formatPhone(data[i][9]);
+    const tel    = formatPhone_(data[i][5]) || formatPhone_(data[i][9]);
     const nomEnt = String(data[i][2] || "").trim();
     map[id] = {
       nomComplet: [prenom, nom].filter(Boolean).join(" "),
@@ -167,10 +167,10 @@ function buildPartenaireMap(ss) {
   return map;
 }
 
-function extractPartenaires(ss) {
-  const sheet            = getSheetSafe(ss, "Partenariat");
+function extractPartenaires_(ss) {
+  const sheet            = getSheetSafe_(ss, "Partenariat");
   const data             = sheet.getDataRange().getValues();
-  const etudiantsParCont = buildEtudiantsParContact(ss);
+  const etudiantsParCont = buildEtudiantsParContact_(ss);
   let contacts = [];
 
   for (let i = 1; i < data.length; i++) {
@@ -178,10 +178,10 @@ function extractPartenaires(ss) {
     const entreprise = String(data[i][2] || "").trim();
     const nom        = String(data[i][3] || "").trim();
     const prenom     = String(data[i][4] || "").trim();
-    const tel1       = formatPhone(data[i][5]);
+    const tel1       = formatPhone_(data[i][5]);
     const email1     = String(data[i][6] || "").trim();
     const email2     = String(data[i][8] || "").trim();
-    const tel2       = formatPhone(data[i][9]);
+    const tel2       = formatPhone_(data[i][9]);
 
     if (!entreprise && !nom && !prenom) continue;
 
@@ -198,8 +198,8 @@ function extractPartenaires(ss) {
   return contacts;
 }
 
-function buildEtudiantsParContact(ss) {
-  const sheet = getSheetSafe(ss, "ETUDIANTS");
+function buildEtudiantsParContact_(ss) {
+  const sheet = getSheetSafe_(ss, "ETUDIANTS");
   const data  = sheet.getDataRange().getValues();
   const map   = {};
   for (let i = 1; i < data.length; i++) {
@@ -217,9 +217,9 @@ function buildEtudiantsParContact(ss) {
 
 // Feuille "Adultes" (ou "FORMATEURS") — colonnes :
 // A=ID B=Nom C=Prenom D=Mail_Perso E=Mail_Pro L=Tel K=Date_sortie M=Etat_formateur (OUI/NON)
-function extractPersonnelVieScolaire(ss) {
+function extractPersonnelVieScolaire_(ss) {
   var ws;
-  try { ws = getSheetSafe(ss, "Adultes"); } catch(e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+  try { ws = getSheetSafe_(ss, "Adultes"); } catch(e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
   var data = ws.getDataRange().getValues();
   var contacts = [];
 
@@ -231,7 +231,7 @@ function extractPersonnelVieScolaire(ss) {
     var mailPerso = String(data[i][3]  || "").trim();
     var mailPro   = String(data[i][4]  || "").trim();
     var dateSortie = data[i][10];
-    var tel       = formatPhone(data[i][11]);
+    var tel       = formatPhone_(data[i][11]);
     var etatFormateur = String(data[i][12] || "NON").trim().toUpperCase();
 
     if (!nom && !prenom) continue;
@@ -259,7 +259,7 @@ function extractPersonnelVieScolaire(ss) {
 // FORMATAGE ET NORMALISATION DES TÉLÉPHONES
 // ==========================================
 
-function formatPhone(phoneRaw) {
+function formatPhone_(phoneRaw) {
   if (!phoneRaw) return "";
   let cleaned = String(phoneRaw).trim().replace(/[^\d+]/g, '');
 
@@ -283,7 +283,7 @@ function formatPhone(phoneRaw) {
   return cleaned.length > 8 ? cleaned : "";
 }
 
-function phoneKey(phone) {
+function phoneKey_(phone) {
   return String(phone || "").replace(/\D/g, '');
 }
 
@@ -291,11 +291,11 @@ function phoneKey(phone) {
 // AUTHENTIFICATION JWT NATIVE (sans bibliothèque)
 // ==========================================
 
-function getServiceAccountToken(userEmail) {
+function getServiceAccountToken_(userEmail) {
   const now = Math.floor(Date.now() / 1000);
 
-  const header = _b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claim  = _b64url(JSON.stringify({
+  const header = _b64url_(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim  = _b64url_(JSON.stringify({
     iss:   SERVICE_ACCOUNT_EMAIL,
     sub:   userEmail,
     scope: 'https://www.googleapis.com/auth/contacts',
@@ -305,7 +305,7 @@ function getServiceAccountToken(userEmail) {
   }));
 
   const toSign    = header + '.' + claim;
-  const signature = _b64url(Utilities.computeRsaSha256Signature(toSign, PRIVATE_KEY));
+  const signature = _b64url_(Utilities.computeRsaSha256Signature(toSign, PRIVATE_KEY));
   const jwt       = toSign + '.' + signature;
 
   const resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
@@ -324,7 +324,7 @@ function getServiceAccountToken(userEmail) {
   return result.access_token;
 }
 
-function _b64url(input) {
+function _b64url_(input) {
   const bytes = (typeof input === 'string')
     ? Utilities.newBlob(input).getBytes()
     : input;
@@ -335,7 +335,7 @@ function _b64url(input) {
 // LECTURE DES CONTACTS EXISTANTS
 // ==========================================
 
-function lireContactsExistants(token) {
+function lireContactsExistants_(token) {
   const baseUrl = 'https://people.googleapis.com/v1/people/me/connections'
     + '?personFields=names,phoneNumbers,emailAddresses,organizations,memberships,userDefined,relations'
     + '&pageSize=1000';
@@ -358,12 +358,12 @@ function lireContactsExistants(token) {
 // SYNCHRONISATION INTELLIGENTE (DIFF)
 // ==========================================
 
-function syncerContacts(token, newContacts, existants, groupesMap) {
+function syncerContacts_(token, newContacts, existants, groupesMap) {
   // Index des contacts existants par téléphone (clé principale) et par nom (fallback)
   const phoneIdx = {}, nameIdx = {};
   existants.forEach(e => {
     (e.phoneNumbers || []).forEach(p => {
-      const k = phoneKey(p.value);
+      const k = phoneKey_(p.value);
       if (k && !phoneIdx[k]) phoneIdx[k] = e;
     });
     const n = (e.names || [])[0];
@@ -382,7 +382,7 @@ function syncerContacts(token, newContacts, existants, groupesMap) {
 
     // Recherche par téléphone d'abord
     for (const p of phones) {
-      const k = phoneKey(p);
+      const k = phoneKey_(p);
       if (k && phoneIdx[k]) { existing = phoneIdx[k]; break; }
     }
     // Fallback par nom+prénom
@@ -409,11 +409,11 @@ function syncerContacts(token, newContacts, existants, groupesMap) {
   let created = 0, updated = 0, deleted = 0;
 
   if (toCreate.length > 0) {
-    created = importerContactsEnBatch(token, toCreate, groupesMap);
+    created = importerContactsEnBatch_(token, toCreate, groupesMap);
   }
 
   if (toUpdate.length > 0) {
-    mettreAJourContactsEnBatch(token, toUpdate, groupesMap);
+    mettreAJourContactsEnBatch_(token, toUpdate, groupesMap);
     updated = toUpdate.length;
   }
 
@@ -445,7 +445,7 @@ function syncerContacts(token, newContacts, existants, groupesMap) {
 // Budget : 5 min par utilisateur (inclut les pauses retry).
 // Chaque contact bénéficie d'un seul retry en cas de 429 (évite la boucle infinie).
 // Le smart sync reprend exactement où il en était à chaque relance.
-function importerContactsEnBatch(token, contacts, groupesMap) {
+function importerContactsEnBatch_(token, contacts, groupesMap) {
   const PAUSE_MS  = 1500;
   const BUDGET_MS = 5 * 60 * 1000; // 5 min max par utilisateur (pauses incluses)
   const runStart  = Date.now();
@@ -458,7 +458,7 @@ function importerContactsEnBatch(token, contacts, groupesMap) {
       break;
     }
 
-    const person = buildContactPerson(contacts[i], groupesMap);
+    const person = buildContactPerson_(contacts[i], groupesMap);
     if (!person) { retried = false; continue; }
 
     const resp = UrlFetchApp.fetch('https://people.googleapis.com/v1/people:createContact', {
@@ -518,11 +518,11 @@ function importerContactsEnBatch(token, contacts, groupesMap) {
 // MISE À JOUR EN BATCH (contacts existants modifiés)
 // ==========================================
 
-function mettreAJourContactsEnBatch(token, updates, groupesMap) {
+function mettreAJourContactsEnBatch_(token, updates, groupesMap) {
   const UPDATE_FIELDS = 'names,phoneNumbers,emailAddresses,organizations,memberships,userDefined,relations';
 
   for (const { contactData, resourceName, etag } of updates) {
-    const person = buildContactPerson(contactData, groupesMap);
+    const person = buildContactPerson_(contactData, groupesMap);
     if (!person) continue;
     if (etag) person.etag = etag;
 
@@ -554,7 +554,7 @@ function mettreAJourContactsEnBatch(token, updates, groupesMap) {
 // de contacts, ce qui provoque MY_CONTACTS_OVERFLOW_COUNT sur batchCreateContacts.
 // On supprime uniquement les groupes (deleteContacts=false) pour forcer un reset.
 
-function purgerGroupesFantomes(token) {
+function purgerGroupesFantomes_(token) {
   const urlBase = 'https://people.googleapis.com/v1/contactGroups';
   let groupRns = [];
   let nextPageToken = null;
@@ -589,7 +589,7 @@ function purgerGroupesFantomes(token) {
 // NETTOYAGE DES GROUPES OBSOLÈTES
 // ==========================================
 
-function nettoyerGroupesObsoletes(token, libellesActifs) {
+function nettoyerGroupesObsoletes_(token, libellesActifs) {
   const urlBase = 'https://people.googleapis.com/v1/contactGroups';
   let userGroups = [];
   let nextPageToken = null;
@@ -624,7 +624,7 @@ function nettoyerGroupesObsoletes(token, libellesActifs) {
 // API GOOGLE CONTACTS — UTILITAIRES
 // ==========================================
 
-function preparerGroupes(token, libellesNecessaires) {
+function preparerGroupes_(token, libellesNecessaires) {
   const urlBase = 'https://people.googleapis.com/v1/contactGroups';
 
   const map = {};
@@ -640,11 +640,11 @@ function preparerGroupes(token, libellesNecessaires) {
     try {
       data = JSON.parse(raw);
     } catch(e) {
-      Logger.log(`⚠️ preparerGroupes — réponse non-JSON (HTTP ${resp.getResponseCode()}) : ${raw.substring(0, 300)}`);
+      Logger.log(`⚠️ preparerGroupes_ — réponse non-JSON (HTTP ${resp.getResponseCode()}) : ${raw.substring(0, 300)}`);
       return map;
     }
     if (data.error) {
-      Logger.log(`⚠️ preparerGroupes — erreur API [${data.error.code}] : ${data.error.message}`);
+      Logger.log(`⚠️ preparerGroupes_ — erreur API [${data.error.code}] : ${data.error.message}`);
       return map;
     }
     (data.contactGroups || []).forEach(g => { map[g.name] = g.resourceName; });
@@ -689,7 +689,7 @@ function preparerGroupes(token, libellesNecessaires) {
   return map;
 }
 
-function buildContactPerson(contactData, groupesMap) {
+function buildContactPerson_(contactData, groupesMap) {
   const phoneList = contactData.phones || (contactData.phone ? [contactData.phone] : []);
   const emailList = contactData.emails
     || (contactData.email && contactData.email.includes('@') ? [contactData.email] : []);
@@ -735,12 +735,12 @@ function buildContactPerson(contactData, groupesMap) {
 // DIAGNOSTIC — à exécuter pour identifier le blocage
 // ==========================================
 
-function diagnostiquerContacts() {
+function diagnostiquerContacts_() {
   const email = TARGET_USERS[0].toLowerCase().trim();
   Logger.log('=== Diagnostic Google Contacts pour : ' + email + ' ===');
 
   let token;
-  try { token = getServiceAccountToken(email); }
+  try { token = getServiceAccountToken_(email); }
   catch(e) { Logger.log('❌ Auth échouée : ' + e.message); return; }
 
   // 1. Nombre de contacts vus par connections.list (totalItems)
@@ -852,7 +852,7 @@ function diagnostiquerContacts() {
 // DÉCLENCHEUR AUTOMATIQUE (à exécuter UNE SEULE FOIS)
 // ==========================================
 
-function creerDeclencheurQuotidien() {
+function creerDeclencheurQuotidien_() {
   ScriptApp.getProjectTriggers().forEach(t => {
     if (t.getHandlerFunction() === 'synchroniserTousLesContacts') {
       ScriptApp.deleteTrigger(t);

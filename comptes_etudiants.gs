@@ -20,7 +20,7 @@ function _cptPeutWs_(p) { return _vsxIsSuper_(p); }
 function _cptNow_() { return Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm"); }
 
 function _cptEtudiant_(ss, etuId) {
-  var ws = getSheetSafe(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), h = d[0].map(function (x) { return String(x || "").trim(); });
+  var ws = getSheetSafe_(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), h = d[0].map(function (x) { return String(x || "").trim(); });
   var cCrea = h.indexOf("Date création");
   for (var i = 1; i < d.length; i++) {
     var r = d[i]; if (String(r[0]).trim() !== String(etuId).trim()) continue;
@@ -38,7 +38,7 @@ function _cptEtudiant_(ss, etuId) {
 function _cptMa_(ss, e) {
   if (!e.idCont) return null;
   try {
-    var d = getSheetSafe(ss, "PARTENARIAT").getDataRange().getValues();
+    var d = getSheetSafe_(ss, "PARTENARIAT").getDataRange().getValues();
     for (var i = 1; i < d.length; i++) if (String(d[i][0]).trim() === e.idCont)
       return { nom: String(d[i][3] || "").trim(), prenom: String(d[i][4] || "").trim(), entreprise: String(d[i][2] || "").trim() };
   } catch (x) {}
@@ -50,7 +50,7 @@ function _cptTel_(t) { t = String(t || "").replace(/[^\d+]/g, ""); if (/^\d{9}$/
 function _cptNaissance_(ss, e) {
   var out = { date: "", lieu: "", pays: "", source: "" };
   try {
-    var g = getOrCreateGedEtuSheet(ss).getDataRange().getValues(), fid = "";
+    var g = getOrCreateGedEtuSheet_(ss).getDataRange().getValues(), fid = "";
     for (var i = 1; i < g.length; i++) if (String(g[i][0]) === e.id) { fid = String(g[i][2] || "").trim(); break; }
     if (!fid) { out.source = "aucun dossier Drive lié à la fiche"; return out; }
     var dossier = DriveApp.getFolderById(fid), cand = null, chercher = function (f, prof) {
@@ -115,85 +115,85 @@ function _cptEtatWs_(e) {
 }
 
 // ── Point d'entrée front ───────────────────────────────────────────────────
-function handleComptesEtudiant(p, ss) {
+function handleComptesEtudiant_(p, ss) {
   var op = String(p.op || ""), par = String(p.nomAuteur || p.emailAuteur || ""), role = p.roleAuteur || p.vieScRole || "";
   try {
-    if (String(p.roleAuteurValide || "") === "Etudiant") return createJsonResponse({ success: false, message: "Accès refusé." });
+    if (String(p.roleAuteurValide || "") === "Etudiant") return createJsonResponse_({ success: false, message: "Accès refusé." });
     var e = p.etuId ? _cptEtudiant_(ss, p.etuId) : null;
     if (op === "etat") {
-      if (!e) return createJsonResponse({ success: false, message: "Étudiant introuvable." });
+      if (!e) return createJsonResponse_({ success: false, message: "Étudiant introuvable." });
       var R = { success: true, inscrit: e.inscrit, typo: e.typo, idEleve: e.idEleve, mailHecg: e.mailHecg, peutCharl: _cptPeutCharl_(p), peutWs: _cptPeutWs_(p) };
       if (R.peutCharl) R.charl = _cptEtatCharl_(ss, e.id);
       if (R.peutWs && p.avecWs) R.ws = _cptEtatWs_(e);
-      return createJsonResponse(R);
+      return createJsonResponse_(R);
     }
     if (op === "charlPreparer") {
-      if (!_cptPeutCharl_(p)) return createJsonResponse({ success: false, message: "Accès réservé au personnel ayant Charlemagne." });
-      if (!e) return createJsonResponse({ success: false, message: "Étudiant introuvable." });
-      if (!e.inscrit) return createJsonResponse({ success: false, message: "Seuls les étudiants inscrits ou préinscrits peuvent être créés dans Charlemagne (typologie actuelle : " + (e.typo || "—") + ")." });
-      if (e.idEleve) return createJsonResponse({ success: false, message: "Déjà présent dans Charlemagne (Identifiant Elève " + e.idEleve + ")." });
+      if (!_cptPeutCharl_(p)) return createJsonResponse_({ success: false, message: "Accès réservé au personnel ayant Charlemagne." });
+      if (!e) return createJsonResponse_({ success: false, message: "Étudiant introuvable." });
+      if (!e.inscrit) return createJsonResponse_({ success: false, message: "Seuls les étudiants inscrits ou préinscrits peuvent être créés dans Charlemagne (typologie actuelle : " + (e.typo || "—") + ")." });
+      if (e.idEleve) return createJsonResponse_({ success: false, message: "Déjà présent dans Charlemagne (Identifiant Elève " + e.idEleve + ")." });
       var ma = e.idEnt ? _cptMa_(ss, e) : null, nai = _cptNaissance_(ss, e), doublon = _cptDoublonCharl_(ss, e);
-      return createJsonResponse({ success: true, donnees: {
+      return createJsonResponse_({ success: true, donnees: {
         nom: e.nom.toUpperCase(), prenom: e.prenom, tel: _cptTel_(e.tel), mail: e.mail, classe: e.classe, dateEntree: e.dateCrea || Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy"),
         naissanceDate: nai.date, naissanceLieu: nai.lieu, naissancePays: nai.pays, naissanceSource: nai.source,
         alternant: !!e.idEnt, entreprise: e.entreprise, famille: e.idEnt ? (ma ? { nom: ma.nom.toUpperCase(), prenom: ma.prenom } : null) : { nom: "SANS", prenom: "ENTREPRISE" },
         photo: e.nom.toUpperCase() + " " + e.prenom }, doublon: doublon });
     }
     if (op === "charlDemander") {
-      if (!_cptPeutCharl_(p)) return createJsonResponse({ success: false, message: "Accès réservé au personnel ayant Charlemagne." });
-      if (!e || !e.inscrit) return createJsonResponse({ success: false, message: "Étudiant introuvable ou non inscrit / préinscrit." });
+      if (!_cptPeutCharl_(p)) return createJsonResponse_({ success: false, message: "Accès réservé au personnel ayant Charlemagne." });
+      if (!e || !e.inscrit) return createJsonResponse_({ success: false, message: "Étudiant introuvable ou non inscrit / préinscrit." });
       var D = typeof p.donnees === "string" ? JSON.parse(p.donnees) : (p.donnees || {});
-      if (!D.nom || !D.prenom || !D.classe) return createJsonResponse({ success: false, message: "Nom, prénom et classe sont obligatoires." });
-      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(String(D.naissanceDate || ""))) return createJsonResponse({ success: false, message: "Date de naissance obligatoire (jj/mm/aaaa)." });
-      if (D.alternant && !(D.famille && D.famille.nom)) return createJsonResponse({ success: false, message: "Alternant : indiquez le nom du maître d'apprentissage (fiche famille)." });
+      if (!D.nom || !D.prenom || !D.classe) return createJsonResponse_({ success: false, message: "Nom, prénom et classe sont obligatoires." });
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(String(D.naissanceDate || ""))) return createJsonResponse_({ success: false, message: "Date de naissance obligatoire (jj/mm/aaaa)." });
+      if (D.alternant && !(D.famille && D.famille.nom)) return createJsonResponse_({ success: false, message: "Alternant : indiquez le nom du maître d'apprentissage (fiche famille)." });
       var lock = LockService.getScriptLock(); lock.waitLock(15000);
       try {
         var enCours = _cptFile_(ss).filter(function (x) { return x.etuId === e.id && (x.statut === "En attente" || x.statut === "En cours"); });
-        if (enCours.length) return createJsonResponse({ success: false, message: "Une création est déjà en attente pour cet étudiant." });
+        if (enCours.length) return createJsonResponse_({ success: false, message: "Une création est déjà en attente pour cet étudiant." });
         delete D.naissanceSource;
         var id = "CH-" + Date.now();
         _cptSheet_(ss).appendRow([id, new Date(), e.id, D.nom, D.prenom, D.classe, "En attente", "", "", par, "", "", JSON.stringify(D), ""]);
-        logAction(par, role, "Création", COMPTES_CAT + " — Charlemagne", e.id, "Création Charlemagne demandée pour " + D.prenom + " " + D.nom + " (" + D.classe + ", " + (D.alternant ? "alternant · famille " + D.famille.nom : "SANS ENTREPRISE") + ")");
+        logAction_(par, role, "Création", COMPTES_CAT + " — Charlemagne", e.id, "Création Charlemagne demandée pour " + D.prenom + " " + D.nom + " (" + D.classe + ", " + (D.alternant ? "alternant · famille " + D.famille.nom : "SANS ENTREPRISE") + ")");
       } finally { lock.releaseLock(); }
-      return createJsonResponse({ success: true, charl: _cptEtatCharl_(ss, e.id) });
+      return createJsonResponse_({ success: true, charl: _cptEtatCharl_(ss, e.id) });
     }
     if (op === "charlAnnuler") {
-      if (!_cptPeutCharl_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
+      if (!_cptPeutCharl_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
       var j = _cptFile_(ss).filter(function (x) { return x.id === String(p.jobId); })[0];
-      if (!j || j.statut !== "En attente") return createJsonResponse({ success: false, message: "Demande introuvable ou déjà prise en charge par l'agent." });
+      if (!j || j.statut !== "En attente") return createJsonResponse_({ success: false, message: "Demande introuvable ou déjà prise en charge par l'agent." });
       _cptSheet_(ss).getRange(j.row, 7, 1, 3).setValues([["Annulé", "", "Annulé par " + par]]);
-      logAction(par, role, "Suppression", COMPTES_CAT + " — Charlemagne", j.etuId, "Demande de création Charlemagne annulée");
-      return createJsonResponse({ success: true, charl: _cptEtatCharl_(ss, j.etuId) });
+      logAction_(par, role, "Suppression", COMPTES_CAT + " — Charlemagne", j.etuId, "Demande de création Charlemagne annulée");
+      return createJsonResponse_({ success: true, charl: _cptEtatCharl_(ss, j.etuId) });
     }
     if (op === "charlIdManuel") {   // création faite à la main : on renseigne l'identifiant Charlemagne
-      if (!_cptPeutCharl_(p) || !e) return createJsonResponse({ success: false, message: "Accès refusé." });
-      var idm = String(p.idCharl || "").replace(/\D/g, ""); if (!idm) return createJsonResponse({ success: false, message: "Identifiant Charlemagne invalide." });
-      getSheetSafe(ss, "ETUDIANTS").getRange(e.row, 24).setValue(idm);
+      if (!_cptPeutCharl_(p) || !e) return createJsonResponse_({ success: false, message: "Accès refusé." });
+      var idm = String(p.idCharl || "").replace(/\D/g, ""); if (!idm) return createJsonResponse_({ success: false, message: "Identifiant Charlemagne invalide." });
+      getSheetSafe_(ss, "ETUDIANTS").getRange(e.row, 24).setValue(idm);
       try { _invalidateStudentDetailsCache_(e.id); } catch (eC) {}
-      logAction(par, role, "Modification", COMPTES_CAT + " — Charlemagne", e.id, "Identifiant Charlemagne saisi à la main : " + idm);
-      return createJsonResponse({ success: true });
+      logAction_(par, role, "Modification", COMPTES_CAT + " — Charlemagne", e.id, "Identifiant Charlemagne saisi à la main : " + idm);
+      return createJsonResponse_({ success: true });
     }
     if (op === "agentTelecharger") {
-      if (!_cptPeutCharl_(p)) return createJsonResponse({ success: false, message: "Accès refusé." });
-      return createJsonResponse({ success: true, cle: _cptCleAgent_(), poste: "" });
+      if (!_cptPeutCharl_(p)) return createJsonResponse_({ success: false, message: "Accès refusé." });
+      return createJsonResponse_({ success: true, cle: _cptCleAgent_(), poste: "" });
     }
     if (op === "wsEtat" || op === "wsCreer") {
-      if (!_cptPeutWs_(p)) return createJsonResponse({ success: false, message: "Création des comptes Google Workspace réservée aux profils Super-admin." });
-      if (!e) return createJsonResponse({ success: false, message: "Étudiant introuvable." });
-      if (op === "wsEtat") return createJsonResponse({ success: true, ws: _cptEtatWs_(e), mailHecg: e.mailHecg });
-      if (!e.inscrit) return createJsonResponse({ success: false, message: "Seuls les étudiants inscrits ou préinscrits peuvent recevoir un compte." });
-      if (!/^[a-z0-9._%+-]+@hecg\.fr$/.test(e.mailHecg)) return createJsonResponse({ success: false, message: "Renseignez d'abord l'adresse mail domaine (@hecg.fr) dans la fiche." });
+      if (!_cptPeutWs_(p)) return createJsonResponse_({ success: false, message: "Création des comptes Google Workspace réservée aux profils Super-admin." });
+      if (!e) return createJsonResponse_({ success: false, message: "Étudiant introuvable." });
+      if (op === "wsEtat") return createJsonResponse_({ success: true, ws: _cptEtatWs_(e), mailHecg: e.mailHecg });
+      if (!e.inscrit) return createJsonResponse_({ success: false, message: "Seuls les étudiants inscrits ou préinscrits peuvent recevoir un compte." });
+      if (!/^[a-z0-9._%+-]+@hecg\.fr$/.test(e.mailHecg)) return createJsonResponse_({ success: false, message: "Renseignez d'abord l'adresse mail domaine (@hecg.fr) dans la fiche." });
       var et = _cptEtatWs_(e);
-      if (et.statut === "existe" || et.statut === "suspendu") return createJsonResponse({ success: false, message: "Le compte " + e.mailHecg + " existe déjà" + (et.statut === "suspendu" ? " (suspendu)" : "") + "." });
-      if (et.statut === "erreur") return createJsonResponse({ success: false, message: "Google Workspace : " + et.message });
+      if (et.statut === "existe" || et.statut === "suspendu") return createJsonResponse_({ success: false, message: "Le compte " + e.mailHecg + " existe déjà" + (et.statut === "suspendu" ? " (suspendu)" : "") + "." });
+      if (et.statut === "erreur") return createJsonResponse_({ success: false, message: "Google Workspace : " + et.message });
       var ou = _cptOuEtudiants_(ss), mdp = _cptMdp_();
       _wsFetch_("post", "/users", { primaryEmail: e.mailHecg, name: { givenName: e.prenom, familyName: e.nom.toUpperCase() }, password: mdp, changePasswordAtNextLogin: true, orgUnitPath: ou });
       try { _wsJournal_(ss, [[new Date(), e.mailHecg, e.prenom + " " + e.nom, "Création", "", ou, e.id, par, "OK"]]); } catch (eJ) {}
-      logAction(par, role, "Création", COMPTES_CAT + " — Google Workspace", e.id, "Compte " + e.mailHecg + " créé pour " + e.prenom + " " + e.nom + " (unité " + ou + ", mot de passe provisoire à changer à la 1re connexion)");
-      return createJsonResponse({ success: true, email: e.mailHecg, motDePasse: mdp, ou: ou });
+      logAction_(par, role, "Création", COMPTES_CAT + " — Google Workspace", e.id, "Compte " + e.mailHecg + " créé pour " + e.prenom + " " + e.nom + " (unité " + ou + ", mot de passe provisoire à changer à la 1re connexion)");
+      return createJsonResponse_({ success: true, email: e.mailHecg, motDePasse: mdp, ou: ou });
     }
-    return createJsonResponse({ success: false, message: "Opération inconnue : " + op });
-  } catch (x) { return createJsonResponse({ success: false, message: x.message || String(x) }); }
+    return createJsonResponse_({ success: false, message: "Opération inconnue : " + op });
+  } catch (x) { return createJsonResponse_({ success: false, message: x.message || String(x) }); }
 }
 
 // ── Agent Charlemagne (PC local) : action publique protégée par une clé ────
@@ -208,8 +208,8 @@ function _cptCleOk_(k) {
   var diff = 0; for (var i = 0; i < ref.length; i++) diff |= ref.charCodeAt(i) ^ String(k).charCodeAt(i);
   return diff === 0;
 }
-function handleCharlAgent(p, ss) {
-  if (!_cptCleOk_(p.cle)) return createJsonResponse({ success: false, message: "Clé d'agent invalide." });
+function handleCharlAgent_(p, ss) {
+  if (!_cptCleOk_(p.cle)) return createJsonResponse_({ success: false, message: "Clé d'agent invalide." });
   var op = String(p.op || ""), poste = String(p.poste || "PC").slice(0, 60), ws = _cptSheet_(ss);
   var lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
@@ -219,26 +219,26 @@ function handleCharlAgent(p, ss) {
       L.forEach(function (x) { if (x.statut === "En cours") { var t = ws.getRange(x.row, 11).getValue(); if (t instanceof Date && maintenant - t > 20 * 60000) ws.getRange(x.row, 7, 1, 3).setValues([["En attente", "", "Reprise après interruption de l'agent"]]); } });
       L = _cptFile_(ss);
       var j = L.filter(function (x) { return x.statut === "En attente"; })[0];
-      if (!j) return createJsonResponse({ success: true, job: null });
+      if (!j) return createJsonResponse_({ success: true, job: null });
       ws.getRange(j.row, 7).setValue("En cours"); ws.getRange(j.row, 11, 1, 2).setValues([[maintenant, poste]]);
-      return createJsonResponse({ success: true, job: { id: j.id, etuId: j.etuId, donnees: JSON.parse(j.donnees || "{}") } });
+      return createJsonResponse_({ success: true, job: { id: j.id, etuId: j.etuId, donnees: JSON.parse(j.donnees || "{}") } });
     }
     if (op === "resultat") {
       var r = L.filter(function (x) { return x.id === String(p.jobId); })[0];
-      if (!r) return createJsonResponse({ success: false, message: "Demande introuvable." });
+      if (!r) return createJsonResponse_({ success: false, message: "Demande introuvable." });
       var statut = p.ok === true || String(p.ok) === "true" ? "Créé" : (String(p.statut || "") === "Existe déjà" ? "Existe déjà" : "Échec");
       var idc = String(p.idCharl || "").replace(/\D/g, "");
       ws.getRange(r.row, 7, 1, 3).setValues([[statut, idc, String(p.message || "").slice(0, 500)]]);
       ws.getRange(r.row, 11, 1, 2).setValues([[maintenant, poste]]); ws.getRange(r.row, 14).setValue(String(p.photo || ""));
       if (idc && (statut === "Créé" || statut === "Existe déjà")) {
-        var e = _cptEtudiant_(ss, r.etuId); if (e && !e.idEleve) { getSheetSafe(ss, "ETUDIANTS").getRange(e.row, 24).setValue(idc); try { _invalidateStudentDetailsCache_(e.id); } catch (eC) {} }
+        var e = _cptEtudiant_(ss, r.etuId); if (e && !e.idEleve) { getSheetSafe_(ss, "ETUDIANTS").getRange(e.row, 24).setValue(idc); try { _invalidateStudentDetailsCache_(e.id); } catch (eC) {} }
       }
-      logAction("Agent Charlemagne (" + poste + ")", "Auto", statut === "Échec" ? "Erreur" : "Création", COMPTES_CAT + " — Charlemagne", r.etuId,
+      logAction_("Agent Charlemagne (" + poste + ")", "Auto", statut === "Échec" ? "Erreur" : "Création", COMPTES_CAT + " — Charlemagne", r.etuId,
         r.prenom + " " + r.nom + " : " + statut + (idc ? " (Id " + idc + ")" : "") + (p.message ? " — " + p.message : "") + (p.photo ? " · photo : " + p.photo : ""));
-      return createJsonResponse({ success: true });
+      return createJsonResponse_({ success: true });
     }
-    if (op === "ping") return createJsonResponse({ success: true, enAttente: L.filter(function (x) { return x.statut === "En attente"; }).length });
-    return createJsonResponse({ success: false, message: "Opération inconnue." });
+    if (op === "ping") return createJsonResponse_({ success: true, enAttente: L.filter(function (x) { return x.statut === "En attente"; }).length });
+    return createJsonResponse_({ success: false, message: "Opération inconnue." });
   } finally { try { lock.releaseLock(); } catch (eL) {} }
 }
 

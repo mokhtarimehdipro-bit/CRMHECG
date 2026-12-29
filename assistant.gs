@@ -3,7 +3,7 @@
    via des outils. API Anthropic (Messages API, appel HTTP — pas de SDK en Apps Script), modèle claude-haiku-5-5 (Haiku : faible coût).
    - Clé API : propriété de script ANTHROPIC_API_KEY, saisie dans Paramètres (compte maître) — jamais renvoyée.
    - Quota mensuel de jetons par membre (ASSIST_QUOTAS, défaut ASSIST_QUOTA_DEFAUT) ; conso dans la feuille ASSISTANT_CONSO.
-   - Chaque question, chaque outil appelé et chaque écriture est tracé dans l'Historique (logAction « Assistant IA — … »).
+   - Chaque question, chaque outil appelé et chaque écriture est tracé dans l'Historique (logAction_ « Assistant IA — … »).
    - Les outils passent par doPostInner_ avec le jeton de session de l'utilisateur : mêmes contrôles de droits
      (console des droits, rôle) que s'il cliquait lui-même. Réservé à l'équipe (jamais aux étudiants). */
 
@@ -97,7 +97,7 @@ function _assistAjouterConso_(ss, ref, nom, entree, sortie) {
 function _assistAction_(token, action, extra) {
   var corps = Object.assign({ action: action, sessionToken: token, _page: "assistant" }, extra || {});
   var out = doPostInner_({ postData: { contents: JSON.stringify(corps) } });
-  try { return JSON.parse(out.getContent()); } catch (e) { return { success: false, message: "Réponse illisible" }; }
+  try { return _sansMotDePasse_(JSON.parse(out.getContent())); } catch (e) { return { success: false, message: "Réponse illisible" }; }
 }
 function _assistTronquer_(obj, max) {
   var s = typeof obj === "string" ? obj : JSON.stringify(obj);
@@ -113,7 +113,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
   switch (nom) {
     case "chercher_etudiants": {
       if ((r = refus("getDashboardData"))) return { erreur: "Accès refusé : " + r };
-      var d = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), res = [];
+      var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), res = [];
       for (var i = 1; i < d.length && res.length < 40; i++) {
         if (!d[i][0]) continue;
         var alt = String(d[i][13] || "").toLowerCase().indexOf("alternance") !== -1;
@@ -128,7 +128,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       if ((r = refus("getDashboardData"))) return { erreur: "Accès refusé : " + r };
       var typos = (inp.typologies && inp.typologies.length ? inp.typologies : ["INSCRIT"]).map(_assistNorm_);
       var camps = (inp.campus || []).map(_assistNorm_);
-      var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues(), lignes = [];
+      var de = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), lignes = [];
       for (var x = 1; x < de.length; x++) {
         var e = de[x]; if (!e[0]) continue;
         if (typos.indexOf(_assistNorm_(e[20])) === -1) continue;
@@ -144,7 +144,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       var base = String(inp.titre || "export etudiants").replace(/[^\w\- À-ÿ]+/g, "").trim().replace(/\s+/g, "_") || "export";
       var nomF = base + "_" + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + ".csv";
       __ASSIST_FICHIERS__.push({ nom: nomF, csv: csv, lignes: lignes.length });
-      if (!inp._sansLog) logAction(sess.nom, sess.role, "Export", "Assistant IA — Export", "", nomF + " : " + lignes.length + " étudiant(s) (" + typos.join(", ") + (camps.length ? " ; " + camps.join(", ") : "") + (inp.recherche ? " ; « " + inp.recherche + " »" : "") + ")");
+      if (!inp._sansLog) logAction_(sess.nom, sess.role, "Export", "Assistant IA — Export", "", nomF + " : " + lignes.length + " étudiant(s) (" + typos.join(", ") + (camps.length ? " ; " + camps.join(", ") : "") + (inp.recherche ? " ; « " + inp.recherche + " »" : "") + ")");
       var repartition = {}; lignes.forEach(function (l) { var k = l[0] + " — " + l[1]; repartition[k] = (repartition[k] || 0) + 1; });
       return { fichier: nomF, nombre: lignes.length, repartition: repartition, note: "Le fichier est proposé au téléchargement sous ta réponse : ne recopie pas la liste, donne le total et la répartition." };
     }
@@ -152,7 +152,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       return _assistAction_(token, "getStudentDetails", { targetId: inp.id });
     case "chercher_entreprises": {
       if ((r = refus("getPartners"))) return { erreur: "Accès refusé : " + r };
-      var p = getSheetSafe(ss, "Partenariat").getDataRange().getValues(), ents = {}, ordre = [];
+      var p = getSheetSafe_(ss, "Partenariat").getDataRange().getValues(), ents = {}, ordre = [];
       for (var j = 1; j < p.length; j++) {
         var id = String(p[j][1] || "").trim(); if (!id) continue;
         if (!ents[id]) { ents[id] = { id: id, nom: String(p[j][2] || ""), contacts: [], blob: "" }; ordre.push(id); }
@@ -167,7 +167,7 @@ function _assistOutil_(ss, sess, token, nom, inp) {
       return _assistAction_(token, "getPartnerDetails", { targetId: inp.id });
     case "chercher_offres": {
       if ((r = refus("getOffres"))) return { erreur: "Accès refusé : " + r };
-      var o = getSheetSafe(ss, "OFFRES").getDataRange().getValues(), offres = [];
+      var o = getSheetSafe_(ss, "OFFRES").getDataRange().getValues(), offres = [];
       for (var k = o.length - 1; k >= 1 && offres.length < 30; k--) {
         if (!o[k][0]) continue;
         var qual = String(o[k][9] || "");
@@ -221,45 +221,45 @@ function _assistAppelApi_(cle, messages) {
 }
 
 /** Point d'entrée : { op: "etat" | "question" | "config", ... } */
-function handleAssistant(p, ss) {
-  var sess = _validateSession(ss, p.sessionToken);
-  if (!sess || sess.role === "Etudiant") return createJsonResponse({ success: false, message: "Réservé à l'équipe." });
+function handleAssistant_(p, ss) {
+  var sess = _validateSession_(ss, p.sessionToken);
+  if (!sess || sess.role === "Etudiant") return createJsonResponse_({ success: false, message: "Réservé à l'équipe." });
   var op = String(p.op || "etat"), props = PropertiesService.getScriptProperties();
   var maitre = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
 
   if (op === "etat") {
     var c = _assistConso_(ss, sess.ref), quota = _assistQuotaDe_(sess.ref);
-    return createJsonResponse(maitre ? { success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props), equipe: _assistEquipe_(props) }
+    return createJsonResponse_(maitre ? { success: true, actif: !!_assistCleActive_(props), utilises: c.entree + c.sortie, quota: quota, questions: c.questions, modele: _assistModele_(props), equipe: _assistEquipe_(props) }
                                      : { success: true, actif: !!_assistCleActive_(props) });   // la consommation de jetons n'est visible que du compte maître
   }
 
   if (op === "config") {   // compte maître : clé, quotas, consommation de l'équipe
-    if (!maitre) return createJsonResponse({ success: false, message: "Réservé au compte maître." });
+    if (!maitre) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
     var cleAct = props.getProperty("ANTHROPIC_API_KEY") || "";
     // Une clé Google collée dans le champ Anthropic : on la range dans le champ Gemini
     if (p.cle !== undefined && String(p.cle).trim() && !/^sk-ant-/.test(String(p.cle).trim()) && p.cleGemini === undefined) { p.cleGemini = p.cle; p.cle = undefined; }
     if (p.cle !== undefined && String(p.cle).trim()) {
       var nv = String(p.cle).trim();
-      if (!/^sk-ant-/.test(nv)) return createJsonResponse({ success: false, message: "Une clé API Anthropic commence par « sk-ant- »." });
+      if (!/^sk-ant-/.test(nv)) return createJsonResponse_({ success: false, message: "Une clé API Anthropic commence par « sk-ant- »." });
       props.setProperty("ANTHROPIC_API_KEY", nv); cleAct = nv;
-      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Anthropic enregistrée (…" + nv.slice(-4) + ")");
+      logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Anthropic enregistrée (…" + nv.slice(-4) + ")");
     }
     if (p.cleGemini !== undefined && String(p.cleGemini).trim()) {
       var ng = String(p.cleGemini).replace(/\s+/g, "");
-      if (ng.length < 20 || ng.length > 300) return createJsonResponse({ success: false, message: "Clé Gemini incomplète : recopiez-la entière depuis aistudio.google.com › Get API key." });
+      if (ng.length < 20 || ng.length > 300) return createJsonResponse_({ success: false, message: "Clé Gemini incomplète : recopiez-la entière depuis aistudio.google.com › Get API key." });
       // Vérification réelle auprès de Google (liste des modèles : gratuit, ne consomme pas de quota de génération)
       var test = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { method: "get", muteHttpExceptions: true, headers: { "x-goog-api-key": ng } });
       if (test.getResponseCode() !== 200) {
         var mt = ""; try { mt = (JSON.parse(test.getContentText()).error || {}).message || ""; } catch (eT) {}
-        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini refusée par Google (HTTP " + test.getResponseCode() + ")");
-        return createJsonResponse({ success: false, message: "Google refuse cette clé (HTTP " + test.getResponseCode() + ")" + (mt ? " : " + mt : "") + ". Vérifiez-la dans aistudio.google.com › Get API key." });
+        logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini refusée par Google (HTTP " + test.getResponseCode() + ")");
+        return createJsonResponse_({ success: false, message: "Google refuse cette clé (HTTP " + test.getResponseCode() + ")" + (mt ? " : " + mt : "") + ". Vérifiez-la dans aistudio.google.com › Get API key." });
       }
       props.setProperty("GEMINI_API_KEY", ng);
-      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini enregistrée (…" + ng.slice(-4) + ")");
+      logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Gemini enregistrée (…" + ng.slice(-4) + ")");
     }
     if (p.testerGemini) {   // diagnostic : petite génération sans outils, réponse brute de Google
       var kT = props.getProperty("GEMINI_API_KEY") || "", modT = props.getProperty("GEMINI_MODELE") || ASSIST_GEMINI_DEFAUT;
-      if (!kT) return createJsonResponse({ success: false, message: "Aucune clé Gemini enregistrée." });
+      if (!kT) return createJsonResponse_({ success: false, message: "Aucune clé Gemini enregistrée." });
       var essais = [modT, "gemini-flash-lite-latest", "gemini-flash-latest"].filter(function (x, i, a) { return a.indexOf(x) === i; }), lignes = [];
       essais.forEach(function (mo) {
         var r = UrlFetchApp.fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(mo) + ":generateContent", { method: "post", contentType: "application/json", muteHttpExceptions: true,
@@ -267,31 +267,31 @@ function handleAssistant(p, ss) {
         var cT = r.getResponseCode(), bT = {}; try { bT = JSON.parse(r.getContentText()); } catch (eT) {}
         lignes.push({ modele: mo, http: cT, ok: cT === 200, message: cT === 200 ? "OK" : ((bT.error && ((bT.error.status || "") + " — " + bT.error.message)) || r.getContentText().slice(0, 300)) });
       });
-      logAction(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Gemini : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
-      return createJsonResponse({ success: true, test: lignes });
+      logAction_(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Gemini : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
+      return createJsonResponse_({ success: true, test: lignes });
     }
     if (p.modeleGemini !== undefined) {
       var mg = String(p.modeleGemini).trim();
-      if (mg && !/^[a-z0-9.\-]+$/i.test(mg)) return createJsonResponse({ success: false, message: "Nom de modèle invalide." });
+      if (mg && !/^[a-z0-9.\-]+$/i.test(mg)) return createJsonResponse_({ success: false, message: "Nom de modèle invalide." });
       if (mg) props.setProperty("GEMINI_MODELE", mg); else props.deleteProperty("GEMINI_MODELE");
-      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Gemini : " + (mg || ASSIST_GEMINI_DEFAUT + " (défaut)"));
+      logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Gemini : " + (mg || ASSIST_GEMINI_DEFAUT + " (défaut)"));
     }
     var rMis = _assistConfigMistral_(p, props, sess);
     if (rMis) return rMis;
-    if (p.supprimerCleGemini) { props.deleteProperty("GEMINI_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Gemini supprimée"); }
+    if (p.supprimerCleGemini) { props.deleteProperty("GEMINI_API_KEY"); logAction_(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Gemini supprimée"); }
     if (p.fournisseur === "gemini" || p.fournisseur === "anthropic" || p.fournisseur === "mistral") {
       if (p.fournisseur !== _assistFournisseur_(props)) {
         props.setProperty("ASSIST_FOURNISSEUR", p.fournisseur);
-        logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + ASSIST_NOMS_MOTEURS[p.fournisseur]);
+        logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Moteur de l'assistant : " + ASSIST_NOMS_MOTEURS[p.fournisseur]);
       }
     }
     if (p.limiteJour !== undefined) {
       var lj = String(p.limiteJour).trim();
       if (lj === "") props.deleteProperty("ASSIST_LIMITE_JOUR");
       else if (!isNaN(Number(lj)) && Number(lj) > 0) props.setProperty("ASSIST_LIMITE_JOUR", String(Math.round(Number(lj))));
-      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Compteur", "", "Limite quotidienne de requêtes : " + (lj || "aucune"));
+      logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Compteur", "", "Limite quotidienne de requêtes : " + (lj || "aucune"));
     }
-    if (p.supprimerCle) { props.deleteProperty("ANTHROPIC_API_KEY"); cleAct = ""; logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Anthropic supprimée (assistant désactivé)"); }
+    if (p.supprimerCle) { props.deleteProperty("ANTHROPIC_API_KEY"); cleAct = ""; logAction_(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Anthropic supprimée (assistant désactivé)"); }
     if (p.quotas && typeof p.quotas === "object") {
       var qs = _assistQuotas_(), chg = [];
       Object.keys(p.quotas).forEach(function (ref) {
@@ -300,11 +300,11 @@ function handleAssistant(p, ss) {
         else if (!isNaN(Number(v)) && Number(v) >= 0 && Number(qs[ref]) !== Number(v)) { qs[ref] = Number(v); chg.push(ref + " → " + Number(v)); }
       });
       props.setProperty("ASSIST_QUOTAS", JSON.stringify(qs));
-      if (chg.length) logAction(sess.nom, sess.role, "Modification", "Assistant IA — Quotas", "", "Quotas de jetons modifiés : " + chg.join(", "));
+      if (chg.length) logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Quotas", "", "Quotas de jetons modifiés : " + chg.join(", "));
     }
     var ws = ss.getSheetByName(ASSIST_FEUILLE), mois = _assistMois_(), conso = [];
     if (ws && ws.getLastRow() > 1) ws.getRange(2, 1, ws.getLastRow() - 1, 7).getValues().forEach(function (r) { if (String(r[0]) === mois) conso.push({ ref: String(r[1]), nom: r[2], jetons: (Number(r[3]) || 0) + (Number(r[4]) || 0), questions: Number(r[5]) || 0 }); });
-    return createJsonResponse({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
+    return createJsonResponse_({ success: true, cle: cleAct ? "sk-ant-…" + cleAct.slice(-4) : "", quotaDefaut: ASSIST_QUOTA_DEFAUT, quotas: _assistQuotas_(), conso: conso, mois: mois, modele: _assistModele_(props),
       compteur: _assistCompteurLire_(props), limitesPlateforme: _assistLimitesLire_(props), limiteJour: Number(props.getProperty("ASSIST_LIMITE_JOUR")) || 0,
       cleMistral: props.getProperty("MISTRAL_API_KEY") ? "…" + props.getProperty("MISTRAL_API_KEY").slice(-4) : "",
       fournisseur: _assistFournisseur_(props), cleGemini: props.getProperty("GEMINI_API_KEY") ? "…" + props.getProperty("GEMINI_API_KEY").slice(-4) : "" });
@@ -321,31 +321,31 @@ function handleAssistant(p, ss) {
     var loc = null;
     try { loc = tq ? _assistLocal_(ss, sess, p.sessionToken, tq) : null; } catch (eL) { loc = { texte: "Erreur : " + (eL.message || eL), intention: "erreur" }; }
     if (loc) {
-      logAction(sess.nom, sess.role, "Action", "Assistant IA — Mode gratuit", "", loc.intention + " : " + tq.slice(0, 250));
+      logAction_(sess.nom, sess.role, "Action", "Assistant IA — Mode gratuit", "", loc.intention + " : " + tq.slice(0, 250));
       var cL = _assistConso_(ss, sess.ref);
-      return createJsonResponse({ success: true, gratuit: true, texte: loc.texte, liens: loc.liens || [], aller: !!loc.aller, messages: Array.isArray(p.messages) ? p.messages : [], jetons: 0,
+      return createJsonResponse_({ success: true, gratuit: true, texte: loc.texte, liens: loc.liens || [], aller: !!loc.aller, messages: Array.isArray(p.messages) ? p.messages : [], jetons: 0,
         utilises: cL.entree + cL.sortie, quota: _assistQuotaDe_(sess.ref), fichiers: __ASSIST_FICHIERS__, actif: !!cle });
     }
-    if (!cle) return createJsonResponse({ success: true, gratuit: true, incompris: true, messages: Array.isArray(p.messages) ? p.messages : [], fichiers: [], actif: false,
+    if (!cle) return createJsonResponse_({ success: true, gratuit: true, incompris: true, messages: Array.isArray(p.messages) ? p.messages : [], fichiers: [], actif: false,
       texte: "Je n'ai pas compris cette demande en mode gratuit (l'IA complète n'est pas activée).\n\n" + ASSIST_AIDE_GRATUIT });
     var co = _assistConso_(ss, sess.ref), q = _assistQuotaDe_(sess.ref);
-    if (co.entree + co.sortie >= q) return createJsonResponse({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint. Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
+    if (co.entree + co.sortie >= q) return createJsonResponse_({ success: false, quota: true, message: "Votre quota mensuel de l'assistant est atteint. Il se renouvelle le 1er du mois ; m.mokhtari@hecg.fr peut l'augmenter." });
     var texte = String(p.texte || "").trim().slice(0, 4000);
-    if (!texte) return createJsonResponse({ success: false, message: "Question vide." });
+    if (!texte) return createJsonResponse_({ success: false, message: "Question vide." });
     if (four === "gemini" || four === "mistral") {
       var nomM = four === "gemini" ? "Gemini" : "Mistral";
       try { return four === "gemini" ? _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) : _assistQuestionMistral_(ss, sess, p, props, cle, texte, q); }
       catch (eG) {
         var detail = String((eG && eG.message) || eG) + (eG && eG.stack ? " | " + String(eG.stack).split("\n").slice(0, 3).join(" / ") : "");
-        try { logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[" + nomM + "] plantage : " + detail.slice(0, 400)); } catch (eL2) {}
-        return createJsonResponse({ success: false, message: "Assistant indisponible (" + nomM + ") : " + String((eG && eG.message) || eG) });
+        try { logAction_(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[" + nomM + "] plantage : " + detail.slice(0, 400)); } catch (eL2) {}
+        return createJsonResponse_({ success: false, message: "Assistant indisponible (" + nomM + ") : " + String((eG && eG.message) || eG) });
       }
     }
     // Historique renvoyé tel quel par le client (blocs de réflexion et d'outils inclus, sans modification)
     var messages = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "anthropic");
-    if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+    if (messages.length > 60) return createJsonResponse_({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
     messages.push({ role: "user", content: [{ type: "text", text: texte }] });
-    logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", texte.slice(0, 300));
+    logAction_(sess.nom, sess.role, "Action", "Assistant IA — Question", "", texte.slice(0, 300));
     var entree = 0, sortie = 0, outilsUtilises = [], reponse = null;
     __ASSIST_FICHIERS__ = [];
     try {
@@ -366,7 +366,7 @@ function handleAssistant(p, ss) {
           if (res && (res.erreur || res.success === false)) err = true;
           outilsUtilises.push(b.name);
           var ecriture = /^(ajouter|programmer)/.test(b.name);
-          logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String((b.input || {}).id || ""),
+          logAction_(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String((b.input || {}).id || ""),
             b.name + " " + JSON.stringify(b.input || {}).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
           resultats.push({ type: "tool_result", tool_use_id: b.id, content: _assistTronquer_(res), is_error: err });
         });
@@ -374,19 +374,19 @@ function handleAssistant(p, ss) {
       }
     } catch (e) {
       _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
-      logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", String(e.message || e).slice(0, 200));
-      return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+      logAction_(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", String(e.message || e).slice(0, 200));
+      return createJsonResponse_({ success: false, message: "Assistant indisponible : " + (e.message || e) });
     }
     _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
     var txt = (reponse && reponse.content || []).filter(function (b) { return b.type === "text"; }).map(function (b) { return b.text; }).join("\n").trim();
     if (reponse && reponse.stop_reason === "refusal") txt = "Je ne peux pas répondre à cette demande.";
     else if (reponse && reponse.stop_reason === "tool_use") txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
     else if (!txt) txt = "(pas de réponse)";
-    logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+    logAction_(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
     var c2 = _assistConso_(ss, sess.ref);
-    return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitre ? _assistEquipe_(props) : null });
+    return createJsonResponse_({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitre ? _assistEquipe_(props) : null });
   }
-  return createJsonResponse({ success: false, message: "Opération inconnue." });
+  return createJsonResponse_({ success: false, message: "Opération inconnue." });
 }
 
 /* ═══════════ MODE GRATUIT (sans IA) — 18/12/2026 ═══════════
@@ -441,7 +441,7 @@ function _assistNaviguer_(ss, qn) {
   function correspond(nom, liste) { if (!liste.length) return false; var n = " " + _assistNorm_(nom).replace(/[^a-z0-9]+/g, " ") + " "; return liste.every(function (w) { return n.indexOf(" " + w) !== -1; }); }
   var res = [];
   if (!veutEtu) {
-    var dp = getSheetSafe(ss, "Partenariat").getDataRange().getValues(), vus = {};
+    var dp = getSheetSafe_(ss, "Partenariat").getDataRange().getValues(), vus = {};
     [tous, distinctifs].some(function (liste) {
       for (var r = 1; r < dp.length; r++) {
         var id = String(dp[r][1] || "").trim(), nom = String(dp[r][2] || "").trim();
@@ -452,7 +452,7 @@ function _assistNaviguer_(ss, qn) {
     });
   }
   if (!veutEnt) {
-    var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var de = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     for (var k = 1; k < de.length; k++) {
       var idE = String(de[k][0] || "").trim(); if (!idE) continue;
       var nomE = String(de[k][3] || "").trim() + " " + String(de[k][2] || "").trim();
@@ -467,7 +467,7 @@ function _assistNaviguer_(ss, qn) {
 }
 
 function _assistCriteresEtu_(ss, qn) {
-  var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+  var de = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
   // Vocabulaire des classes (ex. AIX_DSCG1 → aix, dscg, dscg1) et des typologies présentes
   var vocab = {}, typos = {};
   for (var i = 1; i < de.length; i++) {
@@ -500,7 +500,7 @@ function _assistActivite_(ss, sess, qn) {
   else if (/mois/.test(qn)) { debut = new Date(now.getFullYear(), now.getMonth(), 1); lib = "ce mois-ci"; }
   else if (/semaine derniere|semaine passee/.test(qn)) { var j = (debut.getDay() + 6) % 7; debut.setDate(debut.getDate() - j - 7); fin = new Date(debut); fin.setDate(fin.getDate() + 6); fin.setHours(23, 59, 59); lib = "la semaine dernière"; }
   else { debut.setDate(debut.getDate() - (debut.getDay() + 6) % 7); lib = "cette semaine (depuis lundi)"; }
-  var ws = getSheetSafe(ss, "HISTORIQUE"), n = ws.getLastRow();
+  var ws = getSheetSafe_(ss, "HISTORIQUE"), n = ws.getLastRow();
   if (n < 2) return { texte: "L'historique est vide." };
   // Lecture depuis la fin (ordre chronologique) jusqu'à sortir de la période
   var par = {}, cats = {}, total = 0, pas = 3000, bas = n;
@@ -589,7 +589,7 @@ function _assistDateFr_(v) { return v instanceof Date ? Utilities.formatDate(v, 
 function _assistFormateurs_(ss, sess, qn) {
   var refus = _droitsControle_(ss, sess, "getPersonnel", { _page: "assistant" });
   if (refus) return { texte: "Accès refusé : " + refus + "." };
-  var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e) { ws = getSheetSafe(ss, "FORMATEURS"); }
+  var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e) { ws = getSheetSafe_(ss, "FORMATEURS"); }
   var d = ws.getDataRange().getValues(), auj = new Date();
   var mots = _assistMotsUtiles_(qn, ASSIST_VIDES_INFO).filter(function (w) { return !/^(formateurs?|formatrices?|profs?|professeurs?|enseignants?|enseignantes?|intervenants?|intervenantes?|matieres?|enseigne|enseignent|cours|donne|donnent|font|fait|qui)$/.test(w); });
   // Une classe citée (ex. « dscg1a », « bts ») filtre sur les classes ; le reste porte sur les matières / le nom
@@ -643,7 +643,7 @@ function _assistFiche_(ss, sess, qn) {
   var corr = function (txt) { var t = " " + _assistNorm_(txt).replace(/[^a-z0-9]+/g, " ") + " "; return mots.every(function (w) { return t.indexOf(" " + w) !== -1; }); };
   var blocs = [], liens = [], refus = function (a) { return _droitsControle_(ss, sess, a, { _page: "assistant" }); };
   if (!refus("getDashboardData")) {
-    var de = getSheetSafe(ss, "ETUDIANTS").getDataRange().getValues();
+    var de = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     for (var i = 1; i < de.length && blocs.length < 6; i++) {
       var e = de[i]; if (!e[0] || !corr(e[2] + " " + e[3])) continue;
       blocs.push("**" + String(e[3] || "").trim() + " " + String(e[2] || "").trim().toUpperCase() + "** (étudiant)\n  " + [e[14], _assistCampus_(e[22]), e[20], e[13]].filter(String).join(" · ") +
@@ -652,7 +652,7 @@ function _assistFiche_(ss, sess, qn) {
     }
   }
   if (!refus("getPartners")) {
-    var p = getSheetSafe(ss, "Partenariat").getDataRange().getValues(), ents = {}, ordre = [];
+    var p = getSheetSafe_(ss, "Partenariat").getDataRange().getValues(), ents = {}, ordre = [];
     for (var j = 1; j < p.length; j++) {
       var id = String(p[j][1] || "").trim(); if (!id) continue;
       if (!ents[id]) { ents[id] = { nom: String(p[j][2] || "").trim(), ville: String(p[j][12] || "").trim(), contacts: [], match: false }; ordre.push(id); }
@@ -667,7 +667,7 @@ function _assistFiche_(ss, sess, qn) {
     });
   }
   if (!refus("getPersonnel")) {
-    var ws; try { ws = getSheetSafe(ss, "Adultes"); } catch (e2) { ws = getSheetSafe(ss, "FORMATEURS"); }
+    var ws; try { ws = getSheetSafe_(ss, "Adultes"); } catch (e2) { ws = getSheetSafe_(ss, "FORMATEURS"); }
     var da = ws.getDataRange().getValues();
     for (var a = 1; a < da.length && blocs.length < 10; a++) {
       if (!da[a][0] || !corr(da[a][1] + " " + da[a][2])) continue;
@@ -773,9 +773,9 @@ function _assistAppelGemini_(cle, modele, contents) {
 function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   var modele = _assistModele_(props);
   var contents = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "gemini");
-  if (contents.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+  if (contents.length > 60) return createJsonResponse_({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
   contents.push({ role: "user", parts: [{ text: texte }] });
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Gemini] " + texte.slice(0, 300));
+  logAction_(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Gemini] " + texte.slice(0, 300));
   var entree = 0, sortie = 0, outilsUtilises = [], fin = "", parts = [], t0 = Date.now();
   __ASSIST_FICHIERS__ = [];
   try {
@@ -799,7 +799,7 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
         if (res && (res.erreur || res.success === false)) err = true;
         outilsUtilises.push(fc.name);
         var ecriture = /^(ajouter|programmer)/.test(fc.name);
-        logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
+        logAction_(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
           "[Gemini] " + fc.name + " " + JSON.stringify(inp).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
         var fr = { name: fc.name, response: err ? { erreur: _assistTronquer_(res) } : { resultat: _assistTronquer_(res) } };
         if (fc.id) fr.id = fc.id;
@@ -809,8 +809,8 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
     }
   } catch (e) {
     _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
-    logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Gemini] " + String(e.message || e).slice(0, 200));
-    return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+    logAction_(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Gemini] " + String(e.message || e).slice(0, 200));
+    return createJsonResponse_({ success: false, message: "Assistant indisponible : " + (e.message || e) });
   }
   _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
   var txt = parts.filter(function (x) { return typeof x.text === "string" && !x.thought; }).map(function (x) { return x.text; }).join("\n").trim();
@@ -818,10 +818,10 @@ function _assistQuestionGemini_(ss, sess, p, props, cle, texte, q) {
   else if (/SAFETY|BLOCKLIST|PROHIBITED|SPII|RECITATION/.test(fin)) txt = "Je ne peux pas répondre à cette demande.";
   else if (parts.some(function (x) { return x.functionCall; })) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
   else if (!txt) txt = "(pas de réponse)";
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons · " + Math.round((Date.now() - t0) / 100) / 10 + " s IA (" + (tour + 1) + " appel(s) " + modele + (__ASSIST_GEM_SECOURS__ ? ", secours " + __ASSIST_GEM_SECOURS__ : "") + "), " + Math.round((t0 - __ASSIST_T0__) / 100) / 10 + " s de recherche dans le CRM avant" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  logAction_(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Gemini] " + (entree + sortie) + " jetons · " + Math.round((Date.now() - t0) / 100) / 10 + " s IA (" + (tour + 1) + " appel(s) " + modele + (__ASSIST_GEM_SECOURS__ ? ", secours " + __ASSIST_GEM_SECOURS__ : "") + "), " + Math.round((t0 - __ASSIST_T0__) / 100) / 10 + " s de recherche dans le CRM avant" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
   var c2 = _assistConso_(ss, sess.ref);
   var maitreG = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
-  return createJsonResponse({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreG ? _assistEquipe_(props) : null });
+  return createJsonResponse_({ success: true, texte: txt, messages: contents, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreG ? _assistEquipe_(props) : null });
 }
 
 
@@ -872,25 +872,25 @@ var ASSIST_MISTRAL_URL = "https://api.mistral.ai/v1";
 function _assistConfigMistral_(p, props, sess) {
   if (p.cleMistral !== undefined && String(p.cleMistral).trim()) {
     var k = String(p.cleMistral).replace(/\s+/g, "");
-    if (k.length < 20 || k.length > 300) return createJsonResponse({ success: false, message: "Clé Mistral incomplète : recopiez-la entière depuis console.mistral.ai › API Keys." });
+    if (k.length < 20 || k.length > 300) return createJsonResponse_({ success: false, message: "Clé Mistral incomplète : recopiez-la entière depuis console.mistral.ai › API Keys." });
     var t = UrlFetchApp.fetch(ASSIST_MISTRAL_URL + "/models", { method: "get", muteHttpExceptions: true, headers: { Authorization: "Bearer " + k } });
     if (t.getResponseCode() !== 200) {
-      logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral refusée (HTTP " + t.getResponseCode() + ")");
-      return createJsonResponse({ success: false, message: "Mistral refuse cette clé (HTTP " + t.getResponseCode() + ") : " + t.getContentText().slice(0, 200) + ". Une clé toute neuve peut mettre quelques minutes à être active." });
+      logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral refusée (HTTP " + t.getResponseCode() + ")");
+      return createJsonResponse_({ success: false, message: "Mistral refuse cette clé (HTTP " + t.getResponseCode() + ") : " + t.getContentText().slice(0, 200) + ". Une clé toute neuve peut mettre quelques minutes à être active." });
     }
     props.setProperty("MISTRAL_API_KEY", k);
-    logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral enregistrée (…" + k.slice(-4) + ")");
+    logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Clé API Mistral enregistrée (…" + k.slice(-4) + ")");
   }
-  if (p.supprimerCleMistral) { props.deleteProperty("MISTRAL_API_KEY"); logAction(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Mistral supprimée"); }
+  if (p.supprimerCleMistral) { props.deleteProperty("MISTRAL_API_KEY"); logAction_(sess.nom, sess.role, "Suppression", "Assistant IA — Configuration", "", "Clé API Mistral supprimée"); }
   if (p.modeleMistral !== undefined) {
     var mm = String(p.modeleMistral).trim();
-    if (mm && !/^[a-z0-9.\-]+$/i.test(mm)) return createJsonResponse({ success: false, message: "Nom de modèle invalide." });
+    if (mm && !/^[a-z0-9.\-]+$/i.test(mm)) return createJsonResponse_({ success: false, message: "Nom de modèle invalide." });
     if (mm) props.setProperty("MISTRAL_MODELE", mm); else props.deleteProperty("MISTRAL_MODELE");
-    logAction(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Mistral : " + (mm || ASSIST_MISTRAL_DEFAUT + " (défaut)"));
+    logAction_(sess.nom, sess.role, "Modification", "Assistant IA — Configuration", "", "Modèle Mistral : " + (mm || ASSIST_MISTRAL_DEFAUT + " (défaut)"));
   }
   if (p.testerMistral) {
     var kT = props.getProperty("MISTRAL_API_KEY") || "", modT = props.getProperty("MISTRAL_MODELE") || ASSIST_MISTRAL_DEFAUT;
-    if (!kT) return createJsonResponse({ success: false, message: "Aucune clé Mistral enregistrée." });
+    if (!kT) return createJsonResponse_({ success: false, message: "Aucune clé Mistral enregistrée." });
     var lignes = [];
     [modT, "mistral-small-latest", "mistral-medium-latest"].filter(function (x, i, a) { return a.indexOf(x) === i; }).forEach(function (mo, i) {
       if (i) Utilities.sleep(1200);   // offre gratuite : environ 1 requête par seconde
@@ -900,8 +900,8 @@ function _assistConfigMistral_(p, props, sess) {
       var c = r.getResponseCode(), b = {}; try { b = JSON.parse(r.getContentText()); } catch (e) {}
       lignes.push({ modele: mo, http: c, ok: c === 200, message: c === 200 ? "OK" : String(b.message || (b.error && b.error.message) || r.getContentText()).slice(0, 300) });
     });
-    logAction(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Mistral : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
-    return createJsonResponse({ success: true, test: lignes });
+    logAction_(sess.nom, sess.role, "Consultation", "Assistant IA — Configuration", "", "Test Mistral : " + lignes.map(function (l) { return l.modele + "=" + l.http; }).join(", "));
+    return createJsonResponse_({ success: true, test: lignes });
   }
   return null;
 }
@@ -941,9 +941,9 @@ function _assistAppelMistral_(cle, modele, messages) {
 function _assistQuestionMistral_(ss, sess, p, props, cle, texte, q) {
   var modele = _assistModele_(props);
   var messages = _assistHistoConvertir_(Array.isArray(p.messages) ? p.messages.slice() : [], "mistral");
-  if (messages.length > 60) return createJsonResponse({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
+  if (messages.length > 60) return createJsonResponse_({ success: false, message: "Conversation trop longue : démarrez une nouvelle conversation." });
   messages.push({ role: "user", content: texte });
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Mistral] " + texte.slice(0, 300));
+  logAction_(sess.nom, sess.role, "Action", "Assistant IA — Question", "", "[Mistral] " + texte.slice(0, 300));
   var entree = 0, sortie = 0, outilsUtilises = [], fin = "", msg = null, t0 = Date.now();
   __ASSIST_FICHIERS__ = [];
   try {
@@ -968,24 +968,24 @@ function _assistQuestionMistral_(ss, sess, p, props, cle, texte, q) {
         if (res && (res.erreur || res.success === false)) err = true;
         outilsUtilises.push(nom);
         var ecriture = /^(ajouter|programmer)/.test(nom);
-        logAction(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
+        logAction_(sess.nom, sess.role, ecriture ? "Création" : "Consultation", "Assistant IA — " + (ecriture ? "Écriture" : "Outil"), String(inp.id || ""),
           "[Mistral] " + nom + " " + JSON.stringify(inp).slice(0, 250) + (err ? " → refus/erreur : " + String((res && (res.erreur || res.message)) || "").slice(0, 120) : ""));
         messages.push({ role: "tool", tool_call_id: tc.id, name: nom, content: (err ? "ERREUR : " : "") + _assistTronquer_(res) });
       });
     }
   } catch (e) {
     _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
-    logAction(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Mistral] " + String(e.message || e).slice(0, 300));
-    return createJsonResponse({ success: false, message: "Assistant indisponible : " + (e.message || e) });
+    logAction_(sess.nom, sess.role, "Action", "Assistant IA — Erreur", "", "[Mistral] " + String(e.message || e).slice(0, 300));
+    return createJsonResponse_({ success: false, message: "Assistant indisponible : " + (e.message || e) });
   }
   _assistAjouterConso_(ss, sess.ref, sess.nom, entree, sortie);
   var txt = msg && typeof msg.content === "string" ? msg.content.trim() : "";
   if (fin === "TEMPS") txt = (txt ? txt + "\n\n" : "") + "(La recherche a pris trop de temps : précisez la demande.)";
   else if (msg && msg.tool_calls && msg.tool_calls.length) txt = (txt ? txt + "\n\n" : "") + "(J'ai atteint la limite d'étapes pour cette question : reformulez ou précisez la demande.)";
   else if (!txt) txt = "(pas de réponse)";
-  logAction(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Mistral] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
+  logAction_(sess.nom, sess.role, "Action", "Assistant IA — Réponse", "", "[Mistral] " + (entree + sortie) + " jetons" + (outilsUtilises.length ? " · outils : " + outilsUtilises.join(", ") : "") + " · " + txt.slice(0, 200));
   var c2 = _assistConso_(ss, sess.ref), maitreM = PARAM_MASTER_EMAILS.indexOf(String(sess.email || "").toLowerCase()) !== -1;
-  return createJsonResponse({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreM ? _assistEquipe_(props) : null });
+  return createJsonResponse_({ success: true, texte: txt, messages: messages, jetons: entree + sortie, utilises: c2.entree + c2.sortie, quota: q, fichiers: __ASSIST_FICHIERS__, equipe: maitreM ? _assistEquipe_(props) : null });
 }
 
 

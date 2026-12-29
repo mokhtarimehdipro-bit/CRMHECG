@@ -4,7 +4,7 @@
 //  est tracé : écritures toujours (si le module ne l'a pas déjà fait), échecs toujours,
 //  consultations dédoublonnées (1 ligne par personne / action / paramètres toutes les 10 min).
 // ════════════════════════════════════════════════════════════════════════════
-var __LOGS_REQ__ = 0;           // incrémenté par logAction pendant la requête
+var __LOGS_REQ__ = 0;           // incrémenté par logAction_ pendant la requête
 var __TRACE_SESSION__ = null;   // identité validée (doPostInner_)
 
 var VS_TRACE_CATS = [
@@ -73,7 +73,12 @@ function _vsTracer_(params, out, ms) {
     if (!action || action === "login" || action === "getPresence" || action === "getMessagerie") return;   // messagerie : contenu privé, jamais tracé
     var vs = /^vie_scolaire/i.test(page) || /rdv|visiteur/i.test(action);
     if (!vs) return;
-    var S = __TRACE_SESSION__ || {}, auteur = S.nom || S.email || params.nomAuteur || params.emailAuteur || "Inconnu";
+    var S = __TRACE_SESSION__ || {}, auteur = S.nom || S.email || "Non authentifié";
+    if (!__TRACE_SESSION__) {   // sans session : rien de ce que la page déclare n'est recopié, une ligne toutes les 10 minutes par action
+      var cN = CacheService.getScriptCache(), kN = "vstr_anon_" + action.replace(/\W/g, "").slice(0, 60);
+      if (cN.get(kN)) return; cN.put(kN, "1", 600);
+      logAction_(auteur, "", "Action", "Sécurité — Accès refusé", "-", "Appel sans session valide : " + action.replace(/[^\w-]/g, "").slice(0, 60)); return;
+    }
     var role = S.vieScRole || S.role || "";
     var lecture = READ_ACTION_RE.test(action);
     var txt = ""; try { txt = String(out.getContent()); } catch (e) {}
@@ -89,7 +94,7 @@ function _vsTracer_(params, out, ms) {
     var res = "";
     if (!ok) { var m = txt.match(/"(?:message|error)"\s*:\s*"([^"]{0,200})/); res = " ⇒ ÉCHEC" + (m ? " : " + m[1] : ""); }
     else if (!lecture) res = " ⇒ OK";
-    logAction(auteur, role, _vsTraceType_(action, lecture, ok), _vsTraceCat_(action), _vsTraceCible_(params),
+    logAction_(auteur, role, _vsTraceType_(action, lecture, ok), _vsTraceCat_(action), _vsTraceCible_(params),
       "« " + action + " »" + (det ? " — " + det : "") + res + " (" + ms + " ms)");
   } catch (e) { console.error("_vsTracer_ : " + e); }
 }

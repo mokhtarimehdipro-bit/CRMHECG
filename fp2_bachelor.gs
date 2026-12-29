@@ -189,7 +189,7 @@ function _fp2bFaire_(ss, ctx, e, regRow, modele) {
 }
 
 // Lot (appelé par auditAdressesTick) — une seule campagne, reprise automatique
-function fp2BachRefaireTick(budget) {
+function fp2BachRefaireTick_(budget) {
   var props = PropertiesService.getScriptProperties(), etat = {};
   try { etat = JSON.parse(props.getProperty(FP2B_PROP) || "{}"); } catch (x) {}
   if (etat.fin) return etat;
@@ -222,7 +222,7 @@ function fp2BachRefaireTick(budget) {
     }
     if (cibles.every(function (e) { return etat.fait[e.id]; })) {
       etat.fin = Date.now(); props.setProperty(FP2B_PROP, JSON.stringify(etat));
-      logAction(FP2_MAITRE, "", "Modification", "Étudiants — Fiches de positionnement (Bachelor 2026-2027)", "FP2_BACH_REFAIT",
+      logAction_(FP2_MAITRE, "", "Modification", "Étudiants — Fiches de positionnement (Bachelor 2026-2027)", "FP2_BACH_REFAIT",
         cibles.length + " fiche(s) Bachelor refaite(s) sur le modèle DIALLO Massaran");
     }
     etat.total = cibles.length; etat.faits = cibles.filter(function (e) { return etat.fait[e.id]; }).length;
@@ -231,7 +231,7 @@ function fp2BachRefaireTick(budget) {
 }
 // Appel depuis positionnement.html (compte maître) : génère tout de suite (≈ 4 min par appel), renvoie l'avancement + le journal
 function _fp2bEtat_(ss, lancer) {
-  var etat = lancer ? fp2BachRefaireTick(270000) : (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(FP2B_PROP) || "{}"); } catch (x) { return {}; } })();
+  var etat = lancer ? fp2BachRefaireTick_(270000) : (function () { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(FP2B_PROP) || "{}"); } catch (x) { return {}; } })();
   var J = ss.getSheetByName("FP2_BACH_REFAIT"), lignes = [];
   if (J && J.getLastRow() > 1) lignes = J.getRange(2, 1, J.getLastRow() - 1, 9).getDisplayValues();
   return { success: true, fin: !!etat.fin, occupe: !!etat.occupe, faits: etat.faits || lignes.length, total: etat.total || 0, lignes: lignes };

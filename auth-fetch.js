@@ -10,7 +10,12 @@
   window.__hecgAuthFetch = true;
   const nativeFetch = window.fetch.bind(window);
   let redirige = false;
-  const estApi = url => typeof url === 'string' && url.indexOf('script.google.com/macros/') !== -1;
+  const estApi = url => typeof url === 'string' && /^https:\/\/script\.google\.com\/(a\/)?macros\//.test(url);   // jeton jamais envoyé ailleurs
+  // Poste partagé : les données gardées en mémoire par la page sont effacées dès que l'utilisateur change ou se déconnecte
+  try {
+    const u0 = JSON.parse(localStorage.getItem('user') || '{}'), qui = String(u0.ref || u0.email || u0.nom || ''), avant = sessionStorage.getItem('hecg_proprio');
+    if (avant !== qui) { const apres = sessionStorage.getItem('apresConnexion'); sessionStorage.clear(); if (apres) sessionStorage.setItem('apresConnexion', apres); sessionStorage.setItem('hecg_proprio', qui); }
+  } catch (e) {}
 
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
