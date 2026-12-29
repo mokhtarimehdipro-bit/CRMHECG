@@ -2735,10 +2735,10 @@ async function pcPdf() {
   const c = X.pcClasse, CR = pcCreneaux(c), E = pcEtudiants(c, CR);
   try {
     const { doc, lg } = await pdfNouveau(), F = await pdfPolice(doc); doc.__F = F;
-    const larg = (PW - 2 * MX - 62) / Math.max(1, CR.length);
+    const larg = (PW - 2 * MX - 70) / Math.max(1, CR.length);
     pdfSection(doc, TOP + 4, { titre: 'Places de la semaine — ' + c, sous: E.length + ' étudiant(s)', coul: couleur(c), cols: ['Étudiant'].concat(CR.map(x => libJour(x.jour) + '\n' + demiCourt(x.demi))),
       rows: E.map(e => [nomTri(e.nom)].concat(CR.map(x => { const p = pcPos(x, e.cle); return !p ? '—' : p.t === 'abs' ? 'Absent' : p.t === 'sans' ? 'Sans place' : 'Salle ' + salle(p.g.salleId).num + ' · place ' + (p.s + 1); }))), couleurs: E.map(() => couleur(c)), vide: 'Aucun étudiant.' },
-      { styles: { font: F, fontSize: CR.length > 6 ? 7 : 8.4, cellPadding: { top: 1.6, bottom: 1.6, left: 2.6, right: 1.5 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle' }, columnStyles: Object.assign({ 0: { cellWidth: 62, fontStyle: 'bold' } }, ...CR.map((_, i) => ({ [i + 1]: { cellWidth: larg, halign: 'center' } }))) });
+      { styles: { font: F, fontSize: CR.length > 6 ? 7 : 8.4, cellPadding: { top: 1.6, bottom: 1.6, left: 2.6, right: 1.5 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle' }, columnStyles: Object.assign({ 0: { cellWidth: 70, fontStyle: 'bold' } }, ...CR.map((_, i) => ({ [i + 1]: { cellWidth: larg, halign: 'center' } }))) });
     X.focClasse = c;
     CR.forEach(x => x.G.forEach(({ g }) => { doc.addPage();
       const autres = [...new Set(g.parts.map(p => p.classe))].filter(y => y !== c);
@@ -3275,7 +3275,7 @@ async function exportExcel() {
 
 /* ----- PDF ----- */
 const PW = 297, PH = 210, MX = 14, TOP = 38;
-const pdfT = t => String(t == null ? '' : t).replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '');
+const pdfT = t => String(t == null ? '' : t).replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/ı/g, 'i').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\n\x20-\xFF]/g, c => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '');
 async function pdfNouveau() {
   msg('Préparation du PDF…');
   const J = await libPdf(), lg = await logo();
@@ -3327,21 +3327,33 @@ async function pdfEtat() {
     doc.save(nomFichier('état ' + LIBV[X.etatVue], 'pdf')); msg('PDF téléchargé ✓');
   } catch (e) { msg('Export PDF impossible : ' + e.message, false); }
 }
+// Écrit des blocs [{ t, gras, coul }] dans un cadre (mm) à la plus grande taille où TOUT le texte tient : retour à la ligne aux espaces et tirets, jamais de coupe
+function pdfCadre(doc, B, x, y, w, h, max, centre) {
+  const F = doc.__F || 'helvetica', IL = 0.3528 * 1.12; B = B.map(b => Object.assign({}, b, { M: pdfT(b.t).match(/[^\s-]+-*|-+/g) || [], T: pdfT(b.t) })).filter(b => b.M.length); if (!B.length) return;
+  const lignes = fs => { const out = []; for (const b of B) { doc.setFont(F, b.gras ? 'bold' : 'normal'); doc.setFontSize(fs); let l = '', pos = 0;
+      for (const m of b.M) { const i = b.T.indexOf(m, pos), esp = i > pos ? ' ' : ''; pos = i + m.length; if (doc.getTextWidth(m) > w) return null;
+        if (l && doc.getTextWidth(l + esp + m) > w) { out.push([l, b]); l = m; } else l += (l ? esp : '') + m; }
+      out.push([l, b]); } return out; };
+  let fs = max, L = null; for (; fs > 1.5; fs -= 0.1) { L = lignes(fs); if (L && L.length * fs * IL <= h) break; } if (!L) return;
+  const y0 = y + (h - L.length * fs * IL) / 2; L.forEach(([t, b], i) => { doc.setFont(F, b.gras ? 'bold' : 'normal'); doc.setFontSize(fs); doc.setTextColor(...b.coul); doc.text(t, centre ? x + w / 2 : x, y0 + (i + 0.8) * fs * IL, centre ? { align: 'center' } : {}); });
+}
 function pdfPlanSalle(doc, g, y, haut) {
-  const P = sieges(g.salleId), zw = PW - 2 * MX, zh = haut || 108, k = Math.min(zw / P.W, zh / P.H), w = P.W * k, h = P.H * k, ox = MX + (zw - w) / 2, oy = y;
+  const P = sieges(g.salleId), zw = PW - 2 * MX, zh = haut || 108, k0 = Math.min(zw / P.W, zh / P.H), k = Math.min(zw / P.W, k0 * (P.plan ? 1.5 : 4)), ky = P.plan ? k0 : Math.min(zh / P.H, k0 * 1.5), w = P.W * k, h = P.H * ky, ox = MX + (zw - w) / 2, oy = y;
+  if (!P.plan) P.L.forEach(a => { a.h += 13; });   // à l'impression : bureaux plus hauts, moins de vide entre les rangées
   const occ = {}; uniqEtus(g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
-  doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
-  doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
+  doc.setFillColor(51, 65, 85); const hb = Math.max(1.4, Math.min(3.8, Math.min(P.prof ? P.prof.y : 99, ...P.L.map(a => a.y)) * ky - 0.8)); doc.rect(ox + w * 0.3, oy, w * 0.4, hb, 'F');
+  doc.setFont(doc.__F || 'helvetica', 'bold'); if (hb > 1.7) { doc.setFontSize(Math.min(7, hb / 0.3528 * 0.75)); doc.setTextColor(255, 255, 255); doc.text('TABLEAU', ox + w / 2, oy + hb * 0.73, { align: 'center' }); }
   if (P.prof) { const q = P.prof, sv = (g.surv || []).map(x => (surv(x) || { nom: '?' }).nom + (g.cren && g.cren[x] ? ' (' + g.cren[x][0] + '-' + g.cren[x][1] + ')' : '')).join(' · ');
-    doc.setFillColor(239, 246, 255); doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.5); doc.roundedRect(ox + q.x * k, oy + q.y * k, q.w * k, q.h * k, 1.2, 1.2, 'FD');
-    doc.setFontSize(6); doc.setTextColor(26, 78, 138); doc.text('BUREAU DU SURVEILLANT', ox + (q.x + q.w / 2) * k, oy + q.y * k + 3.4, { align: 'center' });
-    doc.setFontSize(7); doc.setTextColor(14, 26, 43); doc.text(doc.splitTextToSize(pdfT(g.pose ? 'Face au tableau' : sv || 'Aucun surveillant affecté'), q.w * k - 2)[0] || '', ox + (q.x + q.w / 2) * k, oy + q.y * k + 7, { align: 'center' }); }
+    doc.setFillColor(239, 246, 255); doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.5); doc.roundedRect(ox + q.x * k, oy + q.y * ky, q.w * k, q.h * ky, 1.2, 1.2, 'FD');
+    const ph = q.h * ky, tt = Math.min(3, ph * 0.38); pdfCadre(doc, [{ t: 'BUREAU DU SURVEILLANT', gras: true, coul: [26, 78, 138] }], ox + q.x * k + 1, oy + q.y * ky + 0.4, q.w * k - 2, tt, 6, true);
+    pdfCadre(doc, [{ t: g.pose ? 'Face au tableau' : sv || 'Aucun surveillant affecté', gras: true, coul: [14, 26, 43] }], ox + q.x * k + 1, oy + q.y * ky + 0.4 + tt, q.w * k - 2, ph - tt - 0.8, 8, true); }
   bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => P.L[i])).forEach(d => { const S2 = d.map(i => P.L[i]);
     const x0 = Math.min(...S2.map(a => a.x)) - 3, y0 = Math.min(...S2.map(a => a.y)) - 3, x1 = Math.max(...S2.map(a => a.x + a.w)) + 3, y1 = Math.max(...S2.map(a => a.y + a.h)) + 3;
-    doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
+    doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * ky, (x1 - x0) * k, (y1 - y0) * ky, 1.2, 1.2, 'FD'); });
+  const plusieurs = new Set((g.places || []).map(p => p.classe)).size > 1;   // une seule classe : inutile de la répéter sur chaque place
   P.L.forEach((st, i) => {
-    const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [], autre = !!X.focClasse && o.length && !o.some(p => p.classe === X.focClasse);
+    const x = ox + st.x * k, yy = oy + st.y * ky, sw = st.w * k, sh = st.h * ky, o = occ[i] || [], autre = !!X.focClasse && o.length && !o.some(p => p.classe === X.focClasse);
     if (o.length) {
       const c = autre ? '#cbd5e1' : couleur(o[0].classe), tt = !autre && o.some(estTT);
       doc.setFillColor(...(tt ? [254, 240, 138] : PALE(c, 0.88))); doc.setDrawColor(...PALE(c, 0.45)); doc.setLineWidth(0.25); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD');
@@ -3349,15 +3361,14 @@ function pdfPlanSalle(doc, g, y, haut) {
     } else {
       doc.setFillColor(248, 250, 252); doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.2); doc.setLineDashPattern([0.8, 0.8], 0); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD'); doc.setLineDashPattern([], 0);
     }
-    const fs = Math.max(4.2, Math.min(7.5, sh * 0.8)), lh = fs * 0.3528 * 1.18, tx = x + 2.2, tw = sw - 3;
-    doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs * 0.9); doc.setTextColor(148, 163, 184); doc.text(String(i + 1), tx, yy + lh * 0.95);
+    const tx = x + 2, tw = sw - 2.7, hn = Math.min(3.2, sh * 0.24), fn = hn / 0.3528 / 1.15;   // ligne du haut : numéro de place (+ horaires du tiers temps)
+    doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fn); doc.setTextColor(120, 132, 150); doc.text(String(i + 1), tx, yy + 0.3 + hn * 0.8);
     if (o.length) {
-      const p = o[0];
-      doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(...(autre ? [176, 186, 200] : [14, 26, 43]));
-      doc.text(doc.splitTextToSize(pdfT(nomCourt(p.nom) + (estTT(p) ? ' (TT)' : '')), tw)[0] || '', tx, yy + lh * 2);
-      if (estTT(p) && !g.merged) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs * 0.8); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw - 1, yy + lh * 0.95, { align: 'right' }); }
-      doc.setFont(doc.__F || 'helvetica', 'normal'); doc.setFontSize(fs * 0.85); doc.setTextColor(100, 116, 139);
-      if (sh > lh * 2.6 && !X.focClasse && !g.pose) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
+      const p = o[0], nt = nomTri(p.nom).split(' '), up = nt.filter(m => /[A-ZÀ-Þ]/.test(m) && m === m.toUpperCase()), lo = nt.filter(m => !up.includes(m)), enc = autre ? [120, 132, 150] : [14, 26, 43];
+      if (estTT(p) && !g.merged) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFontSize(fn * 0.9); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw, yy + 0.3 + hn * 0.8, { align: 'right' }); }
+      const hc = !X.focClasse && !g.pose && (o.length > 1 || (sh >= 8.5 && plusieurs)) ? Math.min(3, sh * 0.22) : 0, tt = estTT(p) ? ' (TT)' : '';
+      pdfCadre(doc, up.length && lo.length ? [{ t: up.join(' '), gras: true, coul: enc }, { t: lo.join(' ') + tt, coul: enc }] : [{ t: nt.join(' ') + tt, gras: true, coul: enc }], tx, yy + 0.3 + hn, tw, sh - hn - hc - 0.7, 9.5);
+      if (hc) pdfCadre(doc, [{ t: p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : ''), coul: [90, 105, 125] }], tx, yy + sh - hc - 0.3, tw, hc, 7);
     }
   });
   return oy + h + 8;
@@ -3371,8 +3382,8 @@ async function pdfPlans(k) {
       let y = pdfTitreSection(doc, TOP + 4, { titre: titreGroupe(g), sous: sousGroupe(g) });
       // légende des classes
       let lx = MX + 5; doc.setFontSize(8.5);
-      (g.merged ? [...new Set(g.parts.map(p => p.classe))].map(c => ({ classe: c, n: uniqEtus(g.places.filter(p => p.classe === c)).length })) : g.parts).forEach(p => { const t = pdfT(`${p.classe} (${p.n})`), tw = doc.getTextWidth(t) + 9; doc.setFillColor(...PALE(couleur(p.classe), 0.85)); doc.roundedRect(lx, y - 3.4, tw, 5.4, 2.7, 2.7, 'F'); doc.setFillColor(...RGB(couleur(p.classe))); doc.circle(lx + 3, y - 0.7, 1.1, 'F'); doc.setFont('helvetica', 'bold'); doc.setTextColor(14, 26, 43); doc.text(t, lx + 5.5, y + 0.4); lx += tw + 3; });
-      y = pdfPlanSalle(doc, g, y + 5);
+      (g.merged ? [...new Set(g.parts.map(p => p.classe))].map(c => ({ classe: c, n: uniqEtus(g.places.filter(p => p.classe === c)).length })) : g.parts).forEach(p => { const t = pdfT(`${p.classe} (${p.n})`), tw = doc.getTextWidth(t) + 9; if (lx + tw > PW - MX && lx > MX + 5) { lx = MX + 5; y += 6.4; } doc.setFillColor(...PALE(couleur(p.classe), 0.85)); doc.roundedRect(lx, y - 3.4, tw, 5.4, 2.7, 2.7, 'F'); doc.setFillColor(...RGB(couleur(p.classe))); doc.circle(lx + 3, y - 0.7, 1.1, 'F'); doc.setFont('helvetica', 'bold'); doc.setTextColor(14, 26, 43); doc.text(t, lx + 5.5, y + 0.4); lx += tw + 3; });
+      y = pdfPlanSalle(doc, g, y + 5, PH - 16 - y - 5);
       const L = placesTriees(g), moitie = Math.ceil(L.length / 2), body = [];
       for (let i = 0; i < moitie; i++) { const a = L[i], b = L[i + moitie]; body.push([nomTri(a.nom), a.classe, String(a.s + 1)].concat(b ? [nomTri(b.nom), b.classe, String(b.s + 1)] : ['', '', ''])); }
       if (y > PH - 40) { doc.addPage(); y = TOP + 4; }

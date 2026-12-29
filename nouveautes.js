@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-9c', date: '29/12/2026', titre: 'Simulations d\'examens : noms complets sur les plans imprimés',
+    points: [
+      'Les PDF des plans de classe affichent le nom et le prénom en entier : la taille du texte s\'adapte à chaque place.',
+      'Les places sont plus grandes et le plan occupe mieux la page.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-9b', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes toujours à jour',
     points: [
       'Les étiquettes de bureau suivent les derniers plans modifiés, dans « Plans de classe » comme dans « Optimisation & plans ».',
