@@ -248,7 +248,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
-  version: '1.5', date: '29/12/2026',
+  version: '1.6', date: '29/12/2026',
   resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
@@ -261,6 +261,11 @@ window.HECG_GUIDES = [
       'Salles & Simulations : salles, plans de classe, simulations d\'examens blancs (salles, surveillants, PDF).',
       'Tableaux de suivis Excel : tableaux personnels reliés au CRM.',
       'Suivi des mémoires, Frises chronologiques, Suivi des RDV, Inscriptions examens, Suivi des PC, Tickets maintenance, Formulaires.'] },
+    { t: 'Simulations d\'examens : plan d\'une classe et étiquettes de table', l: [
+      'Onglet « Plans de classe », bouton « Par classe, sur la semaine » : choisissez la classe pour voir la place de chaque étudiant à chaque demi-journée d\'écrit.',
+      'Cliquez sur une place pour échanger ou déplacer l\'étudiant, ou faites-le glisser sur un plan. Le signe 🚫 le note absent sur la demi-journée ; « 🚫 Semaine » le retire de toute la semaine.',
+      '« Appliquer à toute la semaine » reprend les places d\'une demi-journée sur les autres, quand la même salle est utilisée.',
+      'Rubrique « Imprimer » : plans de la classe en PDF et étiquettes à coller sur les tables. Imprimez à 100 %, sans mise à l\'échelle.'] },
     { t: 'Simulations d\'examens : surveillants et backup', l: [
       'Ouvrez Salles & Simulations › Simulations, puis l\'onglet « Vue globale » d\'une simulation.',
       '« Surveillants × jours » : l\'emploi du temps à la semaine de chaque surveillant. La liste déroulante permet de n\'en afficher (et exporter) qu\'un seul.',
@@ -275,7 +280,7 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.', 'Nouvelle présentation des PDF des surveillants, aux couleurs choisies.'] },
+  historique: [{ version: '1.6', date: '29/12/2026', changements: ['Simulations d\'examens : plans par classe sur la semaine et étiquettes de table.'] },{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.', 'Nouvelle présentation des PDF des surveillants, aux couleurs choisies.'] },
     { version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
     { version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },

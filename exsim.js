@@ -292,6 +292,10 @@ function css() {
   .ex-tbl th:first-child{border-top-left-radius:12px}.ex-tbl th:last-child{border-top-right-radius:12px}
   .ex-tbl td{padding:14px;border-bottom:1px solid #eff3f8;vertical-align:top;line-height:1.55}
   .ex-tbl tbody tr:hover td{background:#fafcff}
+  .ex-pct td{vertical-align:middle!important;padding-top:4px!important;padding-bottom:4px!important}
+  .ex-seat.autre{opacity:.32;filter:grayscale(1)}
+  .ex-pc{font-family:inherit;font-size:12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:4px 9px;cursor:pointer;color:#334155;white-space:nowrap}.ex-pc:disabled{cursor:default}.ex-pc b{color:#1A4E8A;font-size:13px}.ex-pc.chg{background:#fff7ed;border-color:#fdba74}.ex-pc.abs{background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-weight:700}.ex-pc.sans{background:#fffbeb;border-color:#fcd34d;color:#b45309;font-weight:700;cursor:default}
+  .ex-pcg{display:inline-flex;gap:3px;align-items:center}.ex-pcx{border:none;background:none;cursor:pointer;font-size:11px;opacity:.35;padding:2px}.ex-pcx:hover,.ex-pcx:focus{opacity:1}
   .ex-dc{cursor:pointer;border-radius:10px;padding:9px 10px;font-size:12px;font-weight:700;text-align:center;transition:transform .1s}
   .ex-dc:hover{transform:translateY(-1px)}
   .ex-dc.full{background:#ecfdf5;color:#047857}.ex-dc.part{background:#fffbeb;color:#b45309}.ex-dc.abs{background:#f1f5f9;color:#94a3b8;text-decoration:line-through}
@@ -786,6 +790,7 @@ function absBascule(id, classe, nom, sansRendu) {
   if (!X.ecriture) return;
   const s = S(), k = id || (classe + '|' + (etudiants(classe).find(e => e.nom.replace(/'/g, '') === nom) || { nom }).nom);
   s.absents = s.absents || {};
+  if (vueEDT() && !s.absents[k]) edtFiger(...grpSrc());   // sa place se libère, les autres gardent la leur
   if (s.absents[k]) { delete s.absents[k]; msg(`${nomCourt(nom)} rétabli — relancez le calcul pour lui redonner une place.`); }
   else { s.absents[k] = true;
     [s.optim, X.prop, X.propAlt].forEach(R => { if (!R) return;
@@ -2187,7 +2192,7 @@ function planHtml(g, echelle, kg) {
       <b style="color:#1A4E8A">🧑‍🏫 Bureau du surveillant</b><br>${sv.length ? `<b>${sv.map(esc).join(' · ')}</b>` : `<span style="color:#94a3b8">${g.parts && g.parts.length ? 'aucun surveillant affecté' : 'surveillant affecté ici'}</span>`}</div>` : '';
   return `<div class="ex-plan" style="width:${G.W * k}px;height:${G.H * k}px" ${movP ? `ondragover="event.preventDefault()" ondrop="EXSIM.profDrop(event,'${esc(g.salleId)}')"` : ''}><div style="position:absolute;left:50%;top:4px;transform:translateX(-50%);font-size:10px;font-weight:800;letter-spacing:.12em;color:#94a3b8">TABLEAU</div>${cadres}${prof}${suppr}
     ${G.L.map((st, i) => { const o = occ[i] || [], c = o.length ? couleur(o[0].classe) : '#cbd5e1';
-      return `<div class="ex-seat ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}${men ? ';cursor:pointer' : ''}"
+      return `<div class="ex-seat ${X.focClasse && o.length && !o.some(p => p.classe === X.focClasse) ? 'autre' : ''} ${o.length ? '' : 'vide'} ${bad.has(i) ? 'bad' : ''} ${o.some(estTT) ? 'tt' : ''}" style="left:${st.x * k}px;top:${st.y * k}px;width:${st.w * k}px;height:${st.h * k}px;border-left-color:${c}${men ? ';cursor:pointer' : ''}"
         ${men ? `onclick="EXSIM.siegeMenu(event,${kg},${i})" title="${o.length ? 'Cliquer : échanger, déplacer, absent, tiers temps' : 'Place libre — cliquer pour y ajouter un étudiant'}"` : ''} ${dnd ? `ondragover="event.preventDefault();this.classList.add('dropok')" ondragleave="this.classList.remove('dropok')" ondrop="EXSIM.pDrop(event,${kg},${i})"` : ''}><i>${i + 1}</i>${men && !o.length ? ' <span style="color:#94a3b8;font-weight:800">＋</span>' : ''} ${o.map(p => `<span ${dnd ? `draggable="true" ondragstart="EXSIM.pDrag(event,${kg},${p.idx})" style="cursor:grab" title="Cliquer : absent / tiers temps — glisser : changer de place"` : X.ecriture ? 'style="cursor:pointer" title="Cliquer : absent / tiers temps"' : ''} ${men ? `onclick="EXSIM.siegeMenu(event,${kg},${i})"` : X.ecriture ? `onclick="EXSIM.etuMenu(event,'${esc(p.id || '')}','${esc(p.classe)}','${esc(p.nom).replace(/&#39;/g, '')}')"` : ''}><b>${court(p.nom)}</b>${estTT(p) ? ' <b class="ex-tt">TT</b>' : ''}<br><span style="color:#64748b">${esc(p.classe)}</span>${estTT(p) ? `<br><span style="color:#854d0e;font-weight:700">${ttTxt(p)}</span>` : ''}</span>`).join('<br>')}</div>`; }).join('')}</div>`;
 }
 function nomCourt(n) { const t = nomTri(n).split(' '), w = String(n || '').trim().split(/\s+/), up = w.filter(x => /[A-ZÀ-Þ]/.test(x) && x === x.toUpperCase()); const pre = w.filter(x => !up.includes(x)); return (up.join(' ') || t[0]) + (pre.length ? ' ' + pre[0].charAt(0) + '.' : ''); }
@@ -2523,7 +2528,7 @@ function edtChoix(k, seat, i) {
 function edtAbsJour(k, seat) {
   const g = grpSrc()[k]; if (!g || !X.ecriture) return;
   const P = uniqEtus((g.places || []).filter(p => p.s === seat))[0]; if (!P) return;
-  edtFiger(g);
+  edtFiger(...grpSrc().filter(h => pjDe(h) === pjDe(g)));
   const EP = edtPl(), pj = pjDe(g), c = cleE(P, P);
   EP.abs[pj + c] = true; delete EP.salle[pj + c];
   Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + c)).forEach(x => delete EP.siege[x]);
@@ -2551,15 +2556,162 @@ function edtSurvMaj(g, f, txt) {
   X.edtG = null; modifie(); if (txt) msg(txt + ' — emploi du temps mis à jour'); garderScroll();
 }
 function vPlansEDT() {
-  X.edtG = groupesEDT();
+  X.edtG = groupesEDT(); X.focClasse = null;
+  const modes = `<div class="flex gap-2 items-center flex-wrap mb-3"><span class="text-xs font-black uppercase text-gray-400">Afficher</span><button class="ex-b ${X.planMode === 'classe' ? '' : 'pri'}" onclick="EXSIM.planMode('salle')">🏫 Par salle</button><button class="ex-b ${X.planMode === 'classe' ? 'pri' : ''}" onclick="EXSIM.planMode('classe')">🎓 Par classe, sur la semaine</button></div>`;
+  if (X.planMode === 'classe') return modes + vPlansClasse();
   const nO = S().epreuves.filter(estOral).length, sans = S().epreuves.filter(e => !estOral(e) && !e.salles.length).length;
-  return `<div class="ex-card"><h3>🪑 Plans de classe — fidèles à l'emploi du temps</h3>
+  return modes + `<div class="ex-card"><h3>🪑 Plans de classe — fidèles à l'emploi du temps</h3>
     <p class="text-sm" style="line-height:1.6">Chaque écrit est placé <b>dans les salles choisies dans l'emploi du temps</b>, avec la répartition des effectifs (demi-groupes compris) et les surveillants affectés. Deux épreuves dans la même salle : une à gauche, l'autre à droite de chaque bureau quand c'est possible. Aucune optimisation ici : pour regrouper et libérer des salles, voir l'onglet Optimisation.</p>
     ${X.ecriture ? `<p class="text-xs" style="color:#1A4E8A">✋ Glissez un étudiant vers une autre place ou une autre salle de la même demi-journée (place occupée = échange) · cliquez sur un nom pour le noter absent · 👁 les surveillants choisis ici sont reportés dans l’emploi du temps.${Object.keys(edtPl().salle).length + Object.keys(edtPl().siege).length ? ` <button class="ex-b sm" onclick="EXSIM.edtReinit()">↺ Annuler les déplacements manuels</button>` : ''}</p>` : ''}
     ${nO ? `<p class="text-xs text-gray-500">🗣 ${nO} oral(aux) non représenté(s).</p>` : ''}${sans ? `<p class="text-xs" style="color:#b45309">⚠ ${sans} écrit(s) sans salle dans l'emploi du temps.</p>` : ''}</div>`
     + plansTous({ groupes: X.edtG, params: {} });
 }
 
+/* ----- Plans par classe sur la semaine + étiquettes de table -----
+   Source : plans de l'emploi du temps (modifiables) ou, si elle est appliquée, l'optimisation (lecture : on déplace dans son onglet). */
+const pcOptim = () => X.pcSrc === 'optim' && !!S().optim;
+const pcGroupes = () => pcOptim() ? S().optim.groupes : grpSrc();
+const pcA = (g, c) => (g.places || []).concat(g.restants || []).some(p => p.classe === c);
+const pcClasses = () => S().classes.map(c => c.classe).filter(c => S().epreuves.some(e => e.classe === c && !estOral(e) && e.salles.length));
+const pcCle = (j, d) => j + '|' + d + '|';
+const demiCourt = d => (d === 'matin' ? 'matin' : 'après-midi');
+// Demi-journées d'écrit de la classe : { cle, jour, demi, G:[{g,k}], eps }
+function pcCreneaux(c) {
+  const M = {}, add = (j, d) => M[pcCle(j, d)] = M[pcCle(j, d)] || { cle: pcCle(j, d), jour: j, demi: d, G: [], eps: [] };
+  S().epreuves.filter(e => e.classe === c && !estOral(e) && e.salles.length).forEach(e => add(e.jour, h2m(e.debut) < MIDI ? 'matin' : 'aprem').eps.push(e));
+  pcGroupes().forEach((g, k) => { if (pcA(g, c)) add(g.jour, demiG(g)).G.push({ g, k }); });
+  return Object.values(M).map(x => { x.eps.sort((a, b) => h2m(a.debut) - h2m(b.debut)); return x; }).sort((a, b) => a.jour - b.jour || (a.demi === 'matin' ? 0 : 1) - (b.demi === 'matin' ? 0 : 1));
+}
+// Position d'un étudiant sur une demi-journée : { t:'place', g, k, s } | { t:'sans' } | { t:'abs' } | null
+function pcPos(cr, key) {
+  for (const { g, k } of cr.G) { const p = (g.places || []).find(q => cleE(q, q) === key); if (p) return { t: 'place', g, k, s: p.s, p }; }
+  if (!pcOptim() && edtPl().abs[cr.cle + key]) return { t: 'abs' };
+  return cr.G.some(({ g }) => (g.restants || []).some(q => cleE(q, q) === key)) ? { t: 'sans' } : null;
+}
+function pcEtudiants(c, CR) { // présents, dans l'ordre alphabétique (fiches réelles, ou étudiants fictifs si la classe est saisie en effectif)
+  const vu = {}, add = p => { const k = cleE(p, p); if (!vu[k]) vu[k] = Object.assign({ cle: k }, p, { classe: c }); };
+  presents(c).forEach(e => add({ id: e.id, nom: e.nom, classe: c }));
+  CR.forEach(x => x.G.forEach(({ g }) => (g.places || []).concat(g.restants || []).filter(p => p.classe === c).forEach(add)));
+  return Object.values(vu).sort((a, b) => nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr', { numeric: true }));
+}
+const pcRef = CR => CR.find(x => x.cle === X.pcRefK) || CR[0];
+const pcArg = e => `'${esc(e.id || '')}','${esc(e.classe)}','${esc(e.nom).replace(/&#39;/g, '')}'`;
+const ETIQ = { 8: ['8 par page · 99 × 68 mm', 2, 4, 99.1, 67.7, 4.65, 13.1, 2.5], 14: ['14 par page · 99 × 38 mm', 2, 7, 99.1, 38.1, 4.65, 15.15, 2.5], 21: ['21 par page · 63 × 38 mm', 3, 7, 63.5, 38.1, 7.25, 15.15, 2.5], 24: ['24 par page · 70 × 37 mm', 3, 8, 70, 37, 0, 0.5, 0] };
+function vPlansClasse() {
+  const C = pcClasses(), opt = pcOptim(); if (!C.length) return '<div class="ex-card">Aucun écrit avec une salle : complétez d’abord l’emploi du temps.</div>';
+  if (!C.includes(X.pcClasse)) X.pcClasse = C.includes(X.classeSel) ? X.classeSel : C[0];
+  const c = X.pcClasse, CR = pcCreneaux(c), E = pcEtudiants(c, CR), ec = X.ecriture && !opt, coul = couleur(c), ref = pcRef(CR);
+  const absS = etudiants(c).map(e => Object.assign({ classe: c }, e)).filter(estAbsent);
+  let stables = 0;
+  const lignes = E.map((e, i) => { const P = CR.map(x => pcPos(x, e.cle)), pl = P.filter(p => p && p.t === 'place'), base = pl[0], id = p => p.g.salleId + '|' + p.s;
+    if (pl.length && pl.every(p => id(p) === id(base))) stables++;
+    return `<tr><td style="color:#94a3b8;font-size:11px">${i + 1}</td><td style="white-space:nowrap"><b>${esc(nomTri(e.nom))}</b>${estTT(e) ? ' <b class="ex-tt">TT</b>' : ''}</td>${P.map((p, n) => { const x = CR[n];
+      if (!p) return '<td style="text-align:center;color:#cbd5e1">—</td>';
+      if (p.t === 'abs') return `<td style="text-align:center"><button class="ex-pc abs" ${ec ? `onclick="EXSIM.pcRetablir('${esc(x.cle)}',${i})" title="Cliquer pour le noter présent"` : 'disabled'}>🚫 Absent${ec ? ' ↺' : ''}</button></td>`;
+      if (p.t === 'sans') return '<td style="text-align:center"><span class="ex-pc sans">⚠ Sans place</span></td>';
+      const autre = base && id(p) !== id(base);
+      return `<td style="text-align:center"><span class="ex-pcg"><button class="ex-pc ${autre ? 'chg' : ''}" ${ec ? `onclick="EXSIM.siegeMenu(event,${p.k},${p.s})" title="Échanger, déplacer, absent"` : 'disabled'}><span>S. ${esc(salle(p.g.salleId).num)}</span> <b>${p.s + 1}</b></button>${ec ? `<button class="ex-pcx" title="Absent ${esc(libJour(x.jour))} ${demiCourt(x.demi)}" onclick="EXSIM.edtAbsJour(${p.k},${p.s})">🚫</button>` : ''}</span></td>`; }).join('')}
+      <td>${X.ecriture ? `<button class="ex-b sm" style="padding:0 8px;color:#b91c1c;white-space:nowrap" title="Ne viendra pas de la semaine : sa place est libérée partout" onclick="EXSIM.absBascule(${pcArg(e)})">🚫 Semaine</button>` : ''}</td></tr>`; }).join('');
+  X._pcE = E.map(e => e.cle);
+  const jours = [...new Set(CR.map(x => x.jour))]; if (X.pcJour != null && !jours.includes(X.pcJour)) X.pcJour = null;
+  X.focClasse = c;
+  const plans = CR.filter(x => X.pcJour == null || x.jour === X.pcJour).map(x => `<div class="ex-card" style="padding:16px 18px;margin:0;max-width:100%"><h3 style="margin:0 0 4px;color:#1A4E8A;font-size:14px;text-transform:none;letter-spacing:0">📅 ${esc(libJour(x.jour))} — ${demiCourt(x.demi)}</h3>
+      <p class="text-xs text-gray-500" style="margin:0 0 10px">${x.eps.map(e => `<b>${esc(e.matiere || 'Épreuve')}</b> ${esc(e.debut)}–${esc(e.fin)}`).join(' · ')}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:18px">${x.G.map(({ g, k }) => { const W = sieges(g.salleId).W, z = X.pcJour == null ? Math.min(0.8, 640 / W) : Math.min(1, 1000 / W), autres = [...new Set(g.parts.map(p => p.classe))].filter(y => y !== c);
+        return `<div style="max-width:100%"><div class="text-xs" style="margin-bottom:5px"><b style="font-size:13px">Salle ${esc(salle(g.salleId).num)}</b> · ${uniqEtus((g.places || []).filter(p => p.classe === c)).length} étudiant(s) de la classe${autres.length ? ` · avec ${esc(autres.join(', '))} (en gris)` : ''}</div><div style="overflow:auto">${planHtml(g, z, opt ? null : k)}</div></div>`; }).join('') || '<span class="text-xs text-gray-400">Aucun plan : tous absents ou épreuve non placée.</span>'}</div></div>`).join('');
+  X.focClasse = null;
+  const f = X.pcFmt || 14, m = X.pcEtMode || 'place';
+  return `<div class="ex-card"><h3>🎓 Plan de la classe sur la semaine</h3>
+    <div class="flex gap-2 flex-wrap mb-3">${C.map((x, i) => `<button class="ex-b sm" style="${x === c ? `background:${couleur(x)};border-color:${couleur(x)};color:#fff` : ''}" onclick="EXSIM.pcClasse(${i})"><span class="ex-dot" style="background:${x === c ? '#fff' : couleur(x)}"></span> ${esc(x)}</button>`).join('')}</div>
+    ${S().optim ? `<div class="ex-warn" style="margin-bottom:12px">Une optimisation est appliquée : elle a ses propres places. Choisissez les plans à afficher et à imprimer :
+      <button class="ex-b sm ${opt ? '' : 'pri'}" onclick="EXSIM.pcSrc('edt')">Emploi du temps</button> <button class="ex-b sm ${opt ? 'pri' : ''}" onclick="EXSIM.pcSrc('optim')">Après optimisation</button>${opt ? '<br>Pour déplacer un étudiant dans ces plans, utilisez l’onglet « Optimisation & plans ».' : ''}</div>` : ''}
+    <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${E.length}</b>&nbsp;étudiant(s) attendu(s)</span><span class="ex-chip" style="margin:0"><b>${CR.length}</b>&nbsp;demi-journée(s) d’écrit</span><span class="ex-chip" style="margin:0;${stables === E.length ? 'background:#ecfdf5;color:#047857' : 'background:#fffbeb;color:#b45309'}"><b>${stables}</b>&nbsp;gardent la même place toute la semaine</span>
+      ${ec && CR.length > 1 ? `<span style="flex:1"></span><span class="text-xs text-gray-500">Mêmes places que</span><select style="width:auto;height:32px;font-size:12px" onchange="EXSIM.pcRef(this.value)">${CR.map(x => `<option value="${esc(x.cle)}" ${x === ref ? 'selected' : ''}>${esc(libJour(x.jour))} ${demiCourt(x.demi)}</option>`).join('')}</select><button class="ex-b sm vio" title="Reprend ces places sur les autres demi-journées où la même salle est utilisée" onclick="EXSIM.pcMemePlaces()">📌 Appliquer à toute la semaine</button>` : ''}</div>
+    <div style="overflow-x:auto"><table class="ex-tbl ex-pct"><thead><tr><th></th><th>Étudiant</th>${CR.map(x => `<th style="text-align:center;min-width:120px" title="${esc(x.eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(' · '))}">${esc(libJour(x.jour))}<br><span style="font-weight:600;text-transform:none;letter-spacing:0">${demiCourt(x.demi)}</span></th>`).join('')}<th></th></tr></thead><tbody>${lignes}</tbody></table></div>
+    <p class="text-xs text-gray-500 mt-2">${ec ? 'Cliquez sur une place pour échanger ou déplacer l’étudiant, sur 🚫 pour le noter absent sur la demi-journée. ' : ''}<span class="ex-pc chg" style="cursor:default">orange</span> = place différente de la première de la semaine.</p>
+    ${absS.length ? `<div class="mt-2"><b class="text-xs" style="color:#b91c1c">Absents toute la semaine :</b> ${absS.map(e => `<span class="ex-chip" style="background:#fee2e2;color:#7f1d1d">${esc(nomTri(e.nom))}${X.ecriture ? `<button title="Rétablir" onclick="EXSIM.absBascule(${pcArg(e)})">↺</button>` : ''}</span>`).join('')}</div>` : ''}</div>
+  <div class="ex-card"><h3>🏷️ Imprimer</h3><div class="flex gap-2 flex-wrap items-center">
+    <button class="ex-b ora" onclick="EXSIM.pcPdf()">⬇ Plans de la classe (PDF)</button><span style="width:14px"></span>
+    <select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('pcFmt',+this.value)">${Object.keys(ETIQ).map(k => `<option value="${k}" ${+k === f ? 'selected' : ''}>${ETIQ[k][0]}</option>`).join('')}</select>
+    <select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('pcEtMode',this.value)"><option value="place" ${m === 'place' ? 'selected' : ''}>Une étiquette par place occupée</option><option value="demi" ${m === 'demi' ? 'selected' : ''}>Une étiquette par demi-journée</option></select>
+    <label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.pcTraits === false ? '' : 'checked'} onchange="EXSIM.pcOpt('pcTraits',this.checked)"> Traits de découpe</label>
+    <button class="ex-b ora" onclick="EXSIM.pcEtiquettes(false)">🏷️ Étiquettes ${esc(c)}</button><button class="ex-b" onclick="EXSIM.pcEtiquettes(true)">🏷️ Toutes les classes</button></div>
+    <p class="text-xs text-gray-500 mt-2">« Par place occupée » : un étudiant qui garde sa place n’a qu’une étiquette pour toute la semaine. Les étiquettes sortent dans l’ordre des salles puis des places. Imprimez à 100 %, sans mise à l’échelle.</p></div>
+  <div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Plans</span><button class="ex-b sm ${X.pcJour == null ? 'pri' : ''}" onclick="EXSIM.pcJour(null)">Toute la semaine</button>${jours.map(j => `<button class="ex-b sm ${X.pcJour === j ? 'pri' : ''}" onclick="EXSIM.pcJour(${j})">${esc(libJour(j))}</button>`).join('')}${ec ? '<span class="text-xs text-gray-500">Glissez un étudiant pour changer sa place, cliquez pour le menu.</span>' : ''}</div><div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${plans}</div>`;
+}
+function pcRetablir(cle, i) { const k = X._pcE[i]; if (k != null && X.ecriture) edtAbsRet(cle + k); }
+// Reprend les places d'une demi-journée sur toutes les autres de la classe, quand la même salle y est utilisée
+function pcMemePlaces() {
+  if (!X.ecriture || pcOptim()) return;
+  const c = X.pcClasse, CR = pcCreneaux(c), ref = pcRef(CR), EP = edtPl(); if (!ref) return;
+  const voulu = {}; ref.G.forEach(({ g }) => (g.places || []).filter(p => p.classe === c).forEach(p => { voulu[cleE(p, p)] = { salle: g.salleId, s: p.s }; }));
+  let ok = 0, non = 0; const touches = new Set();
+  CR.filter(x => x !== ref).forEach(x => {
+    const T = grpSrc().filter(g => pjDe(g) === x.cle), salles = new Set(T.map(g => g.salleId)), pos = {}, occ = {}, cl = {};
+    T.forEach(g => (g.places || []).forEach(p => { const k = cleE(p, p); pos[k] = { salle: g.salleId, s: p.s }; occ[g.salleId + '|' + p.s] = k; cl[k] = p.classe; }));
+    Object.keys(pos).filter(k => cl[k] === c).forEach(k => { const v = voulu[k]; if (!v) return; if (!salles.has(v.salle)) { non++; return; }
+      const a = pos[k], ka = a.salle + '|' + a.s, kv = v.salle + '|' + v.s; ok++; if (ka === kv) return;
+      const o = occ[kv]; pos[k] = v; occ[kv] = k; if (o) { pos[o] = a; occ[ka] = o; if (cl[o] !== c) touches.add(o); } else delete occ[ka]; });
+    Object.keys(EP.siege).filter(y => y.startsWith(x.cle)).forEach(y => delete EP.siege[y]);
+    Object.keys(pos).forEach(k => { EP.salle[x.cle + k] = pos[k].salle; EP.siege[x.cle + pos[k].salle + '|' + k] = pos[k].s; });
+  });
+  X.edtG = null; modifie(); garderScroll();
+  msg(`Places reprises : ${ok}${non ? ` · ${non} non reprise(s), la salle n’est pas utilisée ce jour-là` : ''}${touches.size ? ` · ${touches.size} étudiant(s) d’une autre classe déplacé(s)` : ''}. Pensez à enregistrer.`, !non);
+}
+// PDF de la classe : récapitulatif des places puis un plan par demi-journée et par salle
+async function pcPdf() {
+  const c = X.pcClasse, CR = pcCreneaux(c), E = pcEtudiants(c, CR);
+  try {
+    const { doc, lg } = await pdfNouveau(), F = await pdfPolice(doc); doc.__F = F;
+    const larg = (PW - 2 * MX - 62) / Math.max(1, CR.length);
+    pdfSection(doc, TOP + 4, { titre: 'Places de la semaine — ' + c, sous: E.length + ' étudiant(s)', coul: couleur(c), cols: ['Étudiant'].concat(CR.map(x => libJour(x.jour) + '\n' + demiCourt(x.demi))),
+      rows: E.map(e => [nomTri(e.nom)].concat(CR.map(x => { const p = pcPos(x, e.cle); return !p ? '—' : p.t === 'abs' ? 'Absent' : p.t === 'sans' ? 'Sans place' : 'Salle ' + salle(p.g.salleId).num + ' · place ' + (p.s + 1); }))), couleurs: E.map(() => couleur(c)), vide: 'Aucun étudiant.' },
+      { styles: { font: F, fontSize: CR.length > 6 ? 7 : 8.4, cellPadding: { top: 1.6, bottom: 1.6, left: 2.6, right: 1.5 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle' }, columnStyles: Object.assign({ 0: { cellWidth: 62, fontStyle: 'bold' } }, ...CR.map((_, i) => ({ [i + 1]: { cellWidth: larg, halign: 'center' } }))) });
+    X.focClasse = c;
+    CR.forEach(x => x.G.forEach(({ g }) => { doc.addPage();
+      const autres = [...new Set(g.parts.map(p => p.classe))].filter(y => y !== c);
+      const y = pdfTitreSection(doc, TOP + 4, { titre: `${libJour(x.jour)} ${demiCourt(x.demi)} — Salle ${salle(g.salleId).num}`, coul: couleur(c), sous: c + ' · ' + x.eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(' · ') + ' · Surveillance : ' + nomsSurv(g.surv || [], g) + (autres.length ? ' · En gris : ' + autres.join(', ') : '') });
+      pdfPlanSalle(doc, g, y + 2, 128); }));
+    X.focClasse = null; pdfHabiller(doc, lg, 'Plans de classe — ' + c, F); doc.save(nomFichier('plans ' + c, 'pdf')); msg('PDF téléchargé ✓');
+  } catch (e) { X.focClasse = null; msg('Export PDF impossible : ' + e.message, false); }
+}
+function pcListeEtiquettes(L) { // une étiquette par place occupée (ou par demi-journée)
+  const out = [];
+  L.forEach(c => { const CR = pcCreneaux(c); pcEtudiants(c, CR).forEach(e => { const M = {};
+    CR.forEach(x => { const p = pcPos(x, e.cle); if (!p || p.t !== 'place') return; const k = p.g.salleId + '|' + p.s + (X.pcEtMode === 'demi' ? '|' + x.cle : '');
+      const siennes = new Set((p.g.places || []).filter(q => cleE(q, q) === e.cle).map(q => q.epId));
+      (M[k] = M[k] || { e, classe: c, salleId: p.g.salleId, s: p.s, cr: [] }).cr.push({ x, eps: x.eps.filter(q => siennes.has(q.id)) }); });
+    out.push(...Object.values(M)); }); });
+  const ord = z => z.cr[0].x.jour * 2 + (z.cr[0].x.demi === 'matin' ? 0 : 1);
+  return out.sort((a, b) => (X.pcEtMode === 'demi' ? ord(a) - ord(b) : 0) || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || a.s - b.s || ord(a) - ord(b));
+}
+async function pcEtiquettes(toutes) {
+  const L = pcListeEtiquettes(toutes ? pcClasses() : [X.pcClasse]); if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
+  try {
+    msg('Préparation des étiquettes…'); const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc);
+    const [, nc, nl, w, h, mx, my, gx] = ETIQ[X.pcFmt || 14], pt = 0.3528;
+    const tx = v => F === 'PJS' ? String(v || '').replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u2026]/g, '') : pdfT(v);
+    const ligne = (v, x, y, larg, t, gras, coul) => { doc.setFont(F, gras ? 'bold' : 'normal'); let q = t; doc.setFontSize(q); v = tx(v); while (q > 5 && doc.getTextWidth(v) > larg) doc.setFontSize(q -= 0.5);
+      while (v.length > 4 && doc.getTextWidth(v) > larg) v = v.replace(/…?$/, '').slice(0, -1) + (F === 'PJS' ? '…' : ''); doc.setTextColor(...coul); doc.text(v, x, y); };
+    L.forEach((z, i) => { const n = i % (nc * nl); if (i && !n) doc.addPage();
+      const x = mx + (n % nc) * (w + gx), y = my + Math.floor(n / nc) * h, k = couleur(z.classe), gr = Math.min(1.5, h / 38), bx = 17 * Math.min(1.35, gr), px = x + 7, W = w - 7 - bx - 6;
+      if (X.pcTraits !== false) { doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.15); doc.setLineDashPattern([1, 1], 0); doc.rect(x, y, w, h, 'S'); doc.setLineDashPattern([], 0); }
+      doc.setFillColor(...RGB(k)); doc.roundedRect(x + 3, y + 4, 1.6, h - 8, 0.8, 0.8, 'F');
+      doc.setFillColor(...melange(k, 0.15)); doc.roundedRect(x + w - bx - 3.5, y + 4, bx, bx, 2, 2, 'F');   // numéro de place
+      doc.setFont(F, 'bold'); doc.setFontSize(5.6 * gr); doc.setTextColor(...fonce(k)); doc.text('PLACE', x + w - 3.5 - bx / 2, y + 4 + bx * 0.27, { align: 'center' });
+      doc.setFontSize(19 * gr); doc.text(String(z.s + 1), x + w - 3.5 - bx / 2, y + 4 + bx * 0.78, { align: 'center' });
+      const nom = nomTri(z.e.nom).split(' '), NOM = nom.filter(m => m === m.toUpperCase() && /[A-ZÀ-Þ]/.test(m)).join(' ') || nomTri(z.e.nom), pre = NOM === nomTri(z.e.nom) ? '' : nom.filter(m => m !== m.toUpperCase()).join(' ');
+      let yy = y + 4 + 13 * gr * pt; doc.setFont(F, 'bold'); doc.setFontSize(14 * gr);
+      const lg0 = doc.getTextWidth(tx(NOM)), cp = lg0 > W * 1.35 ? (m => { let b = -1; m.split('').forEach((ch, q) => { if ((ch === ' ' || ch === '-') && Math.abs(q - m.length / 2) < Math.abs(b - m.length / 2)) b = q; }); return b; })(NOM) : -1;   // nom très long : deux lignes
+      if (cp > 0) { yy -= 3 * gr * pt; ligne(NOM.slice(0, cp + 1).trim(), px, yy, W, 10 * gr, true, [15, 23, 42]); yy += 11 * gr * pt; ligne(NOM.slice(cp + 1), px, yy, W, 10 * gr, true, [15, 23, 42]); yy -= 1.5 * gr * pt; } else ligne(NOM, px, yy, W, 14 * gr, true, [15, 23, 42]); yy += 12 * gr * pt * 1.25; if (pre) { ligne(pre, px, yy, W, 11.5 * gr, false, [15, 23, 42]); yy += 11 * gr * pt * 1.25; }
+      ligne(z.classe + ' · Salle ' + salle(z.salleId).num, px, yy, W, 9 * gr, true, fonce(k)); yy = Math.max(yy + 2.2 * gr, y + 4 + bx + 1.5);
+      const D = z.cr.map(q => libJour(q.x.jour) + ' ' + demiCourt(q.x.demi) + ' : ' + q.eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(', ')), place = y + h - 3 - yy;
+      let t = 7.6 * gr; while (t > 4.6 && D.length * t * pt * 1.3 > place) t -= 0.2; const max = Math.max(1, Math.floor(place / (t * pt * 1.3) + 0.01)), V = D.length > max ? D.slice(0, max - 1).concat('+ ' + (D.length - max + 1) + ' autre(s) demi-journée(s)') : D;
+      V.forEach((v, q) => ligne(v, px, yy + (q + 0.85) * t * pt * 1.3, w - 11, t, false, [71, 85, 105]));
+    });
+    doc.save(nomFichier('étiquettes ' + (toutes ? 'toutes classes' : X.pcClasse), 'pdf')); msg(`${L.length} étiquette(s) prête(s) ✓`);
+  } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }
+}
 // ----- Comparaison côte à côte (jusqu'à 3 salles) -----
 function cmpBascule(id) { X.cmp = (X.cmp || []).filter(x => grpVue().some(g => g.id === x)); if (X.cmp.includes(id)) X.cmp = X.cmp.filter(x => x !== id); else { if (X.cmp.length >= 3) { msg('3 salles au plus dans la comparaison.', false); return; } X.cmp.push(id); }
   garderScroll(); if (X.cmp.includes(id)) setTimeout(() => { const el = $('exCmp'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40); }
@@ -2955,9 +3107,9 @@ function pdfHabiller(doc, lg, titre, F = 'helvetica', tx = pdfT) {
 function pdfTitreSection(doc, y, b) {
   if (y > PH - 48) { doc.addPage(); y = TOP + 2; }
   doc.setFillColor(...(b.coul ? RGB(b.coul) : [242, 101, 34])); doc.roundedRect(MX, y - 4.6, 1.8, 6.4, 0.8, 0.8, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(26, 78, 138); doc.text(pdfT(b.titre), MX + 5, y);
+  doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(26, 78, 138); doc.text(pdfT(b.titre), MX + 5, y);
   y += 5.5;
-  if (b.sous) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.8); doc.setTextColor(100, 116, 139); const L = doc.splitTextToSize(pdfT(b.sous), PW - 2 * MX - 5); doc.text(L, MX + 5, y); y += L.length * 4; }
+  if (b.sous) { doc.setFont(doc.__F || 'helvetica', 'normal'); doc.setFontSize(8.8); doc.setTextColor(100, 116, 139); const L = doc.splitTextToSize(pdfT(b.sous), PW - 2 * MX - 5); doc.text(L, MX + 5, y); y += L.length * 4; }
   return y + 2;
 }
 function pdfSection(doc, y, b, opts) {
@@ -2966,7 +3118,7 @@ function pdfSection(doc, y, b, opts) {
   doc.autoTable(Object.assign({
     startY: y, head: [b.cols.map(pdfT)], body: b.rows.map(r => r.map(pdfT)), theme: 'grid',
     margin: { left: MX, right: MX, top: TOP, bottom: 17 },
-    styles: { font: 'helvetica', fontSize: 9.2, cellPadding: { top: 3, bottom: 3, left: 3.5, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle', overflow: 'linebreak' },
+    styles: { font: doc.__F || 'helvetica', fontSize: 9.2, cellPadding: { top: 3, bottom: 3, left: 3.5, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'middle', overflow: 'linebreak' },
     headStyles: { fillColor: [26, 78, 138], textColor: 255, fontStyle: 'bold', fontSize: 9.2 },
     alternateRowStyles: { fillColor: [244, 247, 251] },
     didDrawCell: d => { if (d.section === 'body' && d.column.index === 0 && b.couleurs && b.couleurs[d.row.index]) { doc.setFillColor(...RGB(b.couleurs[d.row.index])); doc.rect(d.cell.x, d.cell.y, 1.5, d.cell.height, 'F'); } }
@@ -2983,12 +3135,12 @@ async function pdfEtat() {
     doc.save(nomFichier('état ' + LIBV[X.etatVue], 'pdf')); msg('PDF téléchargé ✓');
   } catch (e) { msg('Export PDF impossible : ' + e.message, false); }
 }
-function pdfPlanSalle(doc, g, y) {
-  const P = sieges(g.salleId), zw = PW - 2 * MX, zh = 108, k = Math.min(zw / P.W, zh / P.H), w = P.W * k, h = P.H * k, ox = MX + (zw - w) / 2, oy = y;
+function pdfPlanSalle(doc, g, y, haut) {
+  const P = sieges(g.salleId), zw = PW - 2 * MX, zh = haut || 108, k = Math.min(zw / P.W, zh / P.H), w = P.W * k, h = P.H * k, ox = MX + (zw - w) / 2, oy = y;
   const occ = {}; uniqEtus(g.places || []).forEach(p => (occ[p.s] = occ[p.s] || []).push(p));
   doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.8); doc.roundedRect(ox, oy, w, h, 1.5, 1.5, 'S');
   doc.setFillColor(51, 65, 85); doc.rect(ox + w * 0.3, oy, w * 0.4, 1.4, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
+  doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(148, 163, 184); doc.text('TABLEAU', ox + w / 2, oy + 4.6, { align: 'center' });
   if (P.prof) { const q = P.prof, sv = (g.surv || []).map(x => (surv(x) || { nom: '?' }).nom + (g.cren && g.cren[x] ? ' (' + g.cren[x][0] + '-' + g.cren[x][1] + ')' : '')).join(' · ');
     doc.setFillColor(239, 246, 255); doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.5); doc.roundedRect(ox + q.x * k, oy + q.y * k, q.w * k, q.h * k, 1.2, 1.2, 'FD');
     doc.setFontSize(6); doc.setTextColor(26, 78, 138); doc.text('BUREAU DU SURVEILLANT', ox + (q.x + q.w / 2) * k, oy + q.y * k + 3.4, { align: 'center' });
@@ -2997,23 +3149,23 @@ function pdfPlanSalle(doc, g, y) {
     const x0 = Math.min(...S2.map(a => a.x)) - 3, y0 = Math.min(...S2.map(a => a.y)) - 3, x1 = Math.max(...S2.map(a => a.x + a.w)) + 3, y1 = Math.max(...S2.map(a => a.y + a.h)) + 3;
     doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
   P.L.forEach((st, i) => {
-    const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [];
+    const x = ox + st.x * k, yy = oy + st.y * k, sw = st.w * k, sh = st.h * k, o = occ[i] || [], autre = !!X.focClasse && o.length && !o.some(p => p.classe === X.focClasse);
     if (o.length) {
-      const c = couleur(o[0].classe), tt = o.some(estTT);
+      const c = autre ? '#cbd5e1' : couleur(o[0].classe), tt = !autre && o.some(estTT);
       doc.setFillColor(...(tt ? [254, 240, 138] : PALE(c, 0.88))); doc.setDrawColor(...PALE(c, 0.45)); doc.setLineWidth(0.25); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD');
       doc.setFillColor(...RGB(c)); doc.rect(x, yy, 1.2, sh, 'F');
     } else {
       doc.setFillColor(248, 250, 252); doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.2); doc.setLineDashPattern([0.8, 0.8], 0); doc.roundedRect(x, yy, sw, sh, 0.9, 0.9, 'FD'); doc.setLineDashPattern([], 0);
     }
     const fs = Math.max(4.2, Math.min(7.5, sh * 0.8)), lh = fs * 0.3528 * 1.18, tx = x + 2.2, tw = sw - 3;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(fs * 0.9); doc.setTextColor(148, 163, 184); doc.text(String(i + 1), tx, yy + lh * 0.95);
+    doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs * 0.9); doc.setTextColor(148, 163, 184); doc.text(String(i + 1), tx, yy + lh * 0.95);
     if (o.length) {
       const p = o[0];
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(14, 26, 43);
+      doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(...(autre ? [176, 186, 200] : [14, 26, 43]));
       doc.text(doc.splitTextToSize(pdfT(nomCourt(p.nom) + (estTT(p) ? ' (TT)' : '')), tw)[0] || '', tx, yy + lh * 2);
-      if (estTT(p) && !g.merged) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFont('helvetica', 'bold'); doc.setFontSize(fs * 0.8); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw - 1, yy + lh * 0.95, { align: 'right' }); }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(fs * 0.85); doc.setTextColor(100, 116, 139);
-      if (sh > lh * 2.6) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
+      if (estTT(p) && !g.merged) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs * 0.8); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw - 1, yy + lh * 0.95, { align: 'right' }); }
+      doc.setFont(doc.__F || 'helvetica', 'normal'); doc.setFontSize(fs * 0.85); doc.setTextColor(100, 116, 139);
+      if (sh > lh * 2.6 && !X.focClasse) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
     }
   });
   return oy + h + 8;
@@ -3130,5 +3282,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { X.pcSrc = v; X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v) => { X[k] = v; }, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();

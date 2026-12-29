@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-6', date: '29/12/2026', titre: 'Simulations d\'examens : plans par classe et étiquettes de table',
+    points: [
+      'Onglet « Plans de classe » › « Par classe, sur la semaine » : la place de chaque étudiant pour chaque demi-journée d\'écrit, avec les plans des salles.',
+      'Déplacez ou échangez des étudiants, notez-les absents une demi-journée ou toute la semaine, et reprenez les mêmes places d\'un jour à l\'autre.',
+      'Nouveaux PDF : les plans de la classe et les étiquettes à coller sur les tables (8, 14, 21 ou 24 par page).'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-5', date: '29/12/2026', titre: 'Simulations d\'examens : nouveaux PDF des surveillants',
     points: ['Les PDF « Surveillants × jours » et « Semaine × surveillants » ont une nouvelle présentation, avec les couleurs choisies pour chaque surveillant.'],
     guides: ['vie-scolaire'] },
