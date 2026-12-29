@@ -2798,7 +2798,7 @@ async function pcEtiquettes(toutes) {
       const lg0 = doc.getTextWidth(tx(NOM)), cp = lg0 > W * 1.35 ? (m => { let b = -1; m.split('').forEach((ch, q) => { if ((ch === ' ' || ch === '-') && Math.abs(q - m.length / 2) < Math.abs(b - m.length / 2)) b = q; }); return b; })(NOM) : -1;   // nom très long : deux lignes
       if (cp > 0) { yy -= 3 * gr * pt; ligne(NOM.slice(0, cp + 1).trim(), px, yy, W, 10 * gr, true, [15, 23, 42]); yy += 11 * gr * pt; ligne(NOM.slice(cp + 1), px, yy, W, 10 * gr, true, [15, 23, 42]); yy -= 1.5 * gr * pt; } else ligne(NOM, px, yy, W, 14 * gr, true, [15, 23, 42]); yy += 12 * gr * pt * 1.25; if (pre) { ligne(pre, px, yy, W, 11.5 * gr, false, [15, 23, 42]); yy += 11 * gr * pt * 1.25; }
       ligne(z.classe + ' · Salle ' + salle(z.salleId).num, px, yy, W, 9 * gr, true, fonce(k)); yy = Math.max(yy + 2.2 * gr, y + 4 + bx + 1.5);
-      const D = z.cr.map(q => libJour(q.x.jour) + ' ' + demiCourt(q.x.demi) + ' : ' + q.eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(', ')), place = y + h - 3 - yy;
+      const D = [['matin', 'aprem'].filter(d => z.cr.some(q => (q.x.demi === 'matin') === (d === 'matin'))).map(d => d === 'matin' ? 'Matin' : 'Après-midi').join(' · ')], place = y + h - 3 - yy;
       let t = 7.6 * gr; while (t > 4.6 && D.length * t * pt * 1.3 > place) t -= 0.2; const max = Math.max(1, Math.floor(place / (t * pt * 1.3) + 0.01)), V = D.length > max ? D.slice(0, max - 1).concat('+ ' + (D.length - max + 1) + ' autre(s) demi-journée(s)') : D;
       V.forEach((v, q) => ligne(v, px, yy + (q + 0.85) * t * pt * 1.3, w - 11, t, false, [71, 85, 105]));
     });
@@ -2838,18 +2838,19 @@ function burEtiquettes(alpha = burOrdre() === 'alpha', semaine = X.burMode !== '
   return out.sort((a, b) => (burOrdre() === 'salle' ? ns(a, b) || a.pose - b.pose : a.pose - b.pose || ns(a, b)) || a.s - b.s);
 }
 // Suivi de l'impression : S().burImp = { date, alpha, sem (type d'étiquettes imprimées), L: ['salle|place|empreinte'] } → étiquettes modifiées depuis, places à décoller
-function burCle(z) { const t = JSON.stringify([salle(z.salleId).num, z.s, ['matin', 'aprem'].map(d => z[d] ? [z[d].nom, z[d].classe, z[d].cr.map(c => [dateJour(c.jour), c.jour, c.eps.map(e => [e.matiere, e.debut, e.fin])])] : 0)]);
+// v 2 : l'étiquette ne porte que salle, place, demi-journée, nom et classe ; les lots imprimés avant (sans v) portaient aussi dates et épreuves
+function burCle(z, v = 2) { const t = JSON.stringify(v === 2 ? [salle(z.salleId).num, z.s, ['matin', 'aprem'].map(d => z[d] ? [z[d].nom, z[d].classe] : 0)] : [salle(z.salleId).num, z.s, ['matin', 'aprem'].map(d => z[d] ? [z[d].nom, z[d].classe, z[d].cr.map(c => [dateJour(c.jour), c.jour, c.eps.map(e => [e.matiere, e.debut, e.fin])])] : 0)]);
   let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return z.salleId + '|' + z.s + '|' + h.toString(36); }
 // S().burImp = lot de la semaine ; S().burImpJ[jour] = lot imprimé pour un seul jour
 function burSuivi(jour = burJour()) { // comparaison avec le même type d'étiquettes que celles imprimées : changer l'ordre ne périme rien
   const I = jour == null ? S().burImp : (S().burImpJ || {})[jour]; if (!I || !Array.isArray(I.L)) return null; const sem = I.sem != null ? I.sem : X.burMode !== 'jour', L = burEtiquettes(!!I.alpha, sem, jour);
-  const imp = new Set(I.L), act = new Set(L.map(burCle)), pl = k => k.slice(0, k.lastIndexOf('|')), neuves = L.filter(z => !imp.has(burCle(z))), reste = {};
+  const cle = z => burCle(z, I.v || 1), imp = new Set(I.L), act = new Set(L.map(cle)), pl = k => k.slice(0, k.lastIndexOf('|')), neuves = L.filter(z => !imp.has(cle(z))), reste = {};
   // étiquettes imprimées devenues inutiles et non recouvertes par une nouvelle à la même place
   I.L.filter(k => !act.has(k)).forEach(k => { reste[pl(k)] = (reste[pl(k)] || 0) + 1; }); neuves.forEach(z => { const k = z.salleId + '|' + z.s; if (reste[k]) reste[k]--; });
   const vides = Object.keys(reste).filter(k => reste[k] > 0).map(p => { const i = p.lastIndexOf('|'); return { salleId: p.slice(0, i), s: +p.slice(i + 1) }; });
   return { date: I.date, alpha: !!I.alpha, sem, jour, L, neuves, vides };
 }
-function burMarquer(L, alpha, sem, jour) { if (!X.ecriture) return; const libre = !X.dirty, lot = { date: new Date().toISOString(), alpha, sem, L: L.map(burCle) };
+function burMarquer(L, alpha, sem, jour) { if (!X.ecriture) return; const libre = !X.dirty, lot = { date: new Date().toISOString(), v: 2, alpha, sem, L: L.map(z => burCle(z)) };
   if (jour == null) { S().burImp = lot; S().burImpJ = {}; } else { const M = S().burImpJ = Object.assign({}, S().burImpJ, { [jour]: lot }), I = S().burImp; if (I && burJours().every(j => M[j])) S().burImp = null; }   // tous les jours réimprimés : le lot de la semaine ne compte plus
   modifie(); garderScroll(); if (libre && X.id) enregistrer(); }
 const quandImp = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR') + ' à ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
@@ -2877,6 +2878,7 @@ function vBureaux() {
     <p class="text-sm" style="margin:0 0 10px;line-height:1.6">Papier TownStix A4-24 (3 × 8). ${ordre === 'alpha' ? `Une étiquette par étudiant et par place, de A à Z : ${puce(BCOL.matin, '<b>matin</b> en bleu')} et ${puce(BCOL.aprem, '<b>après-midi</b> en orange')}. Deux étudiants qui partagent un bureau ont chacun leur étiquette.` : `Une étiquette par place : ${puce(BCOL.matin, 'l’étudiant du <b>matin</b> en bleu')} et ${puce(BCOL.aprem, 'celui de l’<b>après-midi</b> en orange')}, sur la même étiquette s’ils partagent la place.`}</p>
     <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><b>Imprimer :</b>${[['salle', '🚪 Par salle (1 feuille par salle)'], ['alpha', '🔤 Par ordre alphabétique'], ['pose', '📅 Par jour, puis par salle']].filter(o => jr == null || o[0] !== 'pose').map(o => `<button class="ex-b sm${ordre === o[0] ? ' ora' : ''}" aria-pressed="${ordre === o[0]}" onclick="EXSIM.pcOpt('burOrdre','${o[0]}',1)">${o[1]}</button>`).join('')}</div>
     <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${L.length}</b>&nbsp;étiquettes</span><span class="ex-chip" style="margin:0"><b>${P.length}</b>&nbsp;planches</span>${ordre === 'alpha' ? '' : `<span class="ex-chip" style="margin:0"><b>${deux}</b>&nbsp;à deux étudiants</span>`}<span class="ex-chip" style="margin:0"><b>${poses.length}</b>&nbsp;pose(s) : ${poses.map(j => esc(libJour(j))).join(', ')}</span></div>
+    ${jr == null && L.some(z => z.dessus) ? '<div class="ex-warn" style="margin-bottom:12px">Certaines places changent d’étudiant selon les jours et les étiquettes ne portent pas de date : pour ne pas les mélanger, imprimez un jour à la fois avec la ligne « Jour ».</div>' : ''}
     ${grandes.length ? `<div class="ex-warn" style="margin-bottom:12px">Plus de 24 étiquettes, donc plusieurs feuilles : ${grandes.map(k => `salle ${esc(salle(k).num)} (${parS[k]} étiquettes, ${Math.ceil(parS[k] / BUR.n)} feuilles)`).join(', ')}.${jr == null ? ' Pour en réduire le nombre, choisissez un jour, ou donnez aux étudiants les mêmes places toute la semaine (« Mêmes places que », dans les plans par classe).' : ''}</div>` : ''}
     ${sans ? `<div class="ex-warn" style="margin-bottom:12px">⚠ ${sans} étudiant(s) sans place : ils n’ont pas d’étiquette.</div>` : ''}
     <p class="text-xs text-gray-500" style="margin:0 0 10px">Les étiquettes suivent les plans en temps réel${S().optim ? ` — plans utilisés : <b>${pcOptim() ? 'après optimisation' : 'emploi du temps'}</b> (les derniers modifiés)` : ''}.</p>
@@ -2896,13 +2898,11 @@ async function burPdf(modif) {
     const tx = v => F === 'PJS' ? String(v || '').replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u2026]/g, '') : pdfT(v);
     const ecrit = (v, x, y, larg, t, gras, coul, min) => { v = tx(v); doc.setFont(F, gras ? 'bold' : 'normal'); let q = t; doc.setFontSize(q); while (q > (min || 5) && doc.getTextWidth(v) > larg) doc.setFontSize(q -= 0.25);
       while (v.length > 4 && doc.getTextWidth(v) > larg) v = v.replace(/…?$/, '').slice(0, -1) + (F === 'PJS' ? '…' : ''); doc.setTextColor(...coul); doc.text(v, x, y); return q; };
-    const court = j => JOURS[j].slice(0, 3) + '. ' + String(dateJour(j)).slice(0, 2), noir = [15, 23, 42], gris = [71, 85, 105];
-    const quand = cr => cr.length === 1 ? cr[0].eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(' · ') : cr.map(c => court(c.jour) + ' : ' + c.eps.map(e => e.matiere || 'Épreuve').join(' + ')).join(' · ');
-    const jours = cr => cr.length === 1 ? libJour(cr[0].jour) : cr.length > 2 ? cr.map(c => JOURS[c.jour].slice(0, 3).toLowerCase()).join(', ') : cr.map(c => court(c.jour)).join(', ');
+    const noir = [15, 23, 42];
     P.forEach((pl, i) => { if (i) doc.addPage(); pl.forEach((z, n) => {
       const o = burXY(n, R), x = o.x + 5, y = o.y + 2.6, W = BUR.w - 10, H = R.h - 5.2, NB = 13.5, xx = x + NB, wt = W - NB - 4;
-      const memes = z.matin && z.aprem && z.matin.cle === z.aprem.cle && z.jours.every(j => z.matin.cr.some(c => c.jour === j) && z.aprem.cr.some(c => c.jour === j));
-      const blocs = memes ? [{ q: z.matin, t: 'MATIN + APRÈS-MIDI', c: BCOL.matin, cr: null }] : ['matin', 'aprem'].filter(d => z[d]).map(d => ({ q: z[d], t: d === 'matin' ? 'MATIN' : 'APRÈS-MIDI', c: BCOL[d] }));
+      const memes = z.matin && z.aprem && z.matin.cle === z.aprem.cle;
+      const blocs = memes ? [{ q: z.matin, t: 'MATIN + APRÈS-MIDI', c: BCOL.matin }] : ['matin', 'aprem'].filter(d => z[d]).map(d => ({ q: z[d], t: d === 'matin' ? 'MATIN' : 'APRÈS-MIDI', c: BCOL[d] }));
       // repère de pose : salle et place
       doc.setFillColor(15, 23, 42); doc.roundedRect(x, y, NB - 1.2, H, 1.6, 1.6, 'F'); doc.setTextColor(255, 255, 255); const cx = x + (NB - 1.2) / 2, centre = (v, yy, t, g) => { v = tx(v); doc.setFont(F, g ? 'bold' : 'normal'); doc.setFontSize(t); while (t > 5 && doc.getTextWidth(v) > NB - 2.6) doc.setFontSize(t -= 0.5); doc.text(v, cx, yy, { align: 'center' }); };
       centre('SALLE', y + 4.6, 5.5); centre(salle(z.salleId).num, y + 10.2, 13, true); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.2); doc.line(x + 2.4, y + H / 2, x + NB - 3.6, y + H / 2); centre('PLACE', y + H / 2 + 5, 5.5); centre(String(z.s + 1), y + H / 2 + 12.2, 19, true);
@@ -2911,13 +2911,11 @@ async function burPdf(modif) {
         if (mi) { doc.setFillColor(...melange(BCOL.matin, 0.16)); doc.roundedRect(xx, yb, W - NB, hb, 1.6, 1.6, 'F'); doc.setFillColor(...RGB(BCOL.matin)); doc.rect(xx, yb, 1.5, hb / 2, 'F'); doc.setFillColor(...RGB(BCOL.aprem)); doc.rect(xx, yb + hb / 2, 1.5, hb / 2, 'F'); }
         else { doc.setFillColor(...melange(b.c, 0.16)); doc.roundedRect(xx, yb, W - NB, hb, 1.6, 1.6, 'F'); doc.setFillColor(...RGB(b.c)); doc.rect(xx, yb, 1.5, hb, 'F'); }
         const px = xx + 3, nom = nomTri(b.q.nom), M = nom.split(' '), NOM = M.filter(m => m === m.toUpperCase() && /[A-ZÀ-Þ]/.test(m)).join(' ') || nom, pre = NOM === nom ? '' : M.filter(m => !(m === m.toUpperCase() && /[A-ZÀ-Þ]/.test(m))).join(' ');
-        const cr = mi ? z.jours.map(j => ({ jour: j, eps: [].concat(...['matin', 'aprem'].map(d => (z[d].cr.find(c => c.jour === j) || { eps: [] }).eps)) })) : b.q.cr, lg = b.t + ' · ' + jours(cr);
-        if (!seul) { ecrit(lg, px, yb + 3.3, wt, 6, true, RGB(b.c), 4.6);
+        if (!seul) { ecrit(b.t, px, yb + 2.9, wt, 5.8, true, RGB(b.c), 4.6);
           doc.setFont(F, 'bold'); doc.setFontSize(11); const un = doc.getTextWidth(tx(NOM + ' ' + pre)) <= wt * 1.3;
-          if (un) ecrit(NOM + ' ' + pre, px, yb + 8.2, wt, 11, true, noir, 7.5); else { ecrit(NOM, px, yb + 6.6, wt, 8.6, true, noir, 4.5); ecrit(pre, px, yb + 9.6, wt, 7.6, false, noir); }
-          ecrit(b.q.classe + ' · ' + quand(cr), px, yb + hb - 2, wt, 6.6, false, gris, 4.8); }
-        else { ecrit(lg, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.2, wt, 15, true, noir, 5); ecrit(pre, px, yb + 17.4, wt, 11.5, false, noir, 7); ecrit(b.q.classe, px, yb + 22.4, wt, 9, true, RGB(b.c));
-          const D = cr.length === 1 ? [quand(cr)] : doc.setFont(F, 'normal') && doc.setFontSize(6.2) && doc.splitTextToSize(tx(quand(cr)), wt); D.slice(0, 2).forEach((v, k) => ecrit(D.length > 2 && k === 1 ? v + ' …' : v, px, yb + 26.2 + k * 2.8, wt, cr.length === 1 ? 7 : 6.2, false, gris, 4.6)); } });
+          if (un) ecrit(NOM + ' ' + pre, px, yb + 8.2, wt, 11, true, noir, 7.5); else { ecrit(NOM, px, yb + 6.7, wt, 8.6, true, noir, 4.5); ecrit(pre, px, yb + 9.6, wt, 7.6, false, noir); }
+          ecrit(b.q.classe, px, yb + hb - 1.7, wt, 8.5, true, RGB(b.c), 4.8); }
+        else { ecrit(b.t, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.6, wt, 15, true, noir, 5); ecrit(pre, px, yb + 18.4, wt, 12, false, noir, 7); ecrit(b.q.classe, px, yb + 26.4, wt, 13, true, RGB(b.c)); } });
     }); });
     doc.save(nomFichier(Q0 ? 'étiquettes modifiées' + (jour == null ? '' : ' ' + JOURS[jour].toLowerCase()) : 'étiquettes ' + { salle: 'par salle', alpha: 'alphabétique', pose: 'par jour' }[burOrdre()] + (jour == null ? '' : ' ' + JOURS[jour].toLowerCase()), 'pdf')); burMarquer(T, alpha, sem, jour); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓${Q0 && Q0.vides.length ? ' — à décoller aussi : ' + videsTxt(Q0.vides) : ''}`);
   } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }

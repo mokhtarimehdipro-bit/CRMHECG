@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-9g', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes simplifiées',
+    points: ['Les étiquettes n\'affichent plus la date ni le nom de l\'épreuve : il reste la salle, la place, matin ou après-midi, le nom et la classe, écrite plus grand.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-9f', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes d\'un seul jour',
     points: ['« Étiquettes de toute la simulation » : choisissez un jour (lundi, mardi…) pour n\'imprimer que ses étiquettes, par salle ou de A à Z.'],
     guides: ['vie-scolaire'] },
