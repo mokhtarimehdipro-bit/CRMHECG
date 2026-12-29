@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-9d', date: '29/12/2026', titre: 'Simulations d\'examens : reprendre les couleurs des surveillants',
+    points: ['Vue globale › Couleurs › « Reprendre d\'une autre simulation » : les surveillants présents dans les deux simulations retrouvent la même couleur.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-9c', date: '29/12/2026', titre: 'Simulations d\'examens : noms complets sur les plans imprimés',
     points: [
       'Les PDF des plans de classe affichent le nom et le prénom en entier : la taille du texte s\'adapte à chaque place.',

@@ -1600,11 +1600,32 @@ function svCoulAuto() { // une couleur différente à chaque personne qui n'en a
   if (n) { modifie(); msg('Couleurs attribuées — pensez à enregistrer'); } garderScroll();
 }
 function svCoulVider() { if (!X.ecriture || !confirm('Retirer toutes les couleurs des surveillants ?')) return; S().coulSurv = {}; modifie(); garderScroll(); }
+/* reprise des couleurs d'une autre simulation : seulement les personnes présentes ici, reconnues par leur fiche puis par leur nom */
+async function svCoulListe() {
+  if (!X.ecriture) return; const sim = X.S; msg('Chargement des simulations…');
+  try { const r = await lire({ op: 'liste' }); if (X.S !== sim) return; if (!r.success) { msg(r.message, false); return; }
+    const L = (r.data || []).filter(s => String(s.id) !== String(X.id)); if (!L.length) { msg('Aucune autre simulation enregistrée.', false); return; }
+    X.coulSims = { sim, L }; const b = $('exMsg'); if (b) b.remove(); garderScroll(); } catch (e) { msg(e.message, false); }
+}
+async function svCoulReprendre(id) {
+  if (!X.ecriture || !id) return; const sim = X.S; msg('Reprise des couleurs…');
+  try {
+    const r = await lire({ op: 'get', id }); if (X.S !== sim) return; if (!r.success) { msg(r.message, false); return; }
+    const o = r.sim || {}, C = o.coulSurv || {}, bon = c => /^#[0-9a-f]{6}$/i.test(c || ''), cle = n => norm(n).split(/[^A-Z0-9]+/).filter(Boolean).sort().join(' '), parNom = {};
+    [].concat(o.surveillants || [], o.backup || [], o.roles || []).forEach(p => { const k = cle(p.nom); if (k && bon(C[p.id]) && !parNom[k]) parNom[k] = C[p.id]; });
+    if (!Object.values(C).some(bon)) { msg('Cette simulation n\'a pas de couleurs de surveillants.', false); return; }
+    const m = Object.assign({}, S().coulSurv), P = personnesSurv(), sans = []; let n = 0;
+    P.forEach(p => { const c = bon(C[p.id]) ? C[p.id] : parNom[cle(p.nom)]; if (c) { m[p.id] = c; n++; } else sans.push(p); });
+    if (!n) { msg('Aucun surveillant en commun avec une couleur dans cette simulation.', false); return; }
+    S().coulSurv = m; X.coulSims = null; modifie(); garderScroll();
+    msg(`${n} couleur(s) reprise(s) ✓${sans.length ? ' — absents de l\'autre simulation ou sans couleur : ' + sans.map(p => p.nom).join(', ') : ''} — pensez à enregistrer`);
+  } catch (e) { msg(e.message, false); }
+}
 function vCouleurs() {
   const P = personnesSurv(), L = X.ecriture ? P : P.filter(p => coulS(p.id)); if (!L.length) return '';
   return `<div class="ex-card" style="padding:14px 18px;margin-bottom:14px"><div class="flex gap-2 flex-wrap items-center"><span class="text-xs font-black uppercase text-gray-400">🎨 Couleurs</span>${L.map(p => { const c = coulS(p.id);
       return `<span class="ex-chip" style="margin:0;${c ? `background:${c}26;box-shadow:inset 0 0 0 1px ${c}` : ''}">${X.ecriture ? `<input type="color" list="exPalSurv" value="${c || '#cbd5e1'}" title="Choisir la couleur de ${esc(p.nom)}" onchange="EXSIM.svCoul('${esc(p.id)}',this.value)" style="width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer">` : `<span class="ex-dot" style="background:${c}"></span>`}${esc(p.nom)}${c && X.ecriture ? `<button title="Retirer la couleur" onclick="EXSIM.svCoul('${esc(p.id)}','')">×</button>` : ''}</span>`; }).join('')}
-      ${X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.svCoulAuto()">Attribuer automatiquement</button>${Object.keys(S().coulSurv || {}).length ? '<button class="ex-b sm" onclick="EXSIM.svCoulVider()">Tout retirer</button>' : ''}<datalist id="exPalSurv">${PALETTE_SURV.map(c => `<option value="${c}">`).join('')}</datalist>` : ''}</div></div>`;
+      ${X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.svCoulAuto()">Attribuer automatiquement</button>${X.coulSims && X.coulSims.sim === X.S ? `<select class="ex-in" style="width:auto;max-width:320px" aria-label="Simulation dont reprendre les couleurs" onchange="EXSIM.svCoulReprendre(this.value)"><option value="">Reprendre les couleurs de…</option>${X.coulSims.L.map(s => `<option value="${esc(s.id)}">${esc(s.titre || 'Sans titre')}${s.lundi ? ' — semaine du ' + esc(new Date(s.lundi + 'T12:00:00').toLocaleDateString('fr-FR')) : ''}</option>`).join('')}</select>` : '<button class="ex-b sm" title="Reprendre les couleurs des surveillants communs aux deux simulations" onclick="EXSIM.svCoulListe()">🎨 Reprendre d\'une autre simulation</button>'}${Object.keys(S().coulSurv || {}).length ? '<button class="ex-b sm" onclick="EXSIM.svCoulVider()">Tout retirer</button>' : ''}<datalist id="exPalSurv">${PALETTE_SURV.map(c => `<option value="${c}">`).join('')}</datalist>` : ''}</div></div>`;
 }
 // Créneaux d'une demi-journée regroupés par surveillant (dans l'ordre de leur première surveillance), puis par heure
 function parSurv(L) {
@@ -3483,7 +3504,7 @@ async function pdfEmargement(k) {
 window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X }, liste, nouveau, ouvrir, dupliquer, supprimer, fermer: () => fermerUI(false), onglet, enregistrer, terminer, rouvrir,
   set, setLundi, setJours, ajoutSurv, retirerSurv, dispoEdit, dispoMode, dispoSauver, dCren, dSugg, oVue, dPlage, dPlageAjout, dPlageSuppr, filtreClasse, classe, toutesClasses, salle: salleCoche, campus,
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
-  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleJour, roleOter, roleDefSet, roleDefDel, roleDefAdd, bkRoleSet: i => { X.bkRole = (rolesCat()[i] || {}).nom; garderScroll(); }, _bkQuand: (k, v) => { X[k] = v; }, _rdOuv: (v, f) => { X.rdOuv = v; if (f) { garderScroll(); const c = $('exRdNom'); if (c) c.focus(); } }, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
+  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, svCoulListe, svCoulReprendre, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleJour, roleOter, roleDefSet, roleDefDel, roleDefAdd, bkRoleSet: i => { X.bkRole = (rolesCat()[i] || {}).nom; garderScroll(); }, _bkQuand: (k, v) => { X[k] = v; }, _rdOuv: (v, f) => { X.rdOuv = v; if (f) { garderScroll(); const c = $('exRdNom'); if (c) c.focus(); } }, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
   prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { srcPlan(v); if (X.ecriture) modifie(); X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burVoir, burFait: () => burMarquer(burEtiquettes()), burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
