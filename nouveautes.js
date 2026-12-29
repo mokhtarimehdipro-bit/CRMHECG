@@ -3,6 +3,17 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-8', date: '29/12/2026', titre: 'Personnel encadrant relié à Salles & Simulations',
+    points: [
+      'Les formateurs affectés aux épreuves reçoivent automatiquement la classe et la matière dans leur fiche (affichées en orange).',
+      'La liste indique, pour chaque classe, les matières assurées par le formateur. Un filtre par classe a été ajouté.',
+      'Ce que vous avez saisi à la main est conservé.'],
+    guides: ['vie-scolaire'] },
+  { id: '2026-12-29-7', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes de bureau',
+    points: [
+      'Une étiquette par place pour toutes les classes, sur papier TownStix A4-24 : l\'étudiant du matin en bleu, celui de l\'après-midi en orange.',
+      'Les étiquettes sont rangées par jour, par salle et par numéro de place. Une feuille de pose indique où les coller.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-6', date: '29/12/2026', titre: 'Simulations d\'examens : plans par classe et étiquettes de table',
     points: [
       'Onglet « Plans de classe » › « Par classe, sur la semaine » : la place de chaque étudiant pour chaque demi-journée d\'écrit, avec les plans des salles.',

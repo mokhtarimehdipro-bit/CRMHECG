@@ -2630,13 +2630,14 @@ function vPlansClasse() {
     <div style="overflow-x:auto"><table class="ex-tbl ex-pct"><thead><tr><th></th><th>Étudiant</th>${CR.map(x => `<th style="text-align:center;min-width:120px" title="${esc(x.eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(' · '))}">${esc(libJour(x.jour))}<br><span style="font-weight:600;text-transform:none;letter-spacing:0">${demiCourt(x.demi)}</span></th>`).join('')}<th></th></tr></thead><tbody>${lignes}</tbody></table></div>
     <p class="text-xs text-gray-500 mt-2">${ec ? 'Cliquez sur une place pour échanger ou déplacer l’étudiant, sur 🚫 pour le noter absent sur la demi-journée. ' : ''}<span class="ex-pc chg" style="cursor:default">orange</span> = place différente de la première de la semaine.</p>
     ${absS.length ? `<div class="mt-2"><b class="text-xs" style="color:#b91c1c">Absents toute la semaine :</b> ${absS.map(e => `<span class="ex-chip" style="background:#fee2e2;color:#7f1d1d">${esc(nomTri(e.nom))}${X.ecriture ? `<button title="Rétablir" onclick="EXSIM.absBascule(${pcArg(e)})">↺</button>` : ''}</span>`).join('')}</div>` : ''}</div>
-  <div class="ex-card"><h3>🏷️ Imprimer</h3><div class="flex gap-2 flex-wrap items-center">
-    <button class="ex-b ora" onclick="EXSIM.pcPdf()">⬇ Plans de la classe (PDF)</button><span style="width:14px"></span>
+  ${vBureaux()}
+  <div class="ex-card"><h3>⬇ Imprimer pour ${esc(c)}</h3><button class="ex-b ora" onclick="EXSIM.pcPdf()">⬇ Plans de la classe (PDF)</button>
+    <details class="mt-3" ${X.pcAutre ? 'open' : ''} ontoggle="EXSIM.pcOpt('pcAutre',this.open)"><summary class="text-xs font-bold cursor-pointer" style="color:#1A4E8A">Autres étiquettes : une par étudiant, autres papiers</summary><div class="flex gap-2 flex-wrap items-center mt-2">
     <select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('pcFmt',+this.value)">${Object.keys(ETIQ).map(k => `<option value="${k}" ${+k === f ? 'selected' : ''}>${ETIQ[k][0]}</option>`).join('')}</select>
     <select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('pcEtMode',this.value)"><option value="place" ${m === 'place' ? 'selected' : ''}>Une étiquette par place occupée</option><option value="demi" ${m === 'demi' ? 'selected' : ''}>Une étiquette par demi-journée</option></select>
     <label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.pcTraits === false ? '' : 'checked'} onchange="EXSIM.pcOpt('pcTraits',this.checked)"> Traits de découpe</label>
     <button class="ex-b ora" onclick="EXSIM.pcEtiquettes(false)">🏷️ Étiquettes ${esc(c)}</button><button class="ex-b" onclick="EXSIM.pcEtiquettes(true)">🏷️ Toutes les classes</button></div>
-    <p class="text-xs text-gray-500 mt-2">« Par place occupée » : un étudiant qui garde sa place n’a qu’une étiquette pour toute la semaine. Les étiquettes sortent dans l’ordre des salles puis des places. Imprimez à 100 %, sans mise à l’échelle.</p></div>
+    <p class="text-xs text-gray-500 mt-2">« Par place occupée » : un étudiant qui garde sa place n’a qu’une étiquette pour toute la semaine. Les étiquettes sortent dans l’ordre des salles puis des places. Imprimez à 100 %, sans mise à l’échelle.</p></details></div>
   <div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Plans</span><button class="ex-b sm ${X.pcJour == null ? 'pri' : ''}" onclick="EXSIM.pcJour(null)">Toute la semaine</button>${jours.map(j => `<button class="ex-b sm ${X.pcJour === j ? 'pri' : ''}" onclick="EXSIM.pcJour(${j})">${esc(libJour(j))}</button>`).join('')}${ec ? '<span class="text-xs text-gray-500">Glissez un étudiant pour changer sa place, cliquez pour le menu.</span>' : ''}</div><div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${plans}</div>`;
 }
 function pcRetablir(cle, i) { const k = X._pcE[i]; if (k != null && X.ecriture) edtAbsRet(cle + k); }
@@ -2711,6 +2712,103 @@ async function pcEtiquettes(toutes) {
     });
     doc.save(nomFichier('étiquettes ' + (toutes ? 'toutes classes' : X.pcClasse), 'pdf')); msg(`${L.length} étiquette(s) prête(s) ✓`);
   } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }
+}
+/* ----- Étiquettes de bureau : une étiquette par place, toutes classes, matin (bleu) + après-midi (orange) -----
+   Papier : TownStix A4-24 (3 × 8, étiquettes jointives). La fiche annonce 36 mm, le dessin du fabricant ~36,5 mm :
+   grille centrée sur la feuille et contenu en retrait, valable dans les deux cas ; réglage fin mémorisé sur le poste. */
+const BUR = { nc: 3, nl: 8, w: 70, h: 36.5, n: 24 }, BCOL = { matin: '#1d4ed8', aprem: '#c2410c' };
+const burReg = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('hecg_exsim_etiq') || '{}'); } catch (e) {} return { dx: +o.dx || 0, dy: +o.dy || 0, h: +o.h || BUR.h }; };
+function burRegle(k, v) { const o = burReg(); o[k] = Math.max(k === 'h' ? 34 : -8, Math.min(k === 'h' ? 37.1 : 8, parseFloat(String(v).replace(',', '.')) || (k === 'h' ? BUR.h : 0))); try { localStorage.setItem('hecg_exsim_etiq', JSON.stringify(o)); } catch (e) {} garderScroll(); }
+// Étiquettes à coller : { salleId, s, jours, matin:{e,cr}, aprem:{e,cr}, pose (1er jour), dessus (recouvre une étiquette déjà posée) }
+function burEtiquettes() {
+  const J = {}, deb = p => { const e = S().epreuves.find(x => x.id === p.epId); return e || {}; };
+  pcGroupes().forEach(g => (g.places || []).forEach(p => { const k = g.salleId + '|' + p.s, d = demiG(g), j = ((J[k] = J[k] || { salleId: g.salleId, s: p.s, jours: {} }).jours[g.jour] = J[k].jours[g.jour] || {});
+    const x = j[d] = j[d] || { cle: cleE(p, p), nom: p.nom, classe: p.classe, eps: [] }; const e = deb(p); if (x.cle === cleE(p, p) && e.id && !x.eps.some(y => y.id === e.id)) x.eps.push(e); }));
+  const out = [], semaine = X.burMode !== 'jour';
+  Object.values(J).forEach(pl => { const L = [];
+    Object.keys(pl.jours).map(Number).sort((a, b) => a - b).forEach(j => { const Q = pl.jours[j], va = z => ['matin', 'aprem'].every(d => !Q[d] || !z[d] || z[d].cle === Q[d].cle);
+      let z = semaine ? L.find(va) : null;   // même bureau, mêmes occupants : l'étiquette sert pour plusieurs jours
+      if (!z) L.push(z = { salleId: pl.salleId, s: pl.s, jours: [], pose: j, dessus: L.length > 0 });
+      z.jours.push(j); ['matin', 'aprem'].forEach(d => { if (!Q[d]) return; z[d] = z[d] || { cle: Q[d].cle, nom: Q[d].nom, classe: Q[d].classe, cr: [] }; z[d].cr.push({ jour: j, eps: Q[d].eps.sort((a, b) => h2m(a.debut) - h2m(b.debut)) }); }); });
+    out.push(...L); });
+  return out.sort((a, b) => a.pose - b.pose || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || String(a.salleId).localeCompare(String(b.salleId)) || a.s - b.s);
+}
+// Répartition sur les planches : une salle (et un jour de pose) commence une nouvelle planche, ou à la suite
+function burPlanches(L) {
+  const P = []; let c = null, kc = '';
+  L.forEach(z => { const k = z.pose + '|' + z.salleId; if (!c || c.length >= BUR.n || (X.burSuite !== true && k !== kc)) P.push(c = []); kc = k; c.push(z); });
+  return P;
+}
+const burSans = () => { const vu = new Set(); pcGroupes().forEach(g => (g.restants || []).forEach(p => vu.add(cleE(p, p)))); return vu.size; };
+function vBureaux() {
+  const L = burEtiquettes(), P = burPlanches(L), R = burReg(), sem = X.burMode !== 'jour', deux = L.filter(z => z.matin && z.aprem && z.matin.cle !== z.aprem.cle).length, sans = burSans(), poses = [...new Set(L.map(z => z.pose))];
+  const puce = (c, t) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:${c}"></span>${t}</span>`;
+  return `<div class="ex-card" id="exBur" style="border-color:#F26522"><h3>🏷️ Étiquettes de bureau — toutes les classes</h3>
+    <p class="text-sm" style="margin:0 0 10px;line-height:1.6">Papier TownStix A4-24 (3 × 8). Une étiquette par place : ${puce(BCOL.matin, 'l’étudiant du <b>matin</b> en bleu')} et ${puce(BCOL.aprem, 'celui de l’<b>après-midi</b> en orange')}, sur la même étiquette s’ils partagent la place.</p>
+    <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${L.length}</b>&nbsp;étiquettes</span><span class="ex-chip" style="margin:0"><b>${P.length}</b>&nbsp;planches</span><span class="ex-chip" style="margin:0"><b>${deux}</b>&nbsp;à deux étudiants</span><span class="ex-chip" style="margin:0"><b>${poses.length}</b>&nbsp;pose(s) : ${poses.map(j => esc(libJour(j))).join(', ')}</span></div>
+    ${sans ? `<div class="ex-warn" style="margin-bottom:12px">⚠ ${sans} étudiant(s) sans place : ils n’ont pas d’étiquette.</div>` : ''}
+    <div class="flex gap-2 flex-wrap items-center"><select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('burMode',this.value,1)"><option value="semaine" ${sem ? 'selected' : ''}>Pour la semaine (le moins d’étiquettes)</option><option value="jour" ${sem ? '' : 'selected'}>Jour par jour (à recoller chaque jour)</option></select>
+      <label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.burSuite ? '' : 'checked'} onchange="EXSIM.pcOpt('burSuite',!this.checked,1)"> Nouvelle planche à chaque salle</label></div>
+    <div class="flex gap-2 flex-wrap items-center mt-3"><button class="ex-b ora" onclick="EXSIM.burPdf()">🏷️ Étiquettes (PDF)</button><button class="ex-b" onclick="EXSIM.burPose()">🗺️ Feuille de pose (PDF)</button><button class="ex-b" onclick="EXSIM.burTest()">🎯 Page de test</button></div>
+    <details class="mt-3"><summary class="text-xs font-bold cursor-pointer" style="color:#1A4E8A">Réglage de l’imprimante, si l’impression est décalée</summary><div class="flex gap-3 flex-wrap items-center text-xs mt-2">
+      <label>Vers la droite (mm) <input type="number" step="0.5" style="width:70px" value="${R.dx}" onchange="EXSIM.burRegle('dx',this.value)"></label><label>Vers le bas (mm) <input type="number" step="0.5" style="width:70px" value="${R.dy}" onchange="EXSIM.burRegle('dy',this.value)"></label><label>Hauteur d’une étiquette (mm) <input type="number" step="0.1" style="width:76px" value="${R.h}" onchange="EXSIM.burRegle('h',this.value)"></label></div></details>
+    <p class="text-xs text-gray-500 mt-2">Imprimez à 100 % (« Taille réelle »). Les étiquettes suivent le jour de pose, la salle puis le numéro de place : il suffit de les décoller de gauche à droite, ligne par ligne.</p></div>`;
+}
+const burXY = (n, R) => ({ x: (n % 3) * BUR.w + R.dx, y: (297 - R.h * BUR.nl) / 2 + Math.floor(n / 3) * R.h + R.dy });
+async function burPdf() {
+  const L = burEtiquettes(); if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
+  try {
+    msg('Préparation des étiquettes…'); const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc), R = burReg(), P = burPlanches(L), pt = 0.3528;
+    const tx = v => F === 'PJS' ? String(v || '').replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u2026]/g, '') : pdfT(v);
+    const ecrit = (v, x, y, larg, t, gras, coul, min) => { v = tx(v); doc.setFont(F, gras ? 'bold' : 'normal'); let q = t; doc.setFontSize(q); while (q > (min || 5) && doc.getTextWidth(v) > larg) doc.setFontSize(q -= 0.25);
+      while (v.length > 4 && doc.getTextWidth(v) > larg) v = v.replace(/…?$/, '').slice(0, -1) + (F === 'PJS' ? '…' : ''); doc.setTextColor(...coul); doc.text(v, x, y); return q; };
+    const court = j => JOURS[j].slice(0, 3) + '. ' + String(dateJour(j)).slice(0, 2), noir = [15, 23, 42], gris = [71, 85, 105];
+    const quand = cr => cr.length === 1 ? cr[0].eps.map(e => (e.matiere || 'Épreuve') + ' ' + e.debut + '–' + e.fin).join(' · ') : cr.map(c => court(c.jour) + ' : ' + c.eps.map(e => e.matiere || 'Épreuve').join(' + ')).join(' · ');
+    const jours = cr => cr.length === 1 ? libJour(cr[0].jour) : cr.length > 2 ? cr.map(c => JOURS[c.jour].slice(0, 3).toLowerCase()).join(', ') : cr.map(c => court(c.jour)).join(', ');
+    P.forEach((pl, i) => { if (i) doc.addPage(); pl.forEach((z, n) => {
+      const o = burXY(n, R), x = o.x + 5, y = o.y + 2.6, W = BUR.w - 10, H = R.h - 5.2, NB = 13.5, xx = x + NB, wt = W - NB - 4;
+      const memes = z.matin && z.aprem && z.matin.cle === z.aprem.cle;
+      const blocs = memes ? [{ q: z.matin, t: 'MATIN + APRÈS-MIDI', c: BCOL.matin, cr: null }] : ['matin', 'aprem'].filter(d => z[d]).map(d => ({ q: z[d], t: d === 'matin' ? 'MATIN' : 'APRÈS-MIDI', c: BCOL[d] }));
+      // repère de pose : salle et place
+      doc.setFillColor(15, 23, 42); doc.roundedRect(x, y, NB - 1.2, H, 1.6, 1.6, 'F'); doc.setTextColor(255, 255, 255); const cx = x + (NB - 1.2) / 2, centre = (v, yy, t, g) => { v = tx(v); doc.setFont(F, g ? 'bold' : 'normal'); doc.setFontSize(t); while (t > 5 && doc.getTextWidth(v) > NB - 2.6) doc.setFontSize(t -= 0.5); doc.text(v, cx, yy, { align: 'center' }); };
+      centre('SALLE', y + 4.6, 5.5); centre(salle(z.salleId).num, y + 10.2, 13, true); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.2); doc.line(x + 2.4, y + H / 2, x + NB - 3.6, y + H / 2); centre('PLACE', y + H / 2 + 5, 5.5); centre(String(z.s + 1), y + H / 2 + 12.2, 19, true);
+      const gap = blocs.length > 1 ? 1 : 0, hb = (H - gap) / blocs.length;
+      blocs.forEach((b, q) => { const yb = y + q * (hb + gap), seul = blocs.length === 1, mi = memes && true;
+        if (mi) { doc.setFillColor(...melange(BCOL.matin, 0.16)); doc.roundedRect(xx, yb, W - NB, hb, 1.6, 1.6, 'F'); doc.setFillColor(...RGB(BCOL.matin)); doc.rect(xx, yb, 1.5, hb / 2, 'F'); doc.setFillColor(...RGB(BCOL.aprem)); doc.rect(xx, yb + hb / 2, 1.5, hb / 2, 'F'); }
+        else { doc.setFillColor(...melange(b.c, 0.16)); doc.roundedRect(xx, yb, W - NB, hb, 1.6, 1.6, 'F'); doc.setFillColor(...RGB(b.c)); doc.rect(xx, yb, 1.5, hb, 'F'); }
+        const px = xx + 3, nom = nomTri(b.q.nom), M = nom.split(' '), NOM = M.filter(m => m === m.toUpperCase() && /[A-ZÀ-Þ]/.test(m)).join(' ') || nom, pre = NOM === nom ? '' : M.filter(m => !(m === m.toUpperCase() && /[A-ZÀ-Þ]/.test(m))).join(' ');
+        const cr = mi ? z.jours.map(j => ({ jour: j, eps: [].concat(...['matin', 'aprem'].map(d => (z[d].cr.find(c => c.jour === j) || { eps: [] }).eps)) })) : b.q.cr, lg = b.t + ' · ' + jours(cr);
+        if (!seul) { ecrit(lg, px, yb + 3.3, wt, 6, true, RGB(b.c), 4.6);
+          doc.setFont(F, 'bold'); doc.setFontSize(11); const un = doc.getTextWidth(tx(NOM + ' ' + pre)) <= wt * 1.3;
+          if (un) ecrit(NOM + ' ' + pre, px, yb + 8.2, wt, 11, true, noir, 7.5); else { ecrit(NOM, px, yb + 6.6, wt, 8.6, true, noir, 6); ecrit(pre, px, yb + 9.6, wt, 7.6, false, noir); }
+          ecrit(b.q.classe + ' · ' + quand(cr), px, yb + hb - 2, wt, 6.6, false, gris, 4.8); }
+        else { ecrit(lg, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.2, wt, 15, true, noir, 7); ecrit(pre, px, yb + 17.4, wt, 11.5, false, noir, 7); ecrit(b.q.classe, px, yb + 22.4, wt, 9, true, RGB(b.c));
+          const D = cr.length === 1 ? [quand(cr)] : doc.setFont(F, 'normal') && doc.setFontSize(6.2) && doc.splitTextToSize(tx(quand(cr)), wt); D.slice(0, 2).forEach((v, k) => ecrit(D.length > 2 && k === 1 ? v + ' …' : v, px, yb + 26.2 + k * 2.8, wt, cr.length === 1 ? 7 : 6.2, false, gris, 4.6)); } });
+    }); });
+    doc.save(nomFichier('étiquettes de bureau', 'pdf')); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓`);
+  } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }
+}
+// Page de test (papier ordinaire) : à superposer à une planche, devant une fenêtre
+async function burTest() {
+  try { const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc), R = burReg(); doc.setDrawColor(100, 116, 139); doc.setLineWidth(0.2);
+    for (let n = 0; n < BUR.n; n++) { const o = burXY(n, R); doc.rect(o.x, o.y, BUR.w, R.h, 'S'); doc.setFont(F, 'bold'); doc.setFontSize(13); doc.setTextColor(26, 78, 138); doc.text(String(n + 1), o.x + 6, o.y + 9);
+      if (n === 1) { doc.setFont(F, 'normal'); doc.setFontSize(6.8); doc.setTextColor(71, 85, 105); doc.text(['Imprimez sur papier ordinaire, à 100 %.', 'Superposez à une planche devant une fenêtre :', 'les traits doivent tomber sur les découpes.', 'Sinon, notez l’écart en mm et corrigez-le dans', '« Réglage de l’imprimante ».'].map(v => F === 'PJS' ? v : pdfT(v)), o.x + 6, o.y + 15); } }
+    doc.save(nomFichier('test étiquettes', 'pdf')); msg('Page de test téléchargée ✓');
+  } catch (e) { msg('Page de test impossible : ' + e.message, false); }
+}
+// Feuille de pose : ordre des planches, puis un plan par salle avec les places à étiqueter
+async function burPose() {
+  const L = burEtiquettes(); if (!L.length) { msg('Aucune place attribuée.', false); return; }
+  try {
+    const { doc, lg } = await pdfNouveau(), F = await pdfPolice(doc), P = burPlanches(L); doc.__F = F; const G = [];
+    P.forEach((pl, i) => pl.forEach(z => { let g = G.find(x => x.pose === z.pose && x.salleId === z.salleId); if (!g) G.push(g = { pose: z.pose, salleId: z.salleId, L: [], pl: new Set() }); g.L.push(z); g.pl.add(i + 1); }));
+    pdfSection(doc, TOP + 4, { titre: 'Ordre de pose', sous: `${L.length} étiquettes · ${P.length} planche(s) · décollez de gauche à droite, ligne par ligne`, cols: ['Planche', 'À coller avant', 'Salle', 'Étiquettes', 'Places', 'Remarque'],
+      rows: G.map(g => { const d = g.L.filter(z => z.dessus).length; return [[...g.pl].join(', '), libJour(g.pose), 'Salle ' + salle(g.salleId).num, String(g.L.length), g.L.map(z => z.s + 1).join(', '), d ? d + ' à coller par-dessus une étiquette déjà posée' : '']; }), vide: '—' },
+      { styles: { font: F, fontSize: 8.6, cellPadding: { top: 1.8, bottom: 1.8, left: 3, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43] }, columnStyles: { 0: { cellWidth: 24, fontStyle: 'bold' }, 1: { cellWidth: 38 }, 2: { cellWidth: 28, fontStyle: 'bold' }, 3: { cellWidth: 24, halign: 'center' }, 5: { cellWidth: 58 } } });
+    G.forEach(g => { doc.addPage(); const y = pdfTitreSection(doc, TOP + 4, { titre: `Salle ${salle(g.salleId).num} — à coller avant ${libJour(g.pose).toLowerCase()}`, sous: `Planche(s) ${[...g.pl].join(', ')} · ${g.L.length} étiquettes · places en couleur = à étiqueter (nom du matin, sinon de l’après-midi)` });
+      pdfPlanSalle(doc, { salleId: g.salleId, pose: true, parts: [], places: g.L.map(z => { const q = z.matin || z.aprem; return { s: z.s, id: 'pose' + z.s, nom: q.nom, classe: q.classe }; }) }, y + 2, 128); });
+    pdfHabiller(doc, lg, 'Feuille de pose des étiquettes', F); doc.save(nomFichier('feuille de pose', 'pdf')); msg('Feuille de pose téléchargée ✓');
+  } catch (e) { msg('Feuille de pose impossible : ' + e.message, false); }
 }
 // ----- Comparaison côte à côte (jusqu'à 3 salles) -----
 function cmpBascule(id) { X.cmp = (X.cmp || []).filter(x => grpVue().some(g => g.id === x)); if (X.cmp.includes(id)) X.cmp = X.cmp.filter(x => x !== id); else { if (X.cmp.length >= 3) { msg('3 salles au plus dans la comparaison.', false); return; } X.cmp.push(id); }
@@ -3144,7 +3242,7 @@ function pdfPlanSalle(doc, g, y, haut) {
   if (P.prof) { const q = P.prof, sv = (g.surv || []).map(x => (surv(x) || { nom: '?' }).nom + (g.cren && g.cren[x] ? ' (' + g.cren[x][0] + '-' + g.cren[x][1] + ')' : '')).join(' · ');
     doc.setFillColor(239, 246, 255); doc.setDrawColor(26, 78, 138); doc.setLineWidth(0.5); doc.roundedRect(ox + q.x * k, oy + q.y * k, q.w * k, q.h * k, 1.2, 1.2, 'FD');
     doc.setFontSize(6); doc.setTextColor(26, 78, 138); doc.text('BUREAU DU SURVEILLANT', ox + (q.x + q.w / 2) * k, oy + q.y * k + 3.4, { align: 'center' });
-    doc.setFontSize(7); doc.setTextColor(14, 26, 43); doc.text(doc.splitTextToSize(pdfT(sv || 'Aucun surveillant affecté'), q.w * k - 2)[0] || '', ox + (q.x + q.w / 2) * k, oy + q.y * k + 7, { align: 'center' }); }
+    doc.setFontSize(7); doc.setTextColor(14, 26, 43); doc.text(doc.splitTextToSize(pdfT(g.pose ? 'Face au tableau' : sv || 'Aucun surveillant affecté'), q.w * k - 2)[0] || '', ox + (q.x + q.w / 2) * k, oy + q.y * k + 7, { align: 'center' }); }
   bureaux(g.salleId).desks.filter(d => d.length >= 2 && d.every(i => P.L[i])).forEach(d => { const S2 = d.map(i => P.L[i]);
     const x0 = Math.min(...S2.map(a => a.x)) - 3, y0 = Math.min(...S2.map(a => a.y)) - 3, x1 = Math.max(...S2.map(a => a.x + a.w)) + 3, y1 = Math.max(...S2.map(a => a.y + a.h)) + 3;
     doc.setFillColor(241, 245, 249); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.35); doc.roundedRect(ox + x0 * k, oy + y0 * k, (x1 - x0) * k, (y1 - y0) * k, 1.2, 1.2, 'FD'); });
@@ -3165,7 +3263,7 @@ function pdfPlanSalle(doc, g, y, haut) {
       doc.text(doc.splitTextToSize(pdfT(nomCourt(p.nom) + (estTT(p) ? ' (TT)' : '')), tw)[0] || '', tx, yy + lh * 2);
       if (estTT(p) && !g.merged) { const P = g.parts.find(q => q.epId === p.epId) || g, h = heuresTT(P.a0, P.a1); doc.setFont(doc.__F || 'helvetica', 'bold'); doc.setFontSize(fs * 0.8); doc.setTextColor(133, 77, 14); doc.text(pdfT(m2h(h[0]) + '-' + m2h(h[1])), tx + tw - 1, yy + lh * 0.95, { align: 'right' }); }
       doc.setFont(doc.__F || 'helvetica', 'normal'); doc.setFontSize(fs * 0.85); doc.setTextColor(100, 116, 139);
-      if (sh > lh * 2.6 && !X.focClasse) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
+      if (sh > lh * 2.6 && !X.focClasse && !g.pose) doc.text(doc.splitTextToSize(pdfT(p.classe + (o.length > 1 ? ' (+' + (o.length - 1) + ')' : '')), tw)[0] || '', tx, yy + lh * 2.95);
     }
   });
   return oy + h + 8;
@@ -3282,5 +3380,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { X.pcSrc = v; X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v) => { X[k] = v; }, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { X.pcSrc = v; X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
