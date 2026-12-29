@@ -441,7 +441,7 @@ function fermerUI(force) {
 function modifie() { X.dirty = true; rendreTop(); }
 // toute retouche du pré-audit / de la proposition (glisser, surveillants, salles, plan type…) est à enregistrer avec la simulation ;
 // optimisation appliquée : enregistrement automatique
-function propTouchee() { modifie(); if (S().optim) { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); } else if (X.prop) X.propModif = true; }
+function propTouchee() { if (S().optim && !vueEDT()) srcPlan('optim'); modifie(); if (S().optim) { clearTimeout(X._svPlan); X._svPlan = setTimeout(() => enregistrer(), 1500); } else if (X.prop) X.propModif = true; }
 function rendre() { rendreTop(); rendreTabs(); rendreCorps(); }
 function rendreTop() {
   const s = S(), an = analyse(), t = $('exTop'); if (!t) return;
@@ -2174,7 +2174,7 @@ function vOptim() {
   const aPourvoir = R.groupes.filter(g => !(g.surv || []).length || trousG(g).length).length;
   const alertes = [].concat(R.sansPlace, aPourvoir ? [`👁 ${aPourvoir} salle(s)·jour sans surveillance complète : choisissez les surveillants dans « 🪑 Plans salle par salle » (volet 👁 Surveillants de chaque salle), parmi les surveillants libres proposés.`] : [], R.groupes.filter(g => g.nonPlaces > 0).map(g => `Salle ${salle(g.salleId).num} ${libJour(g.jour)} : ${g.nonPlaces} étudiant(s) sans place sur le plan`));
   const oV = X.oVue || 'tableau';
-  const bascule = `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Affichage</span>${[['tableau', 'Détail par salle'], ['plans', '🪑 Plans salle par salle'], ['cj', '📅 Semaine : classes × jours'], ['jc', '📅 Semaine : jours × classes']].map(([k, l]) => `<button class="ex-b sm ${oV === k ? 'vio' : ''}" onclick="EXSIM.oVue('${k}')">${l}</button>`).join('')}
+  const bascule = vBurRappel() + `<div class="flex gap-2 flex-wrap items-center mb-3"><span class="text-xs font-black uppercase text-gray-400">Affichage</span>${[['tableau', 'Détail par salle'], ['plans', '🪑 Plans salle par salle'], ['cj', '📅 Semaine : classes × jours'], ['jc', '📅 Semaine : jours × classes']].map(([k, l]) => `<button class="ex-b sm ${oV === k ? 'vio' : ''}" onclick="EXSIM.oVue('${k}')">${l}</button>`).join('')}
     ${oV === 'cj' || oV === 'jc' ? `<span style="flex:1"></span><button class="ex-b sm" onclick="EXSIM.exportGrille('${oV}','xlsx',true)">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${oV}','pdf',true)">⬇ PDF</button>` : ''}</div>`;
   const tableau0 = `<table class="ex-tbl"><thead><tr><th>Jour</th><th>Horaires</th><th>Salle</th><th>Classes regroupées</th><th>Occupation</th><th>Surveillants</th><th></th></tr></thead><tbody>${R.groupes.map((g, k) => `<tr>
     <td>${esc(libJour(g.jour))}</td><td>${m2h(g.a0)}–${m2h(g.a1)}</td><td><b>Salle ${esc(salle(g.salleId).num)}</b></td>
@@ -2230,7 +2230,7 @@ function replacer(g, prm) {
 }
 function abandonProp() { if (X.prop && !confirm('Effacer le pré-audit et toutes ses retouches ?')) return; X.prop = null; X.propAlt = null; X.propModif = false; modifie(); rendreCorps(); }
 async function appliquer() {
-  if (!X.prop || S().statut !== 'terminee') return; S().optim = X.prop; X.prop = null; X.propAlt = null; X.dirty = true;
+  if (!X.prop || S().statut !== 'terminee') return; S().optim = X.prop; X.prop = null; X.propAlt = null; X.dirty = true; srcPlan('optim');
   if (!(await enregistrer())) { S().optim = null; rendreCorps(); return; }
   X.etatVersion = 'optim'; rendre();
 }
@@ -2508,7 +2508,7 @@ function siegesEDT(g) {
   g.nonPlaces = new Set(g.restants.map(p => cleE(p, p))).size;
 }
 function edtReinit() { if (!confirm('Revenir à la répartition et aux places calculées depuis l’emploi du temps ? Les déplacements faits à la main dans cet onglet seront effacés (les surveillants et les absents sont conservés).')) return;
-  S().edtPl = { salle: {}, siege: {}, abs: edtPl().abs }; X.edtG = null; modifie(); msg('Places recalculées depuis l’emploi du temps.'); garderScroll(); }
+  S().edtPl = { salle: {}, siege: {}, abs: edtPl().abs }; X.edtG = null; srcPlan('edt'); modifie(); msg('Places recalculées depuis l’emploi du temps.'); garderScroll(); }
 // fige salle + place de chaque étudiant des salles touchées : une retouche ne fait bouger personne d'autre
 function edtFiger(...L) { const EP = edtPl();
   L.forEach(g => { if (!g) return; const pj = pjDe(g); uniqEtus(g.places || []).forEach(p => { const c = cleE(p, p);
@@ -2524,7 +2524,7 @@ function edtDeplacer(a, P1, b, seat) {
   oter(kA); if (kB) oter(kB);
   if (a !== b) { EP.salle[pj + kA] = b.salleId; if (kB) EP.salle[pj + kB] = a.salleId; }
   EP.siege[pj + b.salleId + '|' + kA] = seat; if (kB && P1.s != null) EP.siege[pj + a.salleId + '|' + kB] = P1.s;
-  X.edtG = null; modifie();
+  X.edtG = null; srcPlan('edt'); modifie();
   msg(Bq ? `Échange : ${nomCourt(P1.nom)} ↔ ${nomCourt(Bq.nom)}` : `${nomCourt(P1.nom)} → salle ${salle(b.salleId).num}, place ${seat + 1}`); garderScroll();
 }
 // ----- Menu d'une place (onglet Plans de classe) : ajouter, échanger, déplacer, absent -----
@@ -2589,7 +2589,7 @@ function edtChoix(k, seat, i) {
     delete (EP.abs || {})[pj + o.c];
     Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + o.c)).forEach(x => delete EP.siege[x]);
     EP.salle[pj + o.c] = g.salleId; EP.siege[pj + g.salleId + '|' + o.c] = seat;
-    X.edtG = null; modifie(); msg(`Étudiant rétabli et placé : salle ${salle(g.salleId).num}, place ${seat + 1}`); garderScroll();
+    X.edtG = null; srcPlan('edt'); modifie(); msg(`Étudiant rétabli et placé : salle ${salle(g.salleId).num}, place ${seat + 1}`); garderScroll();
   }
 }
 // absent sur une seule demi-journée (onglet Plans de classe) : sa place est libérée ce jour-là uniquement
@@ -2600,9 +2600,9 @@ function edtAbsJour(k, seat) {
   const EP = edtPl(), pj = pjDe(g), c = cleE(P, P);
   EP.abs[pj + c] = true; delete EP.salle[pj + c];
   Object.keys(EP.siege).filter(x => x.startsWith(pj) && x.endsWith('|' + c)).forEach(x => delete EP.siege[x]);
-  X.edtG = null; modifie(); msg(`${nomCourt(P.nom)} noté absent ${libJour(g.jour)} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} : place ${seat + 1} libérée.`); garderScroll();
+  X.edtG = null; srcPlan('edt'); modifie(); msg(`${nomCourt(P.nom)} noté absent ${libJour(g.jour)} ${demiG(g) === 'matin' ? 'matin' : 'après-midi'} : place ${seat + 1} libérée.`); garderScroll();
 }
-function edtAbsRet(key) { const EP = edtPl(); delete EP.abs[key]; X.edtG = null; modifie(); msg('Étudiant rétabli sur la demi-journée.'); garderScroll(); }
+function edtAbsRet(key) { const EP = edtPl(); delete EP.abs[key]; X.edtG = null; srcPlan('edt'); modifie(); msg('Étudiant rétabli sur la demi-journée.'); garderScroll(); }
 // remet une salle (jour + demi-journée) dans l'état calculé depuis l'emploi du temps : ses déplacements manuels sont annulés
 function edtReinitSalle(k) {
   const g = grpSrc()[k]; if (!g || !X.ecriture) return;
@@ -2614,7 +2614,7 @@ function edtReinitSalle(k) {
   const cles = new Set([].concat(g.places || [], g.restants || [], o ? (o.places || []).concat(o.restants || []) : []).map(p => cleE(p, p)));
   Object.keys(EP.siege).filter(x => x.startsWith(pj + g.salleId + '|') || (x.startsWith(pj) && cles.has(x.slice(x.indexOf('|', pj.length) + 1)))).forEach(x => delete EP.siege[x]);
   Object.keys(EP.salle).filter(x => x.startsWith(pj) && (cles.has(x.slice(pj.length)) || EP.salle[x] === g.salleId)).forEach(x => delete EP.salle[x]);
-  X.edtG = null; modifie(); msg(`${lab.charAt(0).toUpperCase() + lab.slice(1)} remise à zéro.`); garderScroll();
+  X.edtG = null; srcPlan('edt'); modifie(); msg(`${lab.charAt(0).toUpperCase() + lab.slice(1)} remise à zéro.`); garderScroll();
 }
 // surveillants de l'onglet Plans de classe = ceux de l'emploi du temps : on modifie directement les salles des épreuves concernées
 const edtSas = g => g.parts.map(p => { const e = S().epreuves.find(x => x.id === p.epId), sa = e && e.salles.find(x => x.id === g.salleId); return sa && { e, sa }; }).filter(Boolean);
@@ -2637,8 +2637,11 @@ function vPlansEDT() {
 
 /* ----- Plans par classe sur la semaine + étiquettes de table -----
    Source : plans de l'emploi du temps (modifiables) ou, si elle est appliquée, l'optimisation (lecture : on déplace dans son onglet). */
-const pcOptim = () => X.pcSrc === 'optim' && !!S().optim;
-const pcGroupes = () => pcOptim() ? S().optim.groupes : grpSrc();
+// S().planSrc : jeu de plans retenu pour les places par classe et les étiquettes = le dernier modifié (ou choisi)
+function srcPlan(v) { S().planSrc = v; }
+const planSrc = () => { if (!S().optim) return 'edt'; const E = S().edtPl || {}; return S().planSrc || (Object.keys(E.salle || {}).length || Object.keys(E.siege || {}).length || Object.keys(E.abs || {}).length ? 'edt' : 'optim'); };
+const pcOptim = () => planSrc() === 'optim';
+const pcGroupes = () => pcOptim() ? S().optim.groupes : vueEDT() ? grpSrc() : groupesEDT();
 const pcA = (g, c) => (g.places || []).concat(g.restants || []).some(p => p.classe === c);
 const pcClasses = () => S().classes.map(c => c.classe).filter(c => S().epreuves.some(e => e.classe === c && !estOral(e) && e.salles.length));
 const pcCle = (j, d) => j + '|' + d + '|';
@@ -2724,7 +2727,7 @@ function pcMemePlaces() {
     Object.keys(EP.siege).filter(y => y.startsWith(x.cle)).forEach(y => delete EP.siege[y]);
     Object.keys(pos).forEach(k => { EP.salle[x.cle + k] = pos[k].salle; EP.siege[x.cle + pos[k].salle + '|' + k] = pos[k].s; });
   });
-  X.edtG = null; modifie(); garderScroll();
+  X.edtG = null; srcPlan('edt'); modifie(); garderScroll();
   msg(`Places reprises : ${ok}${non ? ` · ${non} non reprise(s), la salle n’est pas utilisée ce jour-là` : ''}${touches.size ? ` · ${touches.size} étudiant(s) d’une autre classe déplacé(s)` : ''}. Pensez à enregistrer.`, !non);
 }
 // PDF de la classe : récapitulatif des places puis un plan par demi-journée et par salle
@@ -2801,20 +2804,43 @@ function burEtiquettes() {
     out.push(...L); });
   return out.sort((a, b) => a.pose - b.pose || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || String(a.salleId).localeCompare(String(b.salleId)) || a.s - b.s);
 }
+// Suivi de l'impression : S().burImp = { date, L: ['salle|place|empreinte'] } → étiquettes modifiées depuis, places à décoller
+function burCle(z) { const t = JSON.stringify([salle(z.salleId).num, z.s, ['matin', 'aprem'].map(d => z[d] ? [z[d].nom, z[d].classe, z[d].cr.map(c => [dateJour(c.jour), c.jour, c.eps.map(e => [e.matiere, e.debut, e.fin])])] : 0)]);
+  let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return z.salleId + '|' + z.s + '|' + h.toString(36); }
+function burSuivi(L) {
+  const I = S().burImp; if (!I || !Array.isArray(I.L)) return null;
+  const imp = new Set(I.L), act = new Set(L.map(burCle)), pl = k => k.slice(0, k.lastIndexOf('|')), neuves = L.filter(z => !imp.has(burCle(z))), reste = {};
+  // étiquettes imprimées devenues inutiles et non recouvertes par une nouvelle à la même place
+  I.L.filter(k => !act.has(k)).forEach(k => { reste[pl(k)] = (reste[pl(k)] || 0) + 1; }); neuves.forEach(z => { const k = z.salleId + '|' + z.s; if (reste[k]) reste[k]--; });
+  const vides = Object.keys(reste).filter(k => reste[k] > 0).map(p => { const i = p.lastIndexOf('|'); return { salleId: p.slice(0, i), s: +p.slice(i + 1) }; });
+  return { date: I.date, neuves, vides };
+}
+function burMarquer(L) { if (!X.ecriture) return; const libre = !X.dirty; S().burImp = { date: new Date().toISOString(), L: L.map(burCle) }; modifie(); garderScroll(); if (libre && X.id) enregistrer(); }
+const quandImp = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR') + ' à ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+const videsTxt = V => { const M = {}; V.forEach(v => (M[salle(v.salleId).num] = M[salle(v.salleId).num] || []).push(v.s + 1)); return Object.keys(M).map(n => 'salle ' + n + ', place' + (M[n].length > 1 ? 's ' : ' ') + M[n].sort((a, b) => a - b).join(', ')).join(' ; '); };
+// Rappel affiché avec les plans (emploi du temps et optimisation)
+function vBurRappel() {
+  if (!S().burImp) return ''; const Q = burSuivi(burEtiquettes()); if (!Q || !(Q.neuves.length + Q.vides.length)) return '';
+  return `<div class="ex-warn" style="margin-bottom:12px">🏷️ Les plans ont changé depuis l’impression des étiquettes : <b>${Q.neuves.length} à réimprimer</b>${Q.vides.length ? `, ${Q.vides.length} à décoller` : ''}. <button class="ex-b sm" onclick="EXSIM.burVoir()">Voir les étiquettes</button></div>`;
+}
+function burVoir() { X.planMode = 'classe'; if (!vueEDT()) onglet('plans'); else rendreCorps(); setTimeout(() => { const e = $('exBur'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
 // Répartition sur les planches : une salle (et un jour de pose) commence une nouvelle planche, ou à la suite
-function burPlanches(L) {
+function burPlanches(L, suite) {
   const P = []; let c = null, kc = '';
-  L.forEach(z => { const k = z.pose + '|' + z.salleId; if (!c || c.length >= BUR.n || (X.burSuite !== true && k !== kc)) P.push(c = []); kc = k; c.push(z); });
+  L.forEach(z => { const k = z.pose + '|' + z.salleId; if (!c || c.length >= BUR.n || (!suite && X.burSuite !== true && k !== kc)) P.push(c = []); kc = k; c.push(z); });
   return P;
 }
 const burSans = () => { const vu = new Set(); pcGroupes().forEach(g => (g.restants || []).forEach(p => vu.add(cleE(p, p)))); return vu.size; };
 function vBureaux() {
   const L = burEtiquettes(), P = burPlanches(L), R = burReg(), sem = X.burMode !== 'jour', deux = L.filter(z => z.matin && z.aprem && z.matin.cle !== z.aprem.cle).length, sans = burSans(), poses = [...new Set(L.map(z => z.pose))];
+  const Q = burSuivi(L), nq = Q ? Q.neuves.length : 0;
   const puce = (c, t) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:${c}"></span>${t}</span>`;
   return `<div class="ex-card" id="exBur" style="border-color:#F26522"><h3>🏷️ Étiquettes de bureau — toutes les classes</h3>
     <p class="text-sm" style="margin:0 0 10px;line-height:1.6">Papier TownStix A4-24 (3 × 8). Une étiquette par place : ${puce(BCOL.matin, 'l’étudiant du <b>matin</b> en bleu')} et ${puce(BCOL.aprem, 'celui de l’<b>après-midi</b> en orange')}, sur la même étiquette s’ils partagent la place.</p>
     <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${L.length}</b>&nbsp;étiquettes</span><span class="ex-chip" style="margin:0"><b>${P.length}</b>&nbsp;planches</span><span class="ex-chip" style="margin:0"><b>${deux}</b>&nbsp;à deux étudiants</span><span class="ex-chip" style="margin:0"><b>${poses.length}</b>&nbsp;pose(s) : ${poses.map(j => esc(libJour(j))).join(', ')}</span></div>
     ${sans ? `<div class="ex-warn" style="margin-bottom:12px">⚠ ${sans} étudiant(s) sans place : ils n’ont pas d’étiquette.</div>` : ''}
+    <p class="text-xs text-gray-500" style="margin:0 0 10px">Les étiquettes suivent les plans en temps réel${S().optim ? ` — plans utilisés : <b>${pcOptim() ? 'après optimisation' : 'emploi du temps'}</b> (les derniers modifiés)` : ''}.</p>
+    ${Q ? nq || Q.vides.length ? `<div class="ex-warn" style="margin-bottom:12px"><b>Plans modifiés depuis l’impression du ${esc(quandImp(Q.date))}.</b><br>${nq ? `${nq} étiquette(s) à réimprimer et à coller par-dessus l’ancienne. <button class="ex-b sm ora" onclick="EXSIM.burPdf(true)">🏷️ Imprimer seulement les étiquettes modifiées (${nq})</button>` : ''}${Q.vides.length ? `<br>Étiquette devenue inutile, à décoller ou à ne pas coller : ${esc(videsTxt(Q.vides))}.${nq ? '' : ' <button class="ex-b sm" onclick="EXSIM.burFait()">✓ C’est fait</button>'}` : ''}</div>` : `<p class="text-xs" style="margin:0 0 10px;color:#047857;font-weight:700">✓ À jour avec l’impression du ${esc(quandImp(Q.date))}</p>` : ''}
     <div class="flex gap-2 flex-wrap items-center"><select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('burMode',this.value,1)"><option value="semaine" ${sem ? 'selected' : ''}>Pour la semaine (le moins d’étiquettes)</option><option value="jour" ${sem ? '' : 'selected'}>Jour par jour (à recoller chaque jour)</option></select>
       <label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.burSuite ? '' : 'checked'} onchange="EXSIM.pcOpt('burSuite',!this.checked,1)"> Nouvelle planche à chaque salle</label></div>
     <div class="flex gap-2 flex-wrap items-center mt-3"><button class="ex-b ora" onclick="EXSIM.burPdf()">🏷️ Étiquettes (PDF)</button><button class="ex-b" onclick="EXSIM.burPose()">🗺️ Feuille de pose (PDF)</button><button class="ex-b" onclick="EXSIM.burTest()">🎯 Page de test</button></div>
@@ -2823,10 +2849,10 @@ function vBureaux() {
     <p class="text-xs text-gray-500 mt-2">Imprimez à 100 % (« Taille réelle »). Les étiquettes suivent le jour de pose, la salle puis le numéro de place : il suffit de les décoller de gauche à droite, ligne par ligne.</p></div>`;
 }
 const burXY = (n, R) => ({ x: (n % 3) * BUR.w + R.dx, y: (297 - R.h * BUR.nl) / 2 + Math.floor(n / 3) * R.h + R.dy });
-async function burPdf() {
-  const L = burEtiquettes(); if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
+async function burPdf(modif) {
+  const T = burEtiquettes(), Q0 = modif === true && burSuivi(T), L = Q0 ? Q0.neuves : T; if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
   try {
-    msg('Préparation des étiquettes…'); const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc), R = burReg(), P = burPlanches(L), pt = 0.3528;
+    msg('Préparation des étiquettes…'); const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc), R = burReg(), P = burPlanches(L, !!Q0), pt = 0.3528;
     const tx = v => F === 'PJS' ? String(v || '').replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u2026]/g, '') : pdfT(v);
     const ecrit = (v, x, y, larg, t, gras, coul, min) => { v = tx(v); doc.setFont(F, gras ? 'bold' : 'normal'); let q = t; doc.setFontSize(q); while (q > (min || 5) && doc.getTextWidth(v) > larg) doc.setFontSize(q -= 0.25);
       while (v.length > 4 && doc.getTextWidth(v) > larg) v = v.replace(/…?$/, '').slice(0, -1) + (F === 'PJS' ? '…' : ''); doc.setTextColor(...coul); doc.text(v, x, y); return q; };
@@ -2853,7 +2879,7 @@ async function burPdf() {
         else { ecrit(lg, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.2, wt, 15, true, noir, 7); ecrit(pre, px, yb + 17.4, wt, 11.5, false, noir, 7); ecrit(b.q.classe, px, yb + 22.4, wt, 9, true, RGB(b.c));
           const D = cr.length === 1 ? [quand(cr)] : doc.setFont(F, 'normal') && doc.setFontSize(6.2) && doc.splitTextToSize(tx(quand(cr)), wt); D.slice(0, 2).forEach((v, k) => ecrit(D.length > 2 && k === 1 ? v + ' …' : v, px, yb + 26.2 + k * 2.8, wt, cr.length === 1 ? 7 : 6.2, false, gris, 4.6)); } });
     }); });
-    doc.save(nomFichier('étiquettes de bureau', 'pdf')); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓`);
+    doc.save(nomFichier(Q0 ? 'étiquettes modifiées' : 'étiquettes de bureau', 'pdf')); burMarquer(T); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓${Q0 && Q0.vides.length ? ' — à décoller aussi : ' + videsTxt(Q0.vides) : ''}`);
   } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }
 }
 // Page de test (papier ordinaire) : à superposer à une planche, devant une fenêtre
@@ -2960,7 +2986,7 @@ function gSurvCren(k, sid, i, v) { const g = grpSrc()[k]; if (!g) return; const 
   g.cren = g.cren || {}; if (h2m(c[0]) === z[0] && h2m(c[1]) === z[1]) delete g.cren[sid]; else g.cren[sid] = c; majSurvG(g); }
 function plansTous(R) {
   const appl = !!S().optim, edt = vueEDT();
-  let html = vNonRep(vueEDT() ? null : R, R.groupes) + vComparaison() + `<div class="flex items-center gap-2 flex-wrap mb-2"><p class="text-xs text-gray-500" style="flex:1">${edt ? 'Plans selon l’emploi du temps' : appl ? 'Plans de l’optimisation appliquée' : '<b>Proposition non appliquée</b> — plans indicatifs, recalculés si vous changez une salle ou figez une classe'} : chaque bureau affiche le nom et la classe de chaque étudiant${R.params && R.params.binome ? ' (bureaux de 2 : une épreuve à gauche, l’autre à droite)' : ''}.</p>
+  let html = (edt ? vBurRappel() : '') + vNonRep(vueEDT() ? null : R, R.groupes) + vComparaison() + `<div class="flex items-center gap-2 flex-wrap mb-2"><p class="text-xs text-gray-500" style="flex:1">${edt ? 'Plans selon l’emploi du temps' : appl ? 'Plans de l’optimisation appliquée' : '<b>Proposition non appliquée</b> — plans indicatifs, recalculés si vous changez une salle ou figez une classe'} : chaque bureau affiche le nom et la classe de chaque étudiant${R.params && R.params.binome ? ' (bureaux de 2 : une épreuve à gauche, l’autre à droite)' : ''}.</p>
     <button class="ex-b sm ora" onclick="EXSIM.pdfPlans()">⬇ Tous les plans (PDF)</button><button class="ex-b sm ora" onclick="EXSIM.pdfEmargEpreuves()" title="Une feuille par jour, par salle et par épreuve">✍ Toutes les feuilles d'émargement (PDF)</button></div>`, jour = -1;
   let dm = '';
   const btnM = (j, d) => X.ecriture && !edt && R.groupes.some(h => h.jour !== j && demiG(h) === d) ? `<button class="ex-b sm vio" style="margin-left:8px;text-transform:none;letter-spacing:0" title="Chaque étudiant reprend la même salle et la même place les autres ${d === 'matin' ? 'matins' : 'après-midi'} où il a un écrit" onclick="EXSIM.appliquerModele(${j},'${d}')">📋 Plan type : appliquer à tous les ${d === 'matin' ? 'matins' : 'après-midi'}</button>` : '';
@@ -3448,5 +3474,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleJour, roleOter, roleDefSet, roleDefDel, roleDefAdd, bkRoleSet: i => { X.bkRole = (rolesCat()[i] || {}).nom; garderScroll(); }, _bkQuand: (k, v) => { X[k] = v; }, _rdOuv: (v, f) => { X.rdOuv = v; if (f) { garderScroll(); const c = $('exRdNom'); if (c) c.focus(); } }, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { X.pcSrc = v; X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { srcPlan(v); if (X.ecriture) modifie(); X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burVoir, burFait: () => burMarquer(burEtiquettes()), burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();

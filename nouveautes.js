@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-9b', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes toujours à jour',
+    points: [
+      'Les étiquettes de bureau suivent les derniers plans modifiés, dans « Plans de classe » comme dans « Optimisation & plans ».',
+      'Après une impression, l\'application signale les étiquettes qui ont changé, permet de n\'imprimer que celles-là et indique celles à décoller.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-9', date: '29/12/2026', titre: 'Simulations d\'examens : missions annexes des surveillants',
     points: [
       'Vue globale › « Backup et missions annexes » : affectez une personne à une autre mission (Salon de l\'étudiant, accueil…) un jour précis, le matin, l\'après-midi ou la journée.',

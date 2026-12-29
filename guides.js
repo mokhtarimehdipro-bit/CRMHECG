@@ -248,7 +248,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
-  version: '1.8', date: '29/12/2026',
+  version: '1.9', date: '29/12/2026',
   resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
@@ -266,7 +266,7 @@ window.HECG_GUIDES = [
       'Cliquez sur une place pour échanger ou déplacer l\'étudiant, ou faites-le glisser sur un plan. Le signe 🚫 le note absent sur la demi-journée ; « 🚫 Semaine » le retire de toute la semaine.',
       '« Appliquer à toute la semaine » reprend les places d\'une demi-journée sur les autres, quand la même salle est utilisée.',
       '« Étiquettes de bureau — toutes les classes » (papier TownStix A4-24) : imprimez d\'abord la page de test sur papier ordinaire et comparez-la à une planche, puis les étiquettes à 100 %. La feuille de pose donne l\'ordre de collage, salle par salle.',
-      'Faites ces impressions une fois les places définitives : tout déplacement change les étiquettes.'] },
+      'Si vous modifiez un plan après l\'impression, un message le signale : « Imprimer seulement les étiquettes modifiées » évite de tout refaire.'] },
     { t: 'Simulations d\'examens : surveillants et backup', l: [
       'Ouvrez Salles & Simulations › Simulations, puis l\'onglet « Vue globale » d\'une simulation.',
       '« Surveillants × jours » : l\'emploi du temps à la semaine de chaque surveillant. La liste déroulante permet de n\'en afficher (et exporter) qu\'un seul.',
@@ -282,7 +282,7 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.8', date: '29/12/2026', changements: ['Simulations d\'examens : missions annexes par jour, avec une liste de missions personnalisable.'] },{ version: '1.7', date: '29/12/2026', changements: ['Simulations d\'examens : étiquettes de bureau (matin et après-midi) et feuille de pose.', 'Personnel encadrant : classes et matières reprises des épreuves des simulations.'] },{ version: '1.6', date: '29/12/2026', changements: ['Simulations d\'examens : plans par classe sur la semaine et étiquettes de table.'] },{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.', 'Nouvelle présentation des PDF des surveillants, aux couleurs choisies.'] },
+  historique: [{ version: '1.9', date: '29/12/2026', changements: ['Simulations d\'examens : étiquettes mises à jour avec les plans, réimpression des seules étiquettes modifiées.'] },{ version: '1.8', date: '29/12/2026', changements: ['Simulations d\'examens : missions annexes par jour, avec une liste de missions personnalisable.'] },{ version: '1.7', date: '29/12/2026', changements: ['Simulations d\'examens : étiquettes de bureau (matin et après-midi) et feuille de pose.', 'Personnel encadrant : classes et matières reprises des épreuves des simulations.'] },{ version: '1.6', date: '29/12/2026', changements: ['Simulations d\'examens : plans par classe sur la semaine et étiquettes de table.'] },{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.', 'Nouvelle présentation des PDF des surveillants, aux couleurs choisies.'] },
     { version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
     { version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },
