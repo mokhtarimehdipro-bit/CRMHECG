@@ -3,6 +3,9 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-5', date: '29/12/2026', titre: 'Simulations d\'examens : nouveaux PDF des surveillants',
+    points: ['Les PDF « Surveillants × jours » et « Semaine × surveillants » ont une nouvelle présentation, avec les couleurs choisies pour chaque surveillant.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-4', date: '29/12/2026', titre: 'Simulations d\'examens : rôles des surveillants',
     points: [
       'Onglet « Surveillants » : la nouvelle colonne « Rôles » permet de désigner un surveillant en backup ou de lui donner un autre rôle (responsable de session, accueil, sujets et copies, couloirs, tiers-temps, logistique ou rôle libre).',

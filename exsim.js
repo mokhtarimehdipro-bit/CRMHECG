@@ -1634,6 +1634,111 @@ function blocsSemaineSurv() {
       couleurs: rows.map(r => (r[0] === 'Backup' ? '#0891b2' : r[0] === 'Autres rôles' ? '#7c3aed' : '#F26522')), vide: 'Aucune surveillance sur cette demi-journée.' };
   });
 }
+/* ----- PDF des surveillants : cartes aux couleurs de l'écran, police du CRM (fonts/) ----- */
+let _polices = null;
+async function pdfPolice(doc) { // renvoie le nom de la police ; Helvetica si le fichier est introuvable
+  try {
+    if (!_polices) _polices = await Promise.all(['Medium', 'ExtraBold'].map(async n => {
+      const rep = await fetch('fonts/PlusJakartaSans-' + n + '.ttf'); if (!rep.ok) throw new Error('police ' + rep.status);
+      const o = new Uint8Array(await rep.arrayBuffer()); let b = ''; for (let k = 0; k < o.length; k += 8192) b += String.fromCharCode.apply(null, o.subarray(k, k + 8192)); return btoa(b); }));
+    ['normal', 'bold'].forEach((st, k) => { doc.addFileToVFS('PJS-' + st + '.ttf', _polices[k]); doc.addFont('PJS-' + st + '.ttf', 'PJS', st); });
+    return 'PJS';
+  } catch (e) { console.error(e); _polices = null; return 'helvetica'; }
+}
+const melange = (c, p) => RGB(c).map(x => Math.round(x * p + 255 * (1 - p)));          // couleur éclaircie
+const nb = (n, u, us) => n + ' ' + (n > 1 ? us || u + 's' : u);
+const fonce = c => { const L = RGB(c), l = (0.3 * L[0] + 0.59 * L[1] + 0.11 * L[2]) / 255, k = l > 0.45 ? 0.45 / l : 1; return L.map(x => Math.round(x * k)); };   // lisible sur fond clair
+async function pdfSurv(mode, titre) {
+  const { doc, lg } = await pdfNouveau(), F = await pdfPolice(doc), { R, P, J } = donneesSurv();
+  const tx = v => F === 'PJS' ? String(v == null ? '' : v).replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/g, '').trim() : pdfT(v);
+  const LAB = 25, GAP = 2, cw = (PW - 2 * MX - LAB - GAP * J.length) / J.length, BAS = PH - 16, xj = i => MX + LAB + GAP + i * (cw + GAP);
+  const NOIR = [15, 23, 42], GRIS = [100, 116, 139];
+  // Texte avec retour à la ligne ; renvoie la hauteur occupée (dess = false : mesure seulement)
+  const ecrire = (v, x, y, w, t, gras, coul, dess) => {
+    doc.setFont(F, gras ? 'bold' : 'normal'); doc.setFontSize(t); const L = doc.splitTextToSize(tx(v), w), h = t * 0.3528 * 1.28;
+    if (dess) { doc.setTextColor(...coul); L.forEach((l, k) => doc.text(l, x, y + h * k + t * 0.3528 * 0.98)); }
+    return L.length * h; };
+  const creneau = (c, x, y, w, z, dess) => { // un créneau de surveillance
+    const k = coulS(c.sid) || couleur(c.parts[0].classe), px = 3.2 * z, pt = 1.5 * z, li = d => { let yy = y + pt; const W = w - px - 1.6 * z;
+      yy += ecrire(m2h(c.a0) + ' – ' + m2h(c.a1), x + px, yy, W, 9.4 * z, true, NOIR, d);
+      yy += ecrire('Salle ' + salle(c.salleId).num + (c.relais ? ' · relais' : ''), x + px, yy, W, 8.2 * z, true, fonce(k), d);
+      yy += ecrire(partsC(c), x + px, yy, W, 8.2 * z, false, NOIR, d);
+      if (c.avec.length) yy += ecrire('avec ' + nomsSurv(c.avec), x + px, yy, W, 7 * z, false, GRIS, d);
+      if (c.pb) yy += ecrire('Conflit : ' + c.pb, x + px, yy, W, 7 * z, true, [185, 28, 28], d);
+      return yy + pt - y; }, h = li(false);
+    if (dess) { doc.setFillColor(...melange(k, 0.17)); doc.roundedRect(x, y, w, h, 1.3, 1.3, 'F'); doc.setFillColor(...RGB(k)); doc.roundedRect(x, y, 1.3, h, 0.6, 0.6, 'F');
+      if (c.pb) { doc.setDrawColor(220, 38, 38); doc.setLineWidth(0.4); doc.roundedRect(x, y, w, h, 1.3, 1.3, 'S'); } li(true); }
+    return h; };
+  const CARTES = {
+    creneau: (a, x, y, w, z, d) => creneau(a.c, x, y, w, z, d),
+    personne: (a, x, y, w, z, d) => { // toutes les surveillances d'une personne sur la demi-journée
+      const k = coulS(a.g.sid), m = 1.4 * z, faire = dd => { let yy = y + m; const e = k ? 3.6 * z : 0;
+        if (dd && k) { doc.setFillColor(...RGB(k)); doc.circle(x + m + 1.5 * z, yy + 2 * z, 1.15 * z, 'F'); }
+        yy += ecrire(a.g.nom, x + m + 0.6 + e, yy, w - 2 * m - 0.6 - e, 9.6 * z, true, k ? fonce(k) : NOIR, dd) + 0.7 * z;
+        a.g.L.forEach((c, n) => { yy += (n ? 1 * z : 0) + creneau(c, x + m, yy + (n ? 1 * z : 0), w - 2 * m, z, dd); });
+        return yy + m - y; }, h = faire(false);
+      if (d) { doc.setFillColor(...(k ? melange(k, 0.05) : [255, 255, 255])); doc.setDrawColor(...(k ? melange(k, 0.75) : [214, 223, 234])); doc.setLineWidth(0.35); doc.roundedRect(x, y, w, h, 1.8, 1.8, 'FD'); faire(true); }
+      return h; },
+    etiquette: (a, x, y, w, z, d) => { // backup, rôle ou alerte
+      const px = a.barre ? 3 * z : 2 * z, li = dd => { let yy = y + 1.1 * z; yy += ecrire(a.t, x + px, yy, w - px - 1.4 * z, 8.4 * z, true, a.texte, dd); if (a.s) yy += ecrire(a.s, x + px, yy, w - px - 1.4 * z, 7.2 * z, false, a.texte, dd); return yy + 1.1 * z - y; }, h = li(false);
+      if (d) { doc.setFillColor(...a.fond); doc.roundedRect(x, y, w, h, 1.3, 1.3, 'F'); if (a.barre) { doc.setFillColor(...RGB(a.barre)); doc.roundedRect(x, y, 1.3, h, 0.6, 0.6, 'F'); } li(true); }
+      return h; },
+    vide: (a, x, y, w, z, d) => { const h = 8.4 * z * 0.3528 * 1.28 + 2 * z; if (d) { doc.setFont(F, 'normal'); doc.setFontSize(8.4 * z); doc.setTextColor(160, 172, 189); doc.text(tx(a.t), x + w / 2, y + h * 0.68, { align: 'center' }); } return h; } };
+  const carte = (a, x, y, w, z, d) => CARTES[a.type](a, x, y, w, z, d);
+  const BK = { fond: [207, 243, 250], texte: [14, 90, 110] }, KO = { fond: [254, 226, 226], texte: [185, 28, 28] }, RO = { fond: [233, 226, 253], texte: [91, 33, 182] };
+  const etiqBk = (id, nom, j, k) => { const t = etatBackup(id, j, k, R); return Object.assign({ type: 'etiquette', t: nom, s: t.txt, barre: coulS(id) }, t.ok ? BK : KO); };
+  const lab = (t, coul, k) => { const z = zoneDemi(k); return { t, s: z[1] > z[0] ? m2h(z[0]) + ' – ' + m2h(z[1]) : '', coul }; };
+  // Pages : { tete(y) → y, rangs: [{ lab, cells: [[cartes]] }] }
+  let pages;
+  if (mode === 'js') {
+    const C = [].concat(...P.map(p => p.L.map(c => Object.assign({ nom: p.nom }, c))));
+    pages = DEMI.map((d, k) => {
+      const rangs = [{ lab: lab('Surveillance', k ? '#1A4E8A' : '#F26522', k), cells: J.map(j => parSurv(C.filter(c => c.jour === j && demiC(c) === k)).map(g => ({ type: 'personne', g }))
+        .concat(R.filter(r => !r.surv.length && r.jour === j && demiC(r) === k).map(r => ({ type: 'etiquette', t: 'Sans surveillant', s: m2h(r.a0) + ' – ' + m2h(r.a1) + ' · Salle ' + salle(r.salleId).num, barre: '#f59e0b', fond: [255, 243, 205], texte: [146, 64, 14] })))) }];
+      if (J.some(j => backupsDe(j, k).length)) rangs.push({ lab: { t: 'Backup', coul: '#0891b2' }, cells: J.map(j => backupsDe(j, k).map(b => etiqBk(b.id, b.nom, j, k))) });
+      if (J.some(j => rolesDemi(j, k).length)) rangs.push({ lab: { t: 'Autres rôles', coul: '#7c3aed' }, cells: J.map(j => rolesDemi(j, k).map(q => Object.assign({ type: 'etiquette', t: q.nom, s: q.role, barre: coulS(q.id) }, RO))) });
+      return { titre: d, coul: k ? '#1A4E8A' : '#F26522', infos: [nb(new Set(C.filter(c => demiC(c) === k).map(c => c.sid)).size, 'surveillant'), k ? 'à partir de 12 h' : 'avant 12 h'], rangs }; });
+  } else {
+    pages = P.filter(p => X.svFiltre ? p.id === X.svFiltre : p.L.length || p.bk.length || p.ro.length).map(p => { const v = surv(p.id);
+      return { titre: p.nom, avatar: true, coul: coulS(p.id) || '#1A4E8A', infos: [H1(dureeSurv(p.L)) + ' de surveillance', nb(p.L.length, 'créneau', 'créneaux')].concat(p.bk.length ? [nb(p.bk.length, 'demi-journée') + ' en backup'] : [], v ? rolesPersonne(p.id).filter(x => x.role !== 'Backup').map(x => x.role) : []),
+        rangs: DEMI.map((d, k) => ({ lab: lab(d, k ? '#1A4E8A' : '#F26522', k), cells: J.map(j => {
+          const L = p.L.filter(c => c.jour === j && demiC(c) === k).map(c => ({ type: 'creneau', c })), pl = v && v.dispo && v.dispo[String(j)];
+          if (p.bk.some(b => b.jour === j && b.demi === k)) L.push(Object.assign(etiqBk(p.id, 'Backup', j, k), { barre: '#0891b2' }));
+          rolesDe(p.id, j, k).forEach(q => L.push(Object.assign({ type: 'etiquette', t: q, barre: '#7c3aed' }, RO)));
+          return L.length ? L : [{ type: 'vide', t: pl && !interZ([zoneDemi(k)], pl.map(x => [h2m(x[0]), h2m(x[1])])).length ? 'indisponible' : '—' }]; }) })) }; });
+  }
+  const PAD = 1.6, ESP = z => 1.3 * z;
+  const hCell = (L, z) => L.reduce((t, a, n) => t + (n ? ESP(z) : 0) + carte(a, 0, 0, cw - 2 * PAD, z, false), 0) + 2 * PAD;
+  const hMin = (r, z) => Math.max(15, ...r.cells.map(L => hCell(L, z)));
+  const entete = pg => { // titre de la page, pastilles et jours ; renvoie le y du tableau
+    let x = MX, y = TOP - 1; const k = RGB(pg.coul);
+    if (pg.avatar) { doc.setFillColor(...k); doc.circle(MX + 5, y + 3.4, 5, 'F'); doc.setFont(F, 'bold'); doc.setFontSize(10); doc.setTextColor(...(fonce(pg.coul).join() === k.join() ? [255, 255, 255] : NOIR)); doc.text(tx(pg.titre.split(/\s+/).map(m => m[0]).slice(0, 2).join('').toUpperCase()), MX + 5, y + 4.7, { align: 'center' }); x += 13; }
+    else { doc.setFillColor(...k); doc.roundedRect(MX, y, 2, 7, 1, 1, 'F'); x += 5; }
+    doc.setFont(F, 'bold'); doc.setFontSize(15); doc.setTextColor(...fonce(pg.coul)); doc.text(tx(pg.titre), x, y + 5.3); x += doc.getTextWidth(tx(pg.titre)) + 5;
+    pg.infos.forEach(t => { doc.setFont(F, 'bold'); doc.setFontSize(8); const w = doc.getTextWidth(tx(t)) + 5; if (x + w > PW - MX) return; doc.setFillColor(...melange(pg.coul, 0.12)); doc.roundedRect(x, y + 0.7, w, 5.6, 2.8, 2.8, 'F'); doc.setTextColor(...fonce(pg.coul)); doc.text(tx(t), x + 2.5, y + 4.5); x += w + 2; });
+    y += 12;
+    J.forEach((j, n) => { doc.setFillColor(26, 78, 138); doc.roundedRect(xj(n), y, cw, 8, 1.8, 1.8, 'F'); doc.setFont(F, 'bold'); doc.setFontSize(9.5); doc.setTextColor(255); doc.text(tx(libJour(j)), xj(n) + cw / 2, y + 5.3, { align: 'center' }); });
+    return y + 8 + GAP; };
+  const DISPO = BAS - (TOP + 11 + 8 + GAP);
+  let premiere = true;
+  pages.forEach(pg => {
+    const total = z => pg.rangs.reduce((t, r) => t + hMin(r, z), 0) + GAP * (pg.rangs.length - 1);
+    let z = 0.8; for (let q = 1.2; q >= 0.62; q -= 0.04) if (total(q) <= DISPO) { z = q; break; }
+    if (!premiere) doc.addPage(); premiere = false; let y = entete(pg);
+    pg.rangs.forEach(r => { let reste = r.cells.map(L => L.slice()), suite = false;
+      do { // une rangée trop haute continue sur la page suivante, carte par carte : rien n'est coupé ni perdu
+        let place = BAS - y; const tient = L => { let h = 2 * PAD, n = 0; for (const a of L) { const q = carte(a, 0, 0, cw - 2 * PAD, z, false) + (n ? ESP(z) : 0); if (h + q > place && !(n === 0 && place > DISPO - 1)) break; h += q; n++; } return n; };
+        let N = reste.map(tient); if (place < 15 || (reste.some(L => L.length) && !N.some(Boolean))) { doc.addPage(); y = entete(pg); place = BAS - y; N = reste.map(tient); }
+        const ici = reste.map((L, n) => L.slice(0, N[n])), h = Math.max(15, ...ici.map(L => hCell(L, z)));
+        const c = r.lab.coul; doc.setFillColor(...melange(c, 0.14)); doc.roundedRect(MX, y, LAB, h, 1.8, 1.8, 'F'); doc.setFillColor(...RGB(c)); doc.roundedRect(MX, y, 1.6, h, 0.8, 0.8, 'F');
+        const hl = ecrire(r.lab.t, 0, 0, LAB - 4, 9, true, NOIR, false); ecrire(r.lab.t, MX + 3.2, y + 3, LAB - 4, 9, true, fonce(c), true);
+        if (r.lab.s || suite) ecrire(suite ? '(suite)' : r.lab.s, MX + 3.2, y + 3.4 + hl, LAB - 4, 7.2, false, GRIS, true);
+        ici.forEach((L, n) => { doc.setFillColor(247, 249, 252); doc.roundedRect(xj(n), y, cw, h, 1.8, 1.8, 'F'); let yy = y + PAD; L.forEach(a => { yy += carte(a, xj(n) + PAD, yy, cw - 2 * PAD, z, true) + ESP(z); }); });
+        reste = reste.map((L, n) => L.slice(N[n])); y += h + GAP; suite = true;
+      } while (reste.some(L => L.length)); });
+  });
+  pdfHabiller(doc, lg, mode === 'sj' ? 'Emplois du temps des surveillants' : 'Surveillants par jour', F, tx); doc.save(nomFichier(titre, 'pdf'));
+}
 async function exportSurv(mode, format) {
   const B = mode === 'sj' ? blocsSurvJours() : blocsSemaineSurv(), qui = mode === 'sj' && X.svFiltre && B[0] ? ' - ' + B[0].titre : '';
   const titre = (mode === 'sj' ? 'Emplois du temps des surveillants' : 'Surveillants par jour') + qui, nj = S().nbJours;
@@ -1645,14 +1750,8 @@ async function exportSurv(mode, format) {
       XS.writeFile(wb, nomFichier(titre, 'xlsx')); msg('Fichier Excel téléchargé ✓');
       return;
     }
-    const { doc, lg } = await pdfNouveau(), Jp = window.jspdf.jsPDF, cw = (PW - 2 * MX - 27) / nj;
-    const dessiner = (D, b, fs) => { pdfSection(D, TOP + 4, b, { rowPageBreak: 'avoid', didParseCell: d => { const f = d.section === 'body' && b.fonds && b.fonds[d.row.index] && b.fonds[d.row.index][d.column.index]; if (f) d.cell.styles.fillColor = RGB(f); }, styles: { font: 'helvetica', fontSize: fs, cellPadding: Math.max(0.6, fs * 0.22), lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
-      columnStyles: Object.assign({ 0: { cellWidth: 27, fontStyle: 'bold' } }, ...Array.from({ length: nj }, (_, i) => ({ [i + 1]: { cellWidth: cw } }))) }); return D.getNumberOfPages(); };
-    B.forEach((b, i) => { // une page par surveillant (sj) ou par demi-journée (js) : police réduite si besoin, sinon suite sur la page suivante
-      let fs = 5; for (let f = 10; f >= 5; f -= 0.5) if (dessiner(new Jp({ orientation: 'landscape', unit: 'mm', format: 'a4' }), b, f) === 1) { fs = f; break; }
-      if (i) doc.addPage(); dessiner(doc, b, fs);
-    });
-    pdfHabiller(doc, lg, titre); doc.save(nomFichier(titre, 'pdf')); msg('PDF téléchargé ✓' + (mode === 'sj' ? ' — une page par surveillant' : ' — matin / après-midi'));
+    await pdfSurv(mode, titre);
+    msg('PDF téléchargé ✓' + (mode === 'sj' ? ' — une page par surveillant' : ' — matin / après-midi'));
   } catch (e) { msg('Export impossible : ' + e.message, false); }
 }
 function vGlobale() {
@@ -2838,18 +2937,18 @@ async function pdfNouveau() {
   const J = await libPdf(), lg = await logo();
   return { doc: new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), lg };
 }
-function pdfHabiller(doc, lg, titre) {
+function pdfHabiller(doc, lg, titre, F = 'helvetica', tx = pdfT) {
   const n = doc.getNumberOfPages(), edite = new Date().toLocaleDateString('fr-FR');
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     let x = MX;
     if (lg) { const h = 17, w = h / lg.r; doc.addImage(lg.url, 'PNG', MX, 6, w, h, 'logoHECG'); x = MX + w + 6; }
-    else { doc.setFont('helvetica', 'bold'); doc.setFontSize(22); doc.setTextColor(26, 78, 138); doc.text('HECG', MX, 18); doc.setFillColor(242, 101, 34); doc.circle(MX + 27.5, 16.6, 1.7, 'F'); x = MX + 35; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(26, 78, 138); doc.text(pdfT(titre), x, 14);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(100, 116, 139); doc.text(pdfT((S().titre || '') + '  ·  ' + semaineTxt()), x, 20.5);
+    else { doc.setFont(F, 'bold'); doc.setFontSize(22); doc.setTextColor(26, 78, 138); doc.text('HECG', MX, 18); doc.setFillColor(242, 101, 34); doc.circle(MX + 27.5, 16.6, 1.7, 'F'); x = MX + 35; }
+    doc.setFont(F, 'bold'); doc.setFontSize(16); doc.setTextColor(26, 78, 138); doc.text(tx(titre), x, 14);
+    doc.setFont(F, 'normal'); doc.setFontSize(9.5); doc.setTextColor(100, 116, 139); doc.text(tx((S().titre || '') + '  ·  ' + semaineTxt()), x, 20.5);
     doc.setFillColor(26, 78, 138); doc.rect(0, 27, PW, 1.3, 'F'); doc.setFillColor(242, 101, 34); doc.rect(0, 28.3, PW * 0.32, 1.3, 'F');
     doc.setDrawColor(227, 234, 243); doc.setLineWidth(0.3); doc.line(MX, PH - 12, PW - MX, PH - 12);
-    doc.setFontSize(8); doc.setTextColor(125, 138, 156); doc.text(pdfT('HECG  ·  hecg.fr  ·  édité le ' + edite), MX, PH - 6.5);
+    doc.setFontSize(8); doc.setTextColor(125, 138, 156); doc.text(tx('HECG  ·  hecg.fr  ·  édité le ' + edite), MX, PH - 6.5);
     doc.text(`Page ${i} / ${n}`, PW - MX, PH - 6.5, { align: 'right' });
   }
 }

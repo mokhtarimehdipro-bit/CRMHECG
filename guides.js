@@ -275,7 +275,7 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.'] },
+  historique: [{ version: '1.5', date: '29/12/2026', changements: ['Simulations d\'examens : rôles des surveillants (backup et autres rôles) dans l\'onglet Surveillants.', 'Personnel encadrant : filtre par classe.', 'Nouvelle présentation des PDF des surveillants, aux couleurs choisies.'] },
     { version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
     { version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },
