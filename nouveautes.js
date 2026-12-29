@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-29-3', date: '29/12/2026', titre: 'Simulations d\'examens : une couleur par surveillant',
+    points: [
+      'Vue globale › « Surveillants × jours » et « Semaine × surveillants » : choisissez la couleur de chaque surveillant, ou attribuez-les automatiquement. Elle vaut pour toute la semaine, la chronologie et les exports Excel et PDF.',
+      '« Semaine × surveillants » : les surveillances d\'une même demi-journée sont regroupées par surveillant, puis par heure.'],
+    guides: ['vie-scolaire'] },
   { id: '2026-12-29-2', date: '29/12/2026', titre: 'Mise à jour de sécurité importante',
     points: [
       'Ordinateur partagé : les données consultées par une personne sont effacées dès qu\'une autre se connecte. Pensez à cliquer sur « Déconnexion ».',

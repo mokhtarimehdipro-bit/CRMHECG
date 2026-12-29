@@ -1460,30 +1460,52 @@ function donneesSurv() {
   if (X.svFiltre && !P.some(p => p.id === X.svFiltre)) X.svFiltre = '';
   return { R, P, J: Array.from({ length: S().nbJours }, (_, j) => j) };
 }
-function carteC(c, tete) {
-  const k = couleur(c.parts[0].classe);
-  return `<div onclick="EXSIM.editer('${esc(c.parts[0].epId)}')" title="${esc((c.pb ? '⛔ ' + c.pb + '\n' : '') + 'Cliquer pour ouvrir l’épreuve')}" style="cursor:pointer;margin-bottom:4px;padding:5px 7px;border-radius:8px;background:${k}1a;border-left:3px solid ${k};${c.pb ? 'outline:2px solid #dc2626;' : ''}font-size:12px;line-height:1.35">${tete ? `<b>${esc(tete)}</b><br>` : ''}<b>${esc(heureC(c))}</b> · Salle ${esc(salle(c.salleId).num)}<br>${esc(partsC(c))}${c.avec.length && !tete ? `<br><span style="opacity:.7">avec ${esc(nomsSurv(c.avec))}</span>` : ''}${c.pb ? `<div style="font-size:10.5px;font-weight:700;color:#b91c1c">⛔ ${esc(c.pb)}</div>` : ''}</div>`;
+/* ----- couleur par surveillant : s.coulSurv = { idSurv: '#rrggbb' }, valable toute la semaine et dans les exports ----- */
+const PALETTE_SURV = COUL.concat(['#65a30d', '#c026d3', '#0284c7', '#e11d48', '#7c3aed', '#ca8a04', '#0d9488', '#475569']);
+const coulS = id => { const c = S().coulSurv && S().coulSurv[id]; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : ''; };
+const teinte = c => '#' + RGB(c).map(x => Math.round(x * 0.18 + 255 * 0.82).toString(16).padStart(2, '0')).join('');   // fond clair pour les exports
+function svCoul(id, v) { if (!X.ecriture) return; const m = S().coulSurv = S().coulSurv || {}; if (v) m[id] = v; else delete m[id]; modifie(); garderScroll(); }
+function svCoulAuto() { // une couleur différente à chaque personne qui n'en a pas encore
+  if (!X.ecriture) return; const m = S().coulSurv = S().coulSurv || {}, P = personnesSurv(); let n = 0;
+  P.filter(p => !coulS(p.id)).forEach(p => { const pris = P.map(x => coulS(x.id)); m[p.id] = PALETTE_SURV.find(c => !pris.includes(c)) || PALETTE_SURV[n % PALETTE_SURV.length]; n++; });
+  if (n) { modifie(); msg('Couleurs attribuées — pensez à enregistrer'); } garderScroll();
 }
-const puceBk = (txt, t) => `<span style="display:inline-block;margin:0 4px 4px 0;padding:3px 8px;border-radius:8px;font-size:11.5px;font-weight:700;background:${t.ok ? '#ecfeff' : '#fee2e2'};color:${t.ok ? '#0e7490' : '#b91c1c'}">🛟 ${esc(txt)}${t.txt ? ` <span style="font-weight:600">(${esc(t.txt)})</span>` : ''}</span>`;
+function svCoulVider() { if (!X.ecriture || !confirm('Retirer toutes les couleurs des surveillants ?')) return; S().coulSurv = {}; modifie(); garderScroll(); }
+function vCouleurs() {
+  const P = personnesSurv(), L = X.ecriture ? P : P.filter(p => coulS(p.id)); if (!L.length) return '';
+  return `<div class="ex-card" style="padding:14px 18px;margin-bottom:14px"><div class="flex gap-2 flex-wrap items-center"><span class="text-xs font-black uppercase text-gray-400">🎨 Couleurs</span>${L.map(p => { const c = coulS(p.id);
+      return `<span class="ex-chip" style="margin:0;${c ? `background:${c}26;box-shadow:inset 0 0 0 1px ${c}` : ''}">${X.ecriture ? `<input type="color" list="exPalSurv" value="${c || '#cbd5e1'}" title="Choisir la couleur de ${esc(p.nom)}" onchange="EXSIM.svCoul('${esc(p.id)}',this.value)" style="width:22px;height:22px;padding:0;border:0;background:none;cursor:pointer">` : `<span class="ex-dot" style="background:${c}"></span>`}${esc(p.nom)}${c && X.ecriture ? `<button title="Retirer la couleur" onclick="EXSIM.svCoul('${esc(p.id)}','')">×</button>` : ''}</span>`; }).join('')}
+      ${X.ecriture ? `<button class="ex-b sm" onclick="EXSIM.svCoulAuto()">Attribuer automatiquement</button>${Object.keys(S().coulSurv || {}).length ? '<button class="ex-b sm" onclick="EXSIM.svCoulVider()">Tout retirer</button>' : ''}<datalist id="exPalSurv">${PALETTE_SURV.map(c => `<option value="${c}">`).join('')}</datalist>` : ''}</div></div>`;
+}
+// Créneaux d'une demi-journée regroupés par surveillant (dans l'ordre de leur première surveillance), puis par heure
+function parSurv(L) {
+  const G = []; L.slice().sort((a, b) => a.a0 - b.a0).forEach(c => { let g = G.find(x => x.sid === c.sid); if (!g) G.push(g = { sid: c.sid, nom: c.nom, L: [] }); g.L.push(c); });
+  return G.sort((a, b) => a.L[0].a0 - b.L[0].a0 || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'));
+}
+function carteC(c) {
+  const k = coulS(c.sid) || couleur(c.parts[0].classe);
+  return `<div onclick="EXSIM.editer('${esc(c.parts[0].epId)}')" title="${esc((c.pb ? '⛔ ' + c.pb + '\n' : '') + 'Cliquer pour ouvrir l’épreuve')}" style="cursor:pointer;margin-bottom:4px;padding:5px 7px;border-radius:8px;background:${k}1a;border-left:3px solid ${k};${c.pb ? 'outline:2px solid #dc2626;' : ''}font-size:12px;line-height:1.35"><b>${esc(heureC(c))}</b> · Salle ${esc(salle(c.salleId).num)}<br>${esc(partsC(c))}${c.avec.length ? `<br><span style="opacity:.7">avec ${esc(nomsSurv(c.avec))}</span>` : ''}${c.pb ? `<div style="font-size:10.5px;font-weight:700;color:#b91c1c">⛔ ${esc(c.pb)}</div>` : ''}</div>`;
+}
+const puceBk = (txt, t, c) => `<span style="${c ? `box-shadow:inset 4px 0 0 ${c};padding-left:11px !important;` : ''}display:inline-block;margin:0 4px 4px 0;padding:3px 8px;border-radius:8px;font-size:11.5px;font-weight:700;background:${t.ok ? '#ecfeff' : '#fee2e2'};color:${t.ok ? '#0e7490' : '#b91c1c'}">🛟 ${esc(txt)}${t.txt ? ` <span style="font-weight:600">(${esc(t.txt)})</span>` : ''}</span>`;
 function vSurvJours() { // un emploi du temps à la semaine par surveillant
   const { R, P, J } = donneesSurv(), choisis = P.filter(p => !X.svFiltre || p.id === X.svFiltre);
   if (!P.length) return '<div class="ex-card">Aucun surveillant : ajoutez-en dans l’onglet Surveillants.</div>';
   const actifs = choisis.filter(p => X.svFiltre || p.L.length || p.bk.length), libresS = choisis.filter(p => !actifs.includes(p));
   const corps = actifs.map(p => { const v = surv(p.id);
-    return `<tr><td colspan="${J.length + 1}" style="background:#1A4E8A;color:#fff;font-weight:800;font-size:13px;padding:8px 12px">👁 ${esc(p.nom)} <span style="font-weight:600;opacity:.85">— ${H1(dureeSurv(p.L))} de surveillance · ${p.L.length} créneau(x)${p.bk.length ? ' · ' + p.bk.length + ' demi-journée(s) en backup' : ''}${p.seul ? ' · backup uniquement' : ''}</span></td></tr>` +
+    return `<tr><td colspan="${J.length + 1}" style="background:#1A4E8A;color:#fff;font-weight:800;font-size:13px;padding:8px 12px;${coulS(p.id) ? `border-left:10px solid ${coulS(p.id)}` : ''}">👁 ${esc(p.nom)} <span style="font-weight:600;opacity:.85">— ${H1(dureeSurv(p.L))} de surveillance · ${p.L.length} créneau(x)${p.bk.length ? ' · ' + p.bk.length + ' demi-journée(s) en backup' : ''}${p.seul ? ' · backup uniquement' : ''}</span></td></tr>` +
       DEMI.map((d, k) => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid #F26522">${d}</td>${J.map(j => {
         const L = p.L.filter(c => c.jour === j && demiC(c) === k), b = p.bk.some(x => x.jour === j && x.demi === k), pl = v && v.dispo && v.dispo[String(j)];
         const abs = !!pl && !interZ([zoneDemi(k)], pl.map(x => [h2m(x[0]), h2m(x[1])])).length;
-        return `<td style="vertical-align:top">${L.map(c => carteC(c)).join('')}${b ? puceBk('Backup', etatBackup(p.id, j, k, R)) : ''}${!L.length && !b ? `<span style="font-size:11.5px;color:#94a3b8">${abs ? 'indisponible' : '—'}</span>` : ''}</td>`; }).join('')}</tr>`).join(''); }).join('');
+        return `<td style="vertical-align:top">${L.map(c => carteC(c)).join('')}${b ? puceBk('Backup', etatBackup(p.id, j, k, R), coulS(p.id)) : ''}${!L.length && !b ? `<span style="font-size:11.5px;color:#94a3b8">${abs ? 'indisponible' : '—'}</span>` : ''}</td>`; }).join('')}</tr>`).join(''); }).join('');
   return `<div class="ex-card" style="overflow-x:auto">${corps ? `<table class="ex-tbl" style="min-width:${130 + J.length * 150}px"><thead><tr><th></th>${J.map(j => `<th style="min-width:140px;width:${Math.floor(90 / J.length)}%">${esc(libJour(j))}</th>`).join('')}</tr></thead><tbody>${corps}</tbody></table>` : '<p class="text-sm text-gray-400">Aucune surveillance affectée pour l’instant.</p>'}
     ${libresS.length ? `<p class="text-xs text-gray-500 mt-2"><b>Sans surveillance cette semaine :</b> ${libresS.map(p => esc(p.nom)).join(', ')}</p>` : ''}</div>`;
 }
 function vSemaineSurv() { // la semaine en colonnes : qui surveille, jour par jour
   const { R, P, J } = donneesSurv(), C = [].concat(...P.map(p => p.L.map(c => Object.assign({ nom: p.nom }, c))));
-  const tri = (a, b) => a.a0 - b.a0 || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr'), vides = R.filter(r => !r.surv.length);
-  const ligne = k => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid #F26522">${DEMI[k]}</td>${J.map(j => { const L = C.filter(c => c.jour === j && demiC(c) === k).sort(tri), V = vides.filter(r => r.jour === j && demiC(r) === k);
-      return `<td style="vertical-align:top">${L.map(c => carteC(c, c.nom)).join('')}${V.map(r => `<div style="margin-bottom:4px;padding:5px 7px;border-radius:8px;background:#fffbeb;border-left:3px solid #f59e0b;font-size:12px;line-height:1.35;color:#b45309"><b>⚠ Sans surveillant</b><br>${m2h(r.a0)} – ${m2h(r.a1)} · Salle ${esc(salle(r.salleId).num)}</div>`).join('')}${L.length || V.length ? '' : '<span style="color:#94a3b8">—</span>'}</td>`; }).join('')}</tr>
-    <tr style="background:#f0fdff"><td style="font-weight:800;white-space:nowrap;border-left:4px solid #0891b2;color:#0e7490">🛟 Backup</td>${J.map(j => `<td style="vertical-align:top">${backupsDe(j, k).map(b => puceBk(b.nom, etatBackup(b.id, j, k, R))).join('') || '<span style="color:#94a3b8">—</span>'}</td>`).join('')}</tr>`;
+  const vides = R.filter(r => !r.surv.length);
+  const ligne = k => `<tr><td style="font-weight:800;white-space:nowrap;border-left:4px solid #F26522">${DEMI[k]}</td>${J.map(j => { const L = C.filter(c => c.jour === j && demiC(c) === k), V = vides.filter(r => r.jour === j && demiC(r) === k);
+      return `<td style="vertical-align:top">${parSurv(L).map(g => { const c = coulS(g.sid); return `<div style="margin-bottom:8px;padding:6px 6px 2px;border-radius:10px;border:1px solid ${c || '#e2e8f0'};${c ? `background:${c}14` : ''}"><div style="font-size:12.5px;font-weight:800;margin:0 2px 5px">${c ? `<span class="ex-dot" style="display:inline-block;background:${c}"></span> ` : ''}${esc(g.nom)}${g.L.length > 1 ? ` <span style="font-weight:600;color:#64748b;font-size:11px">${g.L.length} surveillances</span>` : ''}</div>${g.L.map(x => carteC(x)).join('')}</div>`; }).join('')}${V.map(r => `<div style="margin-bottom:4px;padding:5px 7px;border-radius:8px;background:#fffbeb;border-left:3px solid #f59e0b;font-size:12px;line-height:1.35;color:#b45309"><b>⚠ Sans surveillant</b><br>${m2h(r.a0)} – ${m2h(r.a1)} · Salle ${esc(salle(r.salleId).num)}</div>`).join('')}${L.length || V.length ? '' : '<span style="color:#94a3b8">—</span>'}</td>`; }).join('')}</tr>
+    <tr style="background:#f0fdff"><td style="font-weight:800;white-space:nowrap;border-left:4px solid #0891b2;color:#0e7490">🛟 Backup</td>${J.map(j => `<td style="vertical-align:top">${backupsDe(j, k).map(b => puceBk(b.nom, etatBackup(b.id, j, k, R), coulS(b.id))).join('') || '<span style="color:#94a3b8">—</span>'}</td>`).join('')}</tr>`;
   return `<div class="ex-card" style="overflow-x:auto"><table class="ex-tbl" style="min-width:${130 + J.length * 170}px"><thead><tr><th></th>${J.map(j => { const n = new Set(C.filter(c => c.jour === j).map(c => c.sid)).size; return `<th style="min-width:160px;width:${Math.floor(90 / J.length)}%">${esc(libJour(j))}<br><span style="font-weight:600;text-transform:none;letter-spacing:0">${n} surveillant(s)</span></th>`; }).join('')}</tr></thead><tbody>${ligne(0)}${ligne(1)}</tbody></table>
     <p class="text-xs text-gray-400 mt-2">Matin = surveillance qui commence avant 12 h. Cliquez sur un créneau pour ouvrir l’épreuve.</p></div>`;
 }
@@ -1525,18 +1547,21 @@ const txtBk = (nom, t) => nom + (t.txt ? ' (' + t.txt + ')' : '');
 function blocsSurvJours() {
   const { R, P, J } = donneesSurv();
   return P.filter(p => X.svFiltre ? p.id === X.svFiltre : p.L.length || p.bk.length).map(p => ({ titre: p.nom, sous: `${H1(dureeSurv(p.L))} de surveillance · ${p.L.length} créneau(x)${p.bk.length ? ' · ' + p.bk.length + ' demi-journée(s) en backup' : ''}`,
-    cols: [''].concat(J.map(libJour)), couleurs: ['#F26522', '#1A4E8A'],
+    cols: [''].concat(J.map(libJour)), couleurs: ['#F26522', '#1A4E8A'], coul: coulS(p.id) || undefined,
+    fonds: DEMI.map((d, k) => [''].concat(J.map(j => coulS(p.id) && (p.L.some(c => c.jour === j && demiC(c) === k) || p.bk.some(b => b.jour === j && b.demi === k)) ? teinte(coulS(p.id)) : ''))),
     rows: DEMI.map((d, k) => [d].concat(J.map(j => p.L.filter(c => c.jour === j && demiC(c) === k).map(c => `${heureC(c)}\nSalle ${salle(c.salleId).num}\n${partsC(c)}`)
       .concat(p.bk.some(b => b.jour === j && b.demi === k) ? [txtBk('BACKUP', etatBackup(p.id, j, k, R))] : []).join('\n\n')))) }));
 }
 function blocsSemaineSurv() {
   const { R, P, J } = donneesSurv(), C = [].concat(...P.map(p => p.L.map(c => Object.assign({ nom: p.nom }, c))));
   return DEMI.map((d, k) => {
-    const col = J.map(j => C.filter(c => c.jour === j && demiC(c) === k).sort((a, b) => a.a0 - b.a0 || nomTri(a.nom).localeCompare(nomTri(b.nom), 'fr')).map(c => `${c.nom}\n${heureC(c)} · Salle ${salle(c.salleId).num}\n${partsC(c)}`)
+    const gr = J.map(j => parSurv(C.filter(c => c.jour === j && demiC(c) === k)));
+    const col = J.map((j, i) => gr[i].map(g => g.nom + g.L.map(c => `\n${heureC(c)} · Salle ${salle(c.salleId).num}\n${partsC(c)}`).join(''))
       .concat(R.filter(r => !r.surv.length && r.jour === j && demiC(r) === k).map(r => `SANS SURVEILLANT\n${m2h(r.a0)} – ${m2h(r.a1)} · Salle ${salle(r.salleId).num}`)));
     const n = Math.max(0, ...col.map(L => L.length)), rows = Array.from({ length: n }, (_, i) => [i ? '' : 'Surveillance'].concat(col.map(L => L[i] || '')));
     const bk = J.map(j => backupsDe(j, k).map(b => txtBk(b.nom, etatBackup(b.id, j, k, R))).join('\n')); if (bk.some(Boolean)) rows.push(['Backup'].concat(bk));
     return { titre: d + ' - surveillants par jour', sous: k ? 'Surveillances qui commencent à partir de 12 h' : 'Surveillances qui commencent avant 12 h', coul: k ? '#1A4E8A' : '#F26522', cols: [''].concat(J.map(libJour)), rows,
+      fonds: Array.from({ length: n }, (_, i) => [''].concat(gr.map(G => (G[i] && coulS(G[i].sid) ? teinte(coulS(G[i].sid)) : '')))),
       couleurs: rows.map(r => (r[0] === 'Backup' ? '#0891b2' : '#F26522')), vide: 'Aucune surveillance sur cette demi-journée.' };
   });
 }
@@ -1552,7 +1577,7 @@ async function exportSurv(mode, format) {
       return;
     }
     const { doc, lg } = await pdfNouveau(), Jp = window.jspdf.jsPDF, cw = (PW - 2 * MX - 27) / nj;
-    const dessiner = (D, b, fs) => { pdfSection(D, TOP + 4, b, { rowPageBreak: 'avoid', styles: { font: 'helvetica', fontSize: fs, cellPadding: Math.max(0.6, fs * 0.22), lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
+    const dessiner = (D, b, fs) => { pdfSection(D, TOP + 4, b, { rowPageBreak: 'avoid', didParseCell: d => { const f = d.section === 'body' && b.fonds && b.fonds[d.row.index] && b.fonds[d.row.index][d.column.index]; if (f) d.cell.styles.fillColor = RGB(f); }, styles: { font: 'helvetica', fontSize: fs, cellPadding: Math.max(0.6, fs * 0.22), lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43], valign: 'top', overflow: 'linebreak' },
       columnStyles: Object.assign({ 0: { cellWidth: 27, fontStyle: 'bold' } }, ...Array.from({ length: nj }, (_, i) => ({ [i + 1]: { cellWidth: cw } }))) }); return D.getNumberOfPages(); };
     B.forEach((b, i) => { // une page par surveillant (sj) ou par demi-journée (js) : police réduite si besoin, sinon suite sur la page suivante
       let fs = 5; for (let f = 10; f >= 5; f -= 0.5) if (dessiner(new Jp({ orientation: 'landscape', unit: 'mm', format: 'a4' }), b, f) === 1) { fs = f; break; }
@@ -1567,14 +1592,14 @@ function vGlobale() {
     ${X.gVue === 'sj' && s.surveillants.length ? `<select style="width:auto;max-width:240px;height:32px;font-size:12px" onchange="EXSIM.svFiltre(this.value)"><option value="">Tous les surveillants</option>${personnesSurv().map(p => `<option value="${esc(p.id)}" ${X.svFiltre === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select>` : ''}
     ${X.gVue !== 'chrono' ? `<span style="flex:1"></span>${s.optim ? `<button class="ex-b sm ${X.etatVersion === 'init' ? 'pri' : ''}" onclick="EXSIM.version('init')">Avant optimisation</button><button class="ex-b sm ${X.etatVersion === 'optim' ? 'vio' : ''}" onclick="EXSIM.version('optim')">Après optimisation</button>` : ''}
       <button class="ex-b sm" onclick="EXSIM.exportGrille('${X.gVue}','xlsx')">⬇ Excel</button><button class="ex-b sm ora" onclick="EXSIM.exportGrille('${X.gVue}','pdf')">⬇ PDF</button>` : ''}</div>`;
-  return choix + (X.gVue === 'chrono' ? vBackup() + vChrono() : (X.gVue === 'sj' ? vSurvJours() : X.gVue === 'js' ? vSemaineSurv() : vGrille(X.gVue)) + vBackup());
+  return choix + (X.gVue === 'chrono' ? vBackup() + vChrono() : (X.gVue === 'sj' ? vCouleurs() + vSurvJours() : X.gVue === 'js' ? vCouleurs() + vSemaineSurv() : vGrille(X.gVue)) + vBackup());
 }
 function vChrono() {
   const s = S(), an = analyse(), D0 = h0(), D1 = h1(), span = D1 - D0, pct = m => ((m - D0) / span * 100).toFixed(3) + '%';
   const version = s.optim ? X.etatVersion : 'init', rows = affectations(version);
   const jours = X.jourVue === 'tous' ? Array.from({ length: s.nbJours }, (_, j) => j) : [+X.jourVue];
   const blocTitre = r => `${libJour(r.jour)} ${m2h(r.a0)}–${m2h(r.a1)} · Salle ${salle(r.salleId).num} · ${r.parts.map(p => p.classe + ' (' + p.n + ') ' + (p.matiere || '')).join(' + ')} · Surveillance : ${r.surv.length ? nomsSurv(r.surv, r) : 'aucune'}`;
-  const bloc = (r, lab) => { const c = couleur(r.parts[0].classe), multi = r.parts.length > 1;
+  const bloc = (r, lab, cs) => { const c = cs || couleur(r.parts[0].classe), multi = !cs && r.parts.length > 1;
     return `<div class="bk" style="left:${pct(r.a0)};width:calc(${((r.a1 - r.a0) / span * 100).toFixed(3)}% - 2px);background:${multi ? 'linear-gradient(90deg,' + r.parts.map(p => couleur(p.classe) + '2e').join(',') + ')' : c + '24'};border-left-color:${c}" title="${esc(blocTitre(r))}" onclick="EXSIM.editer('${r.parts[0].epId}')">${esc(lab)}</div>`; };
   const graduations = `<div class="ex-tl" style="border:0"><div></div><div style="position:relative;height:16px">${Array.from({ length: Math.floor(span / 60) + 1 }, (_, k) => D0 + k * 60).filter(m => m <= D1).map(m => `<span style="position:absolute;left:${pct(m)};font-size:10px;color:#94a3b8;font-weight:700;transform:translateX(-50%)">${m2h(m).replace(':00', 'h')}</span>`).join('')}</div></div>`;
   const tracks = `--h:${(60 / span * 100).toFixed(4)}%`;
@@ -1586,7 +1611,7 @@ function vChrono() {
       const pl = v.dispo[String(j)], na = [];
       if (pl) { let t = D0; pl.slice().sort((a, b) => h2m(a[0]) - h2m(b[0])).forEach(p => { if (h2m(p[0]) > t) na.push([t, Math.min(D1, h2m(p[0]))]); t = Math.max(t, h2m(p[1])); }); if (t < D1) na.push([t, D1]); }
       const L = R.filter(r => r.surv.includes(v.id)).map(r => { const w = fenR(r, v.id); return Object.assign({}, r, { a0: w[0], a1: w[1] }); });
-      return `<div class="ex-tl"><div class="lb">👁 ${esc(v.nom)}</div><div class="tr" style="${tracks}">${na.filter(z => z[1] > z[0]).map(z => `<div class="na" style="left:${pct(Math.max(D0, z[0]))};width:${((Math.min(D1, z[1]) - Math.max(D0, z[0])) / span * 100).toFixed(3)}%" title="Non disponible"></div>`).join('')}${L.map(r => bloc(r, 'Salle ' + salle(r.salleId).num + ' · ' + r.parts.map(p => p.classe).join(' + '))).join('')}</div></div>`; }).join('');
+      return `<div class="ex-tl"><div class="lb">👁 ${esc(v.nom)}</div><div class="tr" style="${tracks}">${na.filter(z => z[1] > z[0]).map(z => `<div class="na" style="left:${pct(Math.max(D0, z[0]))};width:${((Math.min(D1, z[1]) - Math.max(D0, z[0])) / span * 100).toFixed(3)}%" title="Non disponible"></div>`).join('')}${L.map(r => bloc(r, 'Salle ' + salle(r.salleId).num + ' · ' + r.parts.map(p => p.classe).join(' + '), coulS(v.id))).join('')}</div></div>`; }).join('');
     return `<div class="ex-card"><h3 style="color:#1A4E8A;font-size:13px">${esc(libJour(j))}</h3>${graduations}${lignesSalles}
       <div class="text-xs font-black uppercase text-gray-400 mt-3 mb-1">Surveillants <span class="normal-case font-semibold">(hachuré = non disponible)</span></div>${lignesSurv}</div>`;
   }).join('');
@@ -2678,7 +2703,7 @@ const XST = {
 };
 function feuille(titre, blocs, largeurs) {
   const n = largeurs.length, aoa = [], st = [], hts = [], merges = [];
-  const ligne = (vals, style, h, fus, coul) => { const r = aoa.length; aoa.push(vals); st.push({ style, coul }); hts.push(h); if (fus) merges.push({ s: { r, c: 0 }, e: { r, c: n - 1 } }); };
+  const ligne = (vals, style, h, fus, coul, fonds) => { const r = aoa.length; aoa.push(vals); st.push({ style, coul, fonds }); hts.push(h); if (fus) merges.push({ s: { r, c: 0 }, e: { r, c: n - 1 } }); };
   ligne([`${S().titre || 'Simulation'} — ${titre}`], 'T', 32, true);
   ligne([`HECG · ${semaineTxt()} · exporté le ${new Date().toLocaleString('fr-FR')}`], 'ST', 18, true);
   ligne([''], 'O', 5, true);
@@ -2690,7 +2715,7 @@ function feuille(titre, blocs, largeurs) {
     if (!b.rows.length) ligne([b.vide || '—'], 'V', 18, true);
     b.rows.forEach((row, i) => {
       const nl = Math.max(1, ...row.map((v, c) => String(v == null ? '' : v).split('\n').reduce((t, l) => t + Math.max(1, Math.ceil(l.length / Math.max(6, (largeurs[c] || 12) - 3))), 0)));
-      ligne(row, i % 2 ? 'D2' : 'D1', 15 * nl + 5, false, b.couleurs && b.couleurs[i]);
+      ligne(row, i % 2 ? 'D2' : 'D1', 15 * nl + 5, false, b.couleurs && b.couleurs[i], b.fonds && b.fonds[i]);
     });
     ligne([], null, 14);
   });
@@ -2701,6 +2726,7 @@ function feuille(titre, blocs, largeurs) {
       const a = XS.utils.encode_cell({ r, c }); if (!ws[a]) ws[a] = { t: 's', v: '' };
       const sty = JSON.parse(JSON.stringify(XST[x.style]));
       if (c === 0 && x.coul) sty.border = Object.assign({}, sty.border, { left: { style: 'thick', color: { rgb: x.coul.slice(1).toUpperCase() } } });
+      if (x.fonds && x.fonds[c]) sty.fill = { patternType: 'solid', fgColor: { rgb: x.fonds[c].slice(1).toUpperCase() } };
       ws[a].s = sty;
     }
   });
@@ -2934,7 +2960,7 @@ async function pdfEmargement(k) {
 window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X }, liste, nouveau, ouvrir, dupliquer, supprimer, fermer: () => fermerUI(false), onglet, enregistrer, terminer, rouvrir,
   set, setLundi, setJours, ajoutSurv, retirerSurv, dispoEdit, dispoMode, dispoSauver, dCren, dSugg, oVue, dPlage, dPlageAjout, dPlageSuppr, filtreClasse, classe, toutesClasses, salle: salleCoche, campus,
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
-  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
+  jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
   prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();

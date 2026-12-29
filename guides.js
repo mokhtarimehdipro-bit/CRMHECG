@@ -248,7 +248,7 @@ window.HECG_GUIDES = [
 },
 {
   id: 'vie-scolaire', titre: 'Vie scolaire', public: 'Équipe pédagogique et vie scolaire', page: 'vie_scolaire.html',
-  version: '1.3', date: '29/12/2026',
+  version: '1.4', date: '29/12/2026',
   resume: 'Tous les outils de suivi pédagogique et administratif, module par module.',
   sections: [
     { t: 'À quoi ça sert', p: ['La Vie scolaire regroupe les modules du suivi pédagogique, administratif et qualité. Les modules visibles dépendent de votre rôle Vie scolaire.'] },
@@ -265,6 +265,7 @@ window.HECG_GUIDES = [
       'Ouvrez Salles & Simulations › Simulations, puis l\'onglet « Vue globale » d\'une simulation.',
       '« Surveillants × jours » : l\'emploi du temps à la semaine de chaque surveillant. La liste déroulante permet de n\'en afficher (et exporter) qu\'un seul.',
       '« Semaine × surveillants » : les surveillants présents chaque jour, matin et après-midi, et les salles sans surveillant.',
+      'Couleurs : dans le bandeau « Couleurs », choisissez une couleur par surveillant ou cliquez sur « Attribuer automatiquement ». Elle est reprise toute la semaine et dans les exports.',
       'Backup : dans le cadre « Surveillants et personnes en backup », choisissez un surveillant libre dans une case, ou saisissez un nom puis le jour et la demi-journée. Possible aussi une fois la semaine terminée.',
       'Cliquez sur « Enregistrer » pour conserver les backups. Boutons Excel et PDF en haut à droite (PDF : une page par surveillant).'] },
     { t: 'Configuration avancée', l: ['Le bouton « Configuration avancée » ouvre les modules d\'administration : Planning équipes, Inscriptions, Mails, MMOK, Contrôle Charlemagne, Comparatif directeurs, Fiches de positionnement, Recruteurs & relances.'] },
@@ -273,7 +274,8 @@ window.HECG_GUIDES = [
       'Un souci matériel : ouvrez un ticket maintenance, suivez-le jusqu\'à la clôture.',
       'Audit qualité : dans Qualiopi, vérifiez les preuves en alerte d\'obsolescence et remplacez-les.'] }
   ],
-  historique: [{ version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
+  historique: [{ version: '1.4', date: '29/12/2026', changements: ['Simulations d\'examens : couleur par surveillant, surveillances regroupées par surveillant dans « Semaine × surveillants ».'] },
+    { version: '1.3', date: '29/12/2026', changements: ['Simulations d\'examens, vue globale : emplois du temps par surveillant, surveillants par jour, désignation de personnes en backup, exports Excel et PDF.'] },
     { version: '1.2', date: '18/12/2026', changements: ['Notes examens : l\'export « Excel mis en forme » est désormais un vrai fichier .xlsx, avec un 3e onglet « Répartition par UE » (candidats, moyenne, taux de réussite, et nombre et % d\'étudiants par tranche de notes), pour chaque UE ou pour l\'UE filtrée.'] },
     { version: '1.1', date: '18/12/2026', changements: ['Notes examens officiels : quand une UE est filtrée, répartition des notes par tranches (N<6, 6-8, 8-10, 10-12, 12-14, 14-16, ≥16) en nombre d\'étudiants et en pourcentage, mise à jour selon les filtres (année, classe).'] },
     { version: '1.0', date: '18/12/2026', changements: ['Première version. Modules d\'administration regroupés derrière « Configuration avancée ».'] }]
