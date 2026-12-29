@@ -1920,7 +1920,7 @@ function vEtats() {
     ${[['salle', '🏫 Par salle'], ['classe', '🎓 Par classe'], ['surv', '👁 Par surveillant']].map(([k, l]) => `<button class="ex-b ${X.etatVue === k ? 'pri' : ''}" onclick="EXSIM.etatVue('${k}')">${l}</button>`).join('')}
     <select style="max-width:260px" onchange="EXSIM.etatFiltre(this.value)"><option value="">Tous</option>${opts.map(o => `<option value="${esc(o[0])}" ${o[0] === X.etatFiltre ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>
     ${s.optim ? `<button class="ex-b sm ${version === 'init' ? 'pri' : ''}" onclick="EXSIM.version('init')">Avant optimisation</button><button class="ex-b sm ${version === 'optim' ? 'vio' : ''}" onclick="EXSIM.version('optim')">Après optimisation</button>` : ''}
-    <span style="flex:1"></span><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Excel (simulation complète)</button><button class="ex-b ora" onclick="EXSIM.pdfEtat()">⬇ PDF de cette vue</button></div>
+    <span style="flex:1"></span><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Excel (simulation complète)</button><button class="ex-b ora" onclick="EXSIM.pdfEtat()">⬇ PDF de cette vue</button><button class="ex-b ora" onclick="EXSIM.burVoir()">🏷️ Étiquettes (par salle ou de A à Z)</button></div>
     ${etatsHtml(X.etatVue, X.etatFiltre, version) || '<div class="ex-card">Rien à afficher.</div>'}`;
 }
 /* ---------- terminer / rouvrir / enregistrer ---------- */
@@ -2212,7 +2212,7 @@ function vOptim() {
   const pl = '';
   return `<div class="ex-card" style="border-color:#6d28d9"><h3 style="color:#6d28d9">✨ Optimisation appliquée <span class="normal-case font-semibold text-gray-400">— le ${esc(new Date(s.optim.date).toLocaleString('fr-FR'))}</span></h3>${kpi}
     ${alertes.length ? `<div class="ex-err">${alertes.map(esc).join('<br>')}</div>` : ''}
-    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Toutes les feuilles d'émargement — par jour, salle, épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
+    <div class="ex-sect"><button class="ex-b ora" onclick="EXSIM.pdfPlans()">⬇ Plans de classe (PDF)</button><button class="ex-b ora" onclick="EXSIM.burVoir()">🏷️ Étiquettes (par salle ou de A à Z)</button><button class="ex-b" onclick="EXSIM.pdfRepartition()">⬇ Répartition nominative (PDF)</button><button class="ex-b" onclick="EXSIM.pdfEmargement()">⬇ Émargement par salle (PDF)</button><button class="ex-b ora" onclick="EXSIM.pdfEmargEpreuves()">✍ Toutes les feuilles d'émargement — par jour, salle, épreuve (PDF)</button><button class="ex-b" onclick="EXSIM.exportExcel()">⬇ Tout en Excel</button>
       ${ro ? '' : '<span style="flex:1"></span><button class="ex-b red" onclick="EXSIM.retirerOptim()">Retirer l\'optimisation</button>'}</div>${tableau}</div>${pl}`;
 }
 const perdreRetouches = () => !X.prop || !(X.propModif || (S().preaudit && S().preaudit.prop)) || confirm('Le pré-audit actuel et toutes ses retouches (déplacements, salles, surveillants…) seront remplacés. Continuer ?');
@@ -2812,66 +2812,79 @@ const BUR = { nc: 3, nl: 8, w: 70, h: 36.5, n: 24 }, BCOL = { matin: '#1d4ed8', 
 const burReg = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('hecg_exsim_etiq') || '{}'); } catch (e) {} return { dx: +o.dx || 0, dy: +o.dy || 0, h: +o.h || BUR.h }; };
 function burRegle(k, v) { const o = burReg(); o[k] = Math.max(k === 'h' ? 34 : -8, Math.min(k === 'h' ? 37.1 : 8, parseFloat(String(v).replace(',', '.')) || (k === 'h' ? BUR.h : 0))); try { localStorage.setItem('hecg_exsim_etiq', JSON.stringify(o)); } catch (e) {} garderScroll(); }
 // Étiquettes à coller : { salleId, s, jours, matin:{e,cr}, aprem:{e,cr}, pose (1er jour), dessus (recouvre une étiquette déjà posée) }
-function burEtiquettes() {
+// Ordre du lot : 'salle' (une planche par salle), 'alpha' (une étiquette par étudiant et par place, de A à Z), 'pose' (jour, puis salle)
+const burOrdre = () => X.burOrdre || 'salle';
+function burEtiquettes(alpha = burOrdre() === 'alpha', semaine = X.burMode !== 'jour') {
   const J = {}, deb = p => { const e = S().epreuves.find(x => x.id === p.epId); return e || {}; };
   pcGroupes().forEach(g => (g.places || []).forEach(p => { const k = g.salleId + '|' + p.s, d = demiG(g), j = ((J[k] = J[k] || { salleId: g.salleId, s: p.s, jours: {} }).jours[g.jour] = J[k].jours[g.jour] || {});
     const x = j[d] = j[d] || { cle: cleE(p, p), nom: p.nom, classe: p.classe, eps: [] }; const e = deb(p); if (x.cle === cleE(p, p) && e.id && !x.eps.some(y => y.id === e.id)) x.eps.push(e); }));
-  const out = [], semaine = X.burMode !== 'jour';
+  const out = [], ns = (a, b) => salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || String(a.salleId).localeCompare(String(b.salleId));
+  if (alpha) {
+    Object.values(J).forEach(pl => { const L = {};
+      Object.keys(pl.jours).map(Number).sort((a, b) => a - b).forEach(j => ['matin', 'aprem'].forEach(d => { const q = pl.jours[j][d]; if (!q) return; const k = q.cle + (semaine ? '' : '|' + j);
+        const z = L[k] = L[k] || { salleId: pl.salleId, s: pl.s, jours: [], pose: j, nom: nomTri(q.nom), classe: q.classe }; if (!z.jours.includes(j)) z.jours.push(j);
+        z[d] = z[d] || { cle: q.cle, nom: q.nom, classe: q.classe, cr: [] }; z[d].cr.push({ jour: j, eps: q.eps.sort((a, b) => h2m(a.debut) - h2m(b.debut)) }); }));
+      const V = Object.values(L); V.forEach(z => { z.dessus = V.some(y => y.pose < z.pose); }); out.push(...V); });
+    return out.sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }) || a.classe.localeCompare(b.classe, 'fr') || a.pose - b.pose || ns(a, b) || a.s - b.s);
+  }
   Object.values(J).forEach(pl => { const L = [];
     Object.keys(pl.jours).map(Number).sort((a, b) => a - b).forEach(j => { const Q = pl.jours[j], va = z => ['matin', 'aprem'].every(d => !Q[d] || !z[d] || z[d].cle === Q[d].cle);
       let z = semaine ? L.find(va) : null;   // même bureau, mêmes occupants : l'étiquette sert pour plusieurs jours
       if (!z) L.push(z = { salleId: pl.salleId, s: pl.s, jours: [], pose: j, dessus: L.length > 0 });
       z.jours.push(j); ['matin', 'aprem'].forEach(d => { if (!Q[d]) return; z[d] = z[d] || { cle: Q[d].cle, nom: Q[d].nom, classe: Q[d].classe, cr: [] }; z[d].cr.push({ jour: j, eps: Q[d].eps.sort((a, b) => h2m(a.debut) - h2m(b.debut)) }); }); });
     out.push(...L); });
-  return out.sort((a, b) => a.pose - b.pose || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true }) || String(a.salleId).localeCompare(String(b.salleId)) || a.s - b.s);
+  return out.sort((a, b) => (burOrdre() === 'salle' ? ns(a, b) || a.pose - b.pose : a.pose - b.pose || ns(a, b)) || a.s - b.s);
 }
-// Suivi de l'impression : S().burImp = { date, L: ['salle|place|empreinte'] } → étiquettes modifiées depuis, places à décoller
+// Suivi de l'impression : S().burImp = { date, alpha, sem (type d'étiquettes imprimées), L: ['salle|place|empreinte'] } → étiquettes modifiées depuis, places à décoller
 function burCle(z) { const t = JSON.stringify([salle(z.salleId).num, z.s, ['matin', 'aprem'].map(d => z[d] ? [z[d].nom, z[d].classe, z[d].cr.map(c => [dateJour(c.jour), c.jour, c.eps.map(e => [e.matiere, e.debut, e.fin])])] : 0)]);
   let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return z.salleId + '|' + z.s + '|' + h.toString(36); }
-function burSuivi(L) {
-  const I = S().burImp; if (!I || !Array.isArray(I.L)) return null;
+function burSuivi() { // comparaison avec le même type d'étiquettes que celles imprimées : changer l'ordre ne périme rien
+  const I = S().burImp; if (!I || !Array.isArray(I.L)) return null; const sem = I.sem != null ? I.sem : X.burMode !== 'jour', L = burEtiquettes(!!I.alpha, sem);
   const imp = new Set(I.L), act = new Set(L.map(burCle)), pl = k => k.slice(0, k.lastIndexOf('|')), neuves = L.filter(z => !imp.has(burCle(z))), reste = {};
   // étiquettes imprimées devenues inutiles et non recouvertes par une nouvelle à la même place
   I.L.filter(k => !act.has(k)).forEach(k => { reste[pl(k)] = (reste[pl(k)] || 0) + 1; }); neuves.forEach(z => { const k = z.salleId + '|' + z.s; if (reste[k]) reste[k]--; });
   const vides = Object.keys(reste).filter(k => reste[k] > 0).map(p => { const i = p.lastIndexOf('|'); return { salleId: p.slice(0, i), s: +p.slice(i + 1) }; });
-  return { date: I.date, neuves, vides };
+  return { date: I.date, alpha: !!I.alpha, sem, L, neuves, vides };
 }
-function burMarquer(L) { if (!X.ecriture) return; const libre = !X.dirty; S().burImp = { date: new Date().toISOString(), L: L.map(burCle) }; modifie(); garderScroll(); if (libre && X.id) enregistrer(); }
+function burMarquer(L, alpha, sem) { if (!X.ecriture) return; const libre = !X.dirty; S().burImp = { date: new Date().toISOString(), alpha, sem, L: L.map(burCle) }; modifie(); garderScroll(); if (libre && X.id) enregistrer(); }
 const quandImp = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR') + ' à ' + x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
 const videsTxt = V => { const M = {}; V.forEach(v => (M[salle(v.salleId).num] = M[salle(v.salleId).num] || []).push(v.s + 1)); return Object.keys(M).map(n => 'salle ' + n + ', place' + (M[n].length > 1 ? 's ' : ' ') + M[n].sort((a, b) => a - b).join(', ')).join(' ; '); };
 // Rappel affiché avec les plans (emploi du temps et optimisation)
 function vBurRappel() {
-  if (!S().burImp) return ''; const Q = burSuivi(burEtiquettes()); if (!Q || !(Q.neuves.length + Q.vides.length)) return '';
+  if (!S().burImp) return ''; const Q = burSuivi(); if (!Q || !(Q.neuves.length + Q.vides.length)) return '';
   return `<div class="ex-warn" style="margin-bottom:12px">🏷️ Les plans ont changé depuis l’impression des étiquettes : <b>${Q.neuves.length} à réimprimer</b>${Q.vides.length ? `, ${Q.vides.length} à décoller` : ''}. <button class="ex-b sm" onclick="EXSIM.burVoir()">Voir les étiquettes</button></div>`;
 }
 function burVoir() { X.planMode = 'classe'; if (!vueEDT()) onglet('plans'); else rendreCorps(); setTimeout(() => { const e = $('exBur'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }
-// Répartition sur les planches : une salle (et un jour de pose) commence une nouvelle planche, ou à la suite
+// Répartition sur les planches : nouvelle planche à chaque salle ; à la suite pour l'ordre alphabétique
 function burPlanches(L, suite) {
   const P = []; let c = null, kc = '';
-  L.forEach(z => { const k = z.pose + '|' + z.salleId; if (!c || c.length >= BUR.n || (!suite && X.burSuite !== true && k !== kc)) P.push(c = []); kc = k; c.push(z); });
+  L.forEach(z => { const o = burOrdre(), k = o === 'alpha' ? '' : o === 'salle' ? z.salleId : z.pose + '|' + z.salleId; if (!c || c.length >= BUR.n || (!suite && (o !== 'pose' || X.burSuite !== true) && k !== kc)) P.push(c = []); kc = k; c.push(z); });
   return P;
 }
 const burSans = () => { const vu = new Set(); pcGroupes().forEach(g => (g.restants || []).forEach(p => vu.add(cleE(p, p)))); return vu.size; };
 function vBureaux() {
   const L = burEtiquettes(), P = burPlanches(L), R = burReg(), sem = X.burMode !== 'jour', deux = L.filter(z => z.matin && z.aprem && z.matin.cle !== z.aprem.cle).length, sans = burSans(), poses = [...new Set(L.map(z => z.pose))];
-  const Q = burSuivi(L), nq = Q ? Q.neuves.length : 0;
+  const Q = burSuivi(), nq = Q ? Q.neuves.length : 0, ordre = burOrdre(), parS = {}; if (ordre === 'salle') L.forEach(z => { parS[z.salleId] = (parS[z.salleId] || 0) + 1; });
+  const grandes = Object.keys(parS).filter(k => parS[k] > BUR.n);
   const puce = (c, t) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:12px;height:12px;border-radius:3px;background:${c}"></span>${t}</span>`;
-  return `<div class="ex-card" id="exBur" style="border-color:#F26522"><h3>🏷️ Étiquettes de bureau — toutes les classes</h3>
-    <p class="text-sm" style="margin:0 0 10px;line-height:1.6">Papier TownStix A4-24 (3 × 8). Une étiquette par place : ${puce(BCOL.matin, 'l’étudiant du <b>matin</b> en bleu')} et ${puce(BCOL.aprem, 'celui de l’<b>après-midi</b> en orange')}, sur la même étiquette s’ils partagent la place.</p>
-    <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${L.length}</b>&nbsp;étiquettes</span><span class="ex-chip" style="margin:0"><b>${P.length}</b>&nbsp;planches</span><span class="ex-chip" style="margin:0"><b>${deux}</b>&nbsp;à deux étudiants</span><span class="ex-chip" style="margin:0"><b>${poses.length}</b>&nbsp;pose(s) : ${poses.map(j => esc(libJour(j))).join(', ')}</span></div>
+  return `<div class="ex-card" id="exBur" style="border-color:#F26522"><h3>🏷️ Étiquettes de toute la simulation</h3>
+    <p class="text-sm" style="margin:0 0 10px;line-height:1.6">Papier TownStix A4-24 (3 × 8). ${ordre === 'alpha' ? `Une étiquette par étudiant et par place, de A à Z : ${puce(BCOL.matin, '<b>matin</b> en bleu')} et ${puce(BCOL.aprem, '<b>après-midi</b> en orange')}. Deux étudiants qui partagent un bureau ont chacun leur étiquette.` : `Une étiquette par place : ${puce(BCOL.matin, 'l’étudiant du <b>matin</b> en bleu')} et ${puce(BCOL.aprem, 'celui de l’<b>après-midi</b> en orange')}, sur la même étiquette s’ils partagent la place.`}</p>
+    <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><b>Imprimer :</b>${[['salle', '🚪 Par salle (1 feuille par salle)'], ['alpha', '🔤 Par ordre alphabétique'], ['pose', '📅 Par jour, puis par salle']].map(o => `<button class="ex-b sm${ordre === o[0] ? ' ora' : ''}" aria-pressed="${ordre === o[0]}" onclick="EXSIM.pcOpt('burOrdre','${o[0]}',1)">${o[1]}</button>`).join('')}</div>
+    <div class="flex gap-2 flex-wrap items-center text-sm" style="margin-bottom:12px"><span class="ex-chip" style="margin:0"><b>${L.length}</b>&nbsp;étiquettes</span><span class="ex-chip" style="margin:0"><b>${P.length}</b>&nbsp;planches</span>${ordre === 'alpha' ? '' : `<span class="ex-chip" style="margin:0"><b>${deux}</b>&nbsp;à deux étudiants</span>`}<span class="ex-chip" style="margin:0"><b>${poses.length}</b>&nbsp;pose(s) : ${poses.map(j => esc(libJour(j))).join(', ')}</span></div>
+    ${grandes.length ? `<div class="ex-warn" style="margin-bottom:12px">Plus de 24 étiquettes, donc plusieurs feuilles : ${grandes.map(k => `salle ${esc(salle(k).num)} (${parS[k]} étiquettes, ${Math.ceil(parS[k] / BUR.n)} feuilles)`).join(', ')}. Pour en réduire le nombre, donnez aux étudiants les mêmes places toute la semaine (« Mêmes places que », dans les plans par classe).</div>` : ''}
     ${sans ? `<div class="ex-warn" style="margin-bottom:12px">⚠ ${sans} étudiant(s) sans place : ils n’ont pas d’étiquette.</div>` : ''}
     <p class="text-xs text-gray-500" style="margin:0 0 10px">Les étiquettes suivent les plans en temps réel${S().optim ? ` — plans utilisés : <b>${pcOptim() ? 'après optimisation' : 'emploi du temps'}</b> (les derniers modifiés)` : ''}.</p>
     ${Q ? nq || Q.vides.length ? `<div class="ex-warn" style="margin-bottom:12px"><b>Plans modifiés depuis l’impression du ${esc(quandImp(Q.date))}.</b><br>${nq ? `${nq} étiquette(s) à réimprimer et à coller par-dessus l’ancienne. <button class="ex-b sm ora" onclick="EXSIM.burPdf(true)">🏷️ Imprimer seulement les étiquettes modifiées (${nq})</button>` : ''}${Q.vides.length ? `<br>Étiquette devenue inutile, à décoller ou à ne pas coller : ${esc(videsTxt(Q.vides))}.${nq ? '' : ' <button class="ex-b sm" onclick="EXSIM.burFait()">✓ C’est fait</button>'}` : ''}</div>` : `<p class="text-xs" style="margin:0 0 10px;color:#047857;font-weight:700">✓ À jour avec l’impression du ${esc(quandImp(Q.date))}</p>` : ''}
     <div class="flex gap-2 flex-wrap items-center"><select style="width:auto;height:36px;font-size:12.5px" onchange="EXSIM.pcOpt('burMode',this.value,1)"><option value="semaine" ${sem ? 'selected' : ''}>Pour la semaine (le moins d’étiquettes)</option><option value="jour" ${sem ? '' : 'selected'}>Jour par jour (à recoller chaque jour)</option></select>
-      <label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.burSuite ? '' : 'checked'} onchange="EXSIM.pcOpt('burSuite',!this.checked,1)"> Nouvelle planche à chaque salle</label></div>
+      ${ordre === 'pose' ? `<label class="text-xs font-bold" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" ${X.burSuite ? '' : 'checked'} onchange="EXSIM.pcOpt('burSuite',!this.checked,1)"> Nouvelle planche à chaque salle</label>` : ''}</div>
     <div class="flex gap-2 flex-wrap items-center mt-3"><button class="ex-b ora" onclick="EXSIM.burPdf()">🏷️ Étiquettes (PDF)</button><button class="ex-b" onclick="EXSIM.burPose()">🗺️ Feuille de pose (PDF)</button><button class="ex-b" onclick="EXSIM.burTest()">🎯 Page de test</button></div>
     <details class="mt-3"><summary class="text-xs font-bold cursor-pointer" style="color:#1A4E8A">Réglage de l’imprimante, si l’impression est décalée</summary><div class="flex gap-3 flex-wrap items-center text-xs mt-2">
       <label>Vers la droite (mm) <input type="number" step="0.5" style="width:70px" value="${R.dx}" onchange="EXSIM.burRegle('dx',this.value)"></label><label>Vers le bas (mm) <input type="number" step="0.5" style="width:70px" value="${R.dy}" onchange="EXSIM.burRegle('dy',this.value)"></label><label>Hauteur d’une étiquette (mm) <input type="number" step="0.1" style="width:76px" value="${R.h}" onchange="EXSIM.burRegle('h',this.value)"></label></div></details>
-    <p class="text-xs text-gray-500 mt-2">Imprimez à 100 % (« Taille réelle »). Les étiquettes suivent le jour de pose, la salle puis le numéro de place : il suffit de les décoller de gauche à droite, ligne par ligne.</p></div>`;
+    <p class="text-xs text-gray-500 mt-2">Imprimez à 100 % (« Taille réelle »). ${ordre === 'alpha' ? 'Les étiquettes sont rangées par nom ; la salle et la place sont indiquées sur chacune.' : `Les étiquettes suivent ${ordre === 'salle' ? 'la salle, le jour de pose' : 'le jour de pose, la salle'} puis le numéro de place : il suffit de les décoller de gauche à droite, ligne par ligne.`}</p></div>`;
 }
 const burXY = (n, R) => ({ x: (n % 3) * BUR.w + R.dx, y: (297 - R.h * BUR.nl) / 2 + Math.floor(n / 3) * R.h + R.dy });
 async function burPdf(modif) {
-  const T = burEtiquettes(), Q0 = modif === true && burSuivi(T), L = Q0 ? Q0.neuves : T; if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
+  const Q0 = modif === true && burSuivi(), T = Q0 ? Q0.L : burEtiquettes(), L = Q0 ? Q0.neuves : T, alpha = Q0 ? Q0.alpha : burOrdre() === 'alpha', sem = Q0 ? Q0.sem : X.burMode !== 'jour'; if (!L.length) { msg('Aucune place attribuée : rien à imprimer.', false); return; }
   try {
     msg('Préparation des étiquettes…'); const J = await libPdf(), doc = new J({ orientation: 'portrait', unit: 'mm', format: 'a4' }), F = await pdfPolice(doc), R = burReg(), P = burPlanches(L, !!Q0), pt = 0.3528;
     const tx = v => F === 'PJS' ? String(v || '').replace(/[^\u0020-\u024F\u2013\u2014\u2018\u2019\u2026]/g, '') : pdfT(v);
@@ -2882,7 +2895,7 @@ async function burPdf(modif) {
     const jours = cr => cr.length === 1 ? libJour(cr[0].jour) : cr.length > 2 ? cr.map(c => JOURS[c.jour].slice(0, 3).toLowerCase()).join(', ') : cr.map(c => court(c.jour)).join(', ');
     P.forEach((pl, i) => { if (i) doc.addPage(); pl.forEach((z, n) => {
       const o = burXY(n, R), x = o.x + 5, y = o.y + 2.6, W = BUR.w - 10, H = R.h - 5.2, NB = 13.5, xx = x + NB, wt = W - NB - 4;
-      const memes = z.matin && z.aprem && z.matin.cle === z.aprem.cle;
+      const memes = z.matin && z.aprem && z.matin.cle === z.aprem.cle && z.jours.every(j => z.matin.cr.some(c => c.jour === j) && z.aprem.cr.some(c => c.jour === j));
       const blocs = memes ? [{ q: z.matin, t: 'MATIN + APRÈS-MIDI', c: BCOL.matin, cr: null }] : ['matin', 'aprem'].filter(d => z[d]).map(d => ({ q: z[d], t: d === 'matin' ? 'MATIN' : 'APRÈS-MIDI', c: BCOL[d] }));
       // repère de pose : salle et place
       doc.setFillColor(15, 23, 42); doc.roundedRect(x, y, NB - 1.2, H, 1.6, 1.6, 'F'); doc.setTextColor(255, 255, 255); const cx = x + (NB - 1.2) / 2, centre = (v, yy, t, g) => { v = tx(v); doc.setFont(F, g ? 'bold' : 'normal'); doc.setFontSize(t); while (t > 5 && doc.getTextWidth(v) > NB - 2.6) doc.setFontSize(t -= 0.5); doc.text(v, cx, yy, { align: 'center' }); };
@@ -2895,12 +2908,12 @@ async function burPdf(modif) {
         const cr = mi ? z.jours.map(j => ({ jour: j, eps: [].concat(...['matin', 'aprem'].map(d => (z[d].cr.find(c => c.jour === j) || { eps: [] }).eps)) })) : b.q.cr, lg = b.t + ' · ' + jours(cr);
         if (!seul) { ecrit(lg, px, yb + 3.3, wt, 6, true, RGB(b.c), 4.6);
           doc.setFont(F, 'bold'); doc.setFontSize(11); const un = doc.getTextWidth(tx(NOM + ' ' + pre)) <= wt * 1.3;
-          if (un) ecrit(NOM + ' ' + pre, px, yb + 8.2, wt, 11, true, noir, 7.5); else { ecrit(NOM, px, yb + 6.6, wt, 8.6, true, noir, 6); ecrit(pre, px, yb + 9.6, wt, 7.6, false, noir); }
+          if (un) ecrit(NOM + ' ' + pre, px, yb + 8.2, wt, 11, true, noir, 7.5); else { ecrit(NOM, px, yb + 6.6, wt, 8.6, true, noir, 4.5); ecrit(pre, px, yb + 9.6, wt, 7.6, false, noir); }
           ecrit(b.q.classe + ' · ' + quand(cr), px, yb + hb - 2, wt, 6.6, false, gris, 4.8); }
-        else { ecrit(lg, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.2, wt, 15, true, noir, 7); ecrit(pre, px, yb + 17.4, wt, 11.5, false, noir, 7); ecrit(b.q.classe, px, yb + 22.4, wt, 9, true, RGB(b.c));
+        else { ecrit(lg, px, yb + 5, wt, 6.8, true, RGB(b.c), 4.8); ecrit(NOM, px, yb + 12.2, wt, 15, true, noir, 5); ecrit(pre, px, yb + 17.4, wt, 11.5, false, noir, 7); ecrit(b.q.classe, px, yb + 22.4, wt, 9, true, RGB(b.c));
           const D = cr.length === 1 ? [quand(cr)] : doc.setFont(F, 'normal') && doc.setFontSize(6.2) && doc.splitTextToSize(tx(quand(cr)), wt); D.slice(0, 2).forEach((v, k) => ecrit(D.length > 2 && k === 1 ? v + ' …' : v, px, yb + 26.2 + k * 2.8, wt, cr.length === 1 ? 7 : 6.2, false, gris, 4.6)); } });
     }); });
-    doc.save(nomFichier(Q0 ? 'étiquettes modifiées' : 'étiquettes de bureau', 'pdf')); burMarquer(T); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓${Q0 && Q0.vides.length ? ' — à décoller aussi : ' + videsTxt(Q0.vides) : ''}`);
+    doc.save(nomFichier(Q0 ? 'étiquettes modifiées' : 'étiquettes ' + { salle: 'par salle', alpha: 'alphabétique', pose: 'par jour' }[burOrdre()], 'pdf')); burMarquer(T, alpha, sem); msg(`${L.length} étiquettes sur ${P.length} planche(s) ✓${Q0 && Q0.vides.length ? ' — à décoller aussi : ' + videsTxt(Q0.vides) : ''}`);
   } catch (e) { msg('Étiquettes impossibles : ' + e.message, false); }
 }
 // Page de test (papier ordinaire) : à superposer à une planche, devant une fenêtre
@@ -2917,8 +2930,9 @@ async function burPose() {
   try {
     const { doc, lg } = await pdfNouveau(), F = await pdfPolice(doc), P = burPlanches(L); doc.__F = F; const G = [];
     P.forEach((pl, i) => pl.forEach(z => { let g = G.find(x => x.pose === z.pose && x.salleId === z.salleId); if (!g) G.push(g = { pose: z.pose, salleId: z.salleId, L: [], pl: new Set() }); g.L.push(z); g.pl.add(i + 1); }));
-    pdfSection(doc, TOP + 4, { titre: 'Ordre de pose', sous: `${L.length} étiquettes · ${P.length} planche(s) · décollez de gauche à droite, ligne par ligne`, cols: ['Planche', 'À coller avant', 'Salle', 'Étiquettes', 'Places', 'Remarque'],
-      rows: G.map(g => { const d = g.L.filter(z => z.dessus).length; return [[...g.pl].join(', '), libJour(g.pose), 'Salle ' + salle(g.salleId).num, String(g.L.length), g.L.map(z => z.s + 1).join(', '), d ? d + ' à coller par-dessus une étiquette déjà posée' : '']; }), vide: '—' },
+    G.sort((a, b) => a.pose - b.pose || salle(a.salleId).num.localeCompare(salle(b.salleId).num, 'fr', { numeric: true })); G.forEach(g => g.L.sort((a, b) => a.s - b.s || (a.matin ? 0 : 1) - (b.matin ? 0 : 1)));
+    pdfSection(doc, TOP + 4, { titre: 'Ordre de pose', sous: `${L.length} étiquettes · ${P.length} planche(s) · ${burOrdre() === 'alpha' ? 'étiquettes rangées par nom' : 'décollez de gauche à droite, ligne par ligne'}`, cols: ['Planche', 'À coller avant', 'Salle', 'Étiquettes', 'Places', 'Remarque'],
+      rows: G.map(g => { const d = g.L.filter(z => z.dessus).length; return [[...g.pl].join(', '), libJour(g.pose), 'Salle ' + salle(g.salleId).num, String(g.L.length), [...new Set(g.L.map(z => z.s + 1))].join(', '), d ? d + ' à coller par-dessus une étiquette déjà posée' : '']; }), vide: '—' },
       { styles: { font: F, fontSize: 8.6, cellPadding: { top: 1.8, bottom: 1.8, left: 3, right: 3 }, lineColor: [221, 228, 238], lineWidth: 0.2, textColor: [14, 26, 43] }, columnStyles: { 0: { cellWidth: 24, fontStyle: 'bold' }, 1: { cellWidth: 38 }, 2: { cellWidth: 28, fontStyle: 'bold' }, 3: { cellWidth: 24, halign: 'center' }, 5: { cellWidth: 58 } } });
     G.forEach(g => { doc.addPage(); const y = pdfTitreSection(doc, TOP + 4, { titre: `Salle ${salle(g.salleId).num} — à coller avant ${libJour(g.pose).toLowerCase()}`, sous: `Planche(s) ${[...g.pl].join(', ')} · ${g.L.length} étiquettes · places en couleur = à étiqueter (nom du matin, sinon de l’après-midi)` });
       pdfPlanSalle(doc, { salleId: g.salleId, pose: true, parts: [], places: g.L.map(z => { const q = z.matin || z.aprem; return { s: z.s, id: 'pose' + z.s, nom: q.nom, classe: q.classe }; }) }, y + 2, 128); });
@@ -3506,5 +3520,5 @@ window.EXSIM = { _t: { optimiser: p => optimiser(p), analyse: () => analyse(), X
   choixClasse, clicCal, editer, glisser, ajoutLibre, dSet, dSalle, dEff, dSurv, dValider, dSupprimer, dAnnuler, dDupliquer, dupRapide, dForm, suiviForm, docChoisir, docRetirer, docImprime, valider, relancer, setRelances, suiviManq: v => { X.suiviManq = v; rendreCorps(); },
   jourVue: k => { X.jourVue = k; rendreCorps(); }, gVue: k => { X.gVue = k; rendreCorps(); }, exportGrille, svFiltre: v => { X.svFiltre = v; garderScroll(); }, svCoul, svCoulAuto, svCoulVider, svCoulListe, svCoulReprendre, roleEdit, roleChoix: i => { if (X.roleEdit && X._roles[i]) { X.roleEdit.role = X._roles[i]; garderScroll(); } }, roleCase, roleJour, roleOter, roleDefSet, roleDefDel, roleDefAdd, bkRoleSet: i => { X.bkRole = (rolesCat()[i] || {}).nom; garderScroll(); }, _bkQuand: (k, v) => { X[k] = v; }, _rdOuv: (v, f) => { X.rdOuv = v; if (f) { garderScroll(); const c = $('exRdNom'); if (c) c.focus(); } }, roleSemaine, roleLibre, bkAdd, bkDel, bkAjout, _bkOuv: v => { X.bkOuv = v; }, version: v => { X.etatVersion = v; rendreCorps(); },
   etatVue: k => { X.etatVue = k; X.etatFiltre = ''; rendreCorps(); }, etatFiltre: v => { X.etatFiltre = v; rendreCorps(); },
-  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { srcPlan(v); if (X.ecriture) modifie(); X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burVoir, burFait: () => burMarquer(burEtiquettes()), burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
+  prm, calculer, abandonProp, pDrag, pDrop, dispoOuv, dType, dRang, dRangAdd, dRangDel, appliquerModele, ttBascule, ttFiltre, absBascule, absFiltre, etuMenu, edtReinit, grDrop, siegeMenu, edtChoix, edtAbsJour, edtAbsRet, edtReinitSalle, planMode: v => { X.planMode = v; rendreCorps(); }, pcClasse: i => { X.pcClasse = pcClasses()[i]; X.pcRefK = null; garderScroll(); }, pcSrc: v => { srcPlan(v); if (X.ecriture) modifie(); X.pcRefK = null; garderScroll(); }, pcRef: v => { X.pcRefK = v; }, pcJour: j => { X.pcJour = j; garderScroll(); }, pcOpt: (k, v, re) => { X[k] = v; if (re) garderScroll(); }, burRegle, burVoir, burFait: () => { const Q = burSuivi(); if (Q) burMarquer(Q.L, Q.alpha, Q.sem); }, burPdf, burTest, burPose, pcRetablir, pcMemePlaces, pcPdf, pcEtiquettes, _nr: v => { X.nrFerme = v; }, demiVue: v => { X.demiVue = v; garderScroll(); }, vueEmarg: v => { X.vueEmarg = v; garderScroll(); }, cmpBascule, cmpVider, gSurvAdd, gSurvDel, gSurvTous, gSurvRemp, gSurvCren, pdfEmargEpreuves, dDeskAdd, dDeskDel, profDrag, profDrop, profPlace, basculerProp, figer, deplacerGroupe, appliquer, retirerOptim, voirPlan, exportExcel, pdfEtat, pdfPlans, pdfRepartition, pdfEmargement };
 })();
