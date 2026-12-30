@@ -1,0 +1,148 @@
+/* HECG — nouvelle présentation. Tout est limité à <html data-da> (posé par hecg-da.js) : sans lui, rien ne change. */
+html[data-da]{
+  --da-nuit:#0f2b4d;--da-bleu:#1A4E8A;--da-orange:#F26522;--da-encre:#14243a;--da-texte:#3d4c60;--da-doux:#5c6b7f;--da-ligne:#e1e7ee;--da-fond:#f6f8fa;--da-l:232px;
+  --hecg-line:#e1e7ee;--hecg-line-soft:#edf1f5;--hecg-bg:#f6f8fa;--hecg-ink:#14243a;--hecg-text:#3d4c60;--hecg-muted:#5c6b7f;
+  --hecg-radius-lg:12px;--hecg-shadow-sm:none;--hecg-shadow-md:none;--hecg-shadow-lg:0 12px 32px -12px rgba(15,43,77,.22)}
+html[data-da][data-da-rail]{--da-l:64px}
+html[data-da] body:not(.no-theme){font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif;font-feature-settings:normal;background:var(--da-fond)!important;color:var(--da-texte)}
+html[data-da] body:not(.no-theme) main{animation:none}
+
+/* ── Titres et textes ── */
+html[data-da]:not([data-da="trophees"]) body:not(.no-theme) main h1:not(.text-white,.text-white *),html[data-da] body #app>.barre h2,html[data-da] .tk-h1{font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--da-encre);font-style:normal}
+html[data-da] body:not(.no-theme) main .italic{font-style:normal}
+html[data-da] body:not(.no-theme) .font-black{font-weight:700}
+html[data-da] body:not(.no-theme) .font-extrabold{font-weight:700}
+html[data-da] body:not(.no-theme) .uppercase{text-transform:none}
+html[data-da] body:not(.no-theme) .tracking-widest,html[data-da] body:not(.no-theme) .tracking-wider,html[data-da] body:not(.no-theme) .tracking-wide{letter-spacing:0}
+html[data-da] body:not(.no-theme) .text-\[8px\],html[data-da] body:not(.no-theme) .text-\[9px\],html[data-da] body:not(.no-theme) .text-\[10px\]{font-size:11.5px;line-height:1.4}
+html[data-da]:not([data-da="trophees"]) body:not(.no-theme) main :is(.text-gray-300,.text-slate-300,.text-gray-400,.text-slate-400):not(.text-white *,[class*="bg-slate-9"] *,[class*="bg-gray-9"] *){color:var(--da-doux)}
+
+/* ── Surfaces ── */
+html[data-da] body:not(.no-theme) main .bg-white[class*="rounded-"]{border:1px solid var(--da-ligne);border-radius:12px;box-shadow:none}
+html[data-da] body:not(.no-theme) main .grid>.rounded-2xl.border:hover{transform:none;box-shadow:none;border-color:#b9c7d8}
+html[data-da] body:not(.no-theme) main .rounded-2xl,html[data-da] body:not(.no-theme) main .rounded-3xl{border-radius:12px}
+html[data-da] body:not(.no-theme) main .rounded-xl{border-radius:9px}
+/* Cartes de chiffres : fond blanc, seul le nombre garde sa couleur */
+html[data-da] body:not(.no-theme) main :is(#kpiGrid,.da-kpi,.grid)>:is(div,button,a).border:is([class*="bg-green-50"],[class*="bg-orange-50"],[class*="bg-purple-50"],[class*="bg-violet-50"],[class*="bg-red-50"],[class*="bg-blue-50"],[class*="bg-indigo-50"],[class*="bg-amber-50"],[class*="bg-yellow-50"],[class*="bg-teal-50"],[class*="bg-emerald-50"],[class*="bg-rose-50"]){background:#fff;border:1px solid var(--da-ligne);box-shadow:none}
+
+/* ── Boutons ── */
+html[data-da] body:not(.no-theme) :is(main,.modal-overlay,.fixed) :is(button,a)[class*="rounded-"][class*="px-"]{border-radius:8px;font-weight:600;box-shadow:none}
+html[data-da] body:not(.no-theme) main :is(button,a)[class*="px-"].py-3{padding-top:.55rem;padding-bottom:.55rem;font-size:14px}
+html[data-da] body:not(.no-theme) :is(button,a).bg-\[\#1A4E8A\],html[data-da] body:not(.no-theme) :is(button,a).bg-\[\#F26522\]{background-image:none;box-shadow:none}
+html[data-da] body:not(.no-theme) :is(button,a):is(.bg-indigo-600,.bg-indigo-500,.bg-purple-600){background-color:var(--da-bleu);color:#fff}
+html[data-da] body:not(.no-theme) .hover\:scale-105:hover{transform:none}
+html[data-da="dashboard"] body:not(.no-theme) main>div:first-child button.bg-green-600{background:#fff;color:var(--da-encre);border:1px solid #cbd6e2}
+html[data-da] body:not(.no-theme) :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--da-bleu);outline-offset:2px;box-shadow:none}
+html[data-da] body .btn-primary{border-radius:8px;box-shadow:none;font-weight:600}
+html[data-da] body .btn-ghost{border-radius:8px;font-weight:600}
+
+/* ── Champs ── */
+html[data-da] body:not(.no-theme) main :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea,.ms-btn){border-radius:8px;box-shadow:none;font-weight:500}
+html[data-da] body:not(.no-theme) main :is(input,select,.ms-btn).border-2{border-width:1px;border-color:#cbd6e2}
+html[data-da] body:not(.no-theme) ::placeholder{color:#6b7a8e;font-weight:400}
+
+/* ── Tableaux ── */
+html[data-da] body:not(.no-theme) thead th{font-size:12.5px;letter-spacing:0;text-transform:none;font-weight:600;color:var(--da-doux)}
+html[data-da] body:not(.no-theme) table{font-variant-numeric:tabular-nums}
+
+/* ── Icônes ── */
+html[data-da] .da-i{color:inherit}
+html[data-da] body:not(.no-theme) :is(.text-2xl,.text-3xl,.text-4xl,.text-5xl,.text-6xl)>.da-i:only-child{color:#8fa1b7;stroke-width:1.5;font-size:26px}
+html[data-da] body:not(.no-theme) .text-6xl>.da-i:only-child{font-size:44px}
+.da-i[data-i="circle-check"]{color:#15803d}.da-i[data-i="circle-x"],.da-i[data-i="siren"]{color:#c02626}.da-i[data-i="triangle-alert"]{color:#b45309}
+button.text-white .da-i,a.text-white .da-i,.text-white>.da-i{color:inherit}
+
+/* ── Modules récents (tâches, salles, RDV) : mêmes surfaces plates ── */
+html[data-da] :is(.tk-btn,.tk-switch,.vx-btn){box-shadow:none!important;border-radius:8px;transform:none!important}
+html[data-da] .tk-btn.dark,html[data-da] .vx-btn.pri{background:var(--da-bleu)}
+html[data-da] .tk-btn.ora{background:var(--da-orange)}
+html[data-da] .tk-card{box-shadow:none;border-radius:12px;border-color:var(--da-ligne)}
+html[data-da] #app .carte{border-color:var(--da-ligne)}
+
+/* ── Navigation latérale ── */
+.da-pied,.da-nom,.da-reduire{display:none}
+@media screen and (min-width:1024px){
+  html[data-da-nav] body{padding-left:var(--da-l)}
+  html[data-da][data-da-nav] body:not(.no-theme)>nav[data-hecg-nav]{position:fixed;top:0;left:0;bottom:0;width:var(--da-l);z-index:50;margin:0;padding:18px 12px 12px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;background:var(--da-nuit);border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:hidden}
+  html[data-da][data-da-nav] body>nav[data-hecg-nav]>div:first-child{display:flex;flex-direction:column;align-items:stretch;flex:1;min-height:0;margin:0}
+  html[data-da][data-da-nav] body:not(.no-theme)>nav[data-hecg-nav] img.h-10{height:38px;width:38px;object-fit:contain;object-position:left;margin:0 0 14px 6px;filter:brightness(0) invert(1);transform:none}
+  html[data-da] .hecg-nav{flex:1;min-height:0;display:block;overflow:hidden auto;border:0;margin:0!important;padding:0;scrollbar-color:rgba(255,255,255,.25) transparent}
+  html[data-da] .da-g{margin-bottom:16px}
+  html[data-da] .da-g:not(:has(a:not(.hecg-hidden))){display:none}
+  html[data-da] .da-g>p{font-size:12px;font-weight:500;color:#9fb3cc;margin:0 0 4px;padding:0 10px}
+  html[data-da] .hecg-nav a{display:flex;align-items:center;gap:11px;height:36px;padding:0 10px;border-radius:7px;font:500 14px 'Plus Jakarta Sans',system-ui,sans-serif;color:#dbe5f0}
+  html[data-da] .hecg-nav a.hecg-hidden{display:none}
+  html[data-da] .hecg-nav a .da-i{font-size:18px;color:#9fb3cc}
+  html[data-da] .hecg-nav a:hover{background:rgba(255,255,255,.08);color:#fff}
+  html[data-da] .hecg-nav a.actif{background:#fff;color:var(--da-nuit);font-weight:600}
+  html[data-da] .hecg-nav a.actif .da-i{color:var(--da-orange)}
+  html[data-da] .hecg-nav a:focus-visible,html[data-da] .da-pied button:focus-visible{outline:2px solid #fff!important;outline-offset:-2px}
+  html[data-da] .hecg-nav .hecg-dot{position:static;margin-left:auto}
+  html[data-da][data-da-nav] body>nav[data-hecg-nav]>:not(:first-child):not(.da-pied){display:none!important}
+  html[data-da] .da-pied{display:block;border-top:1px solid rgba(255,255,255,.14);padding-top:10px}
+  html[data-da] .da-nom{display:block;padding:0 10px 6px;color:#fff;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html[data-da] body:not(.no-theme) .da-pied button{display:flex;align-items:center;gap:11px;width:100%;height:34px;padding:0 10px;border:0;border-radius:7px;background:none;color:#dbe5f0;font:500 13px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
+  html[data-da] body:not(.no-theme) .da-pied button:hover{background:rgba(255,255,255,.08);color:#fff}
+  html[data-da] .da-pied .da-i{font-size:17px;color:#9fb3cc}
+  /* menu réduit */
+  html[data-da-rail] :is(.da-g>p,.da-nom,.hecg-nav a>span:not(.hecg-dot),.da-pied button>span){display:none!important}
+  html[data-da-rail] .hecg-nav a,html[data-da-rail] body:not(.no-theme) .da-pied button{justify-content:center;padding:0!important}
+  html[data-da-rail] .hecg-nav a{position:relative}html[data-da-rail] .hecg-nav .hecg-dot{position:absolute;top:6px;right:6px}
+  html[data-da-rail] .da-g{margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.1)}
+  html[data-da-rail] .da-reduire .da-i{transform:scaleX(-1)}
+  /* éléments calés sur l'ancienne barre du haut */
+  html[data-da-nav] aside.sticky.top-\[73px\]{top:0!important;max-height:100vh}
+  html[data-da-nav] .sticky.top-\[76px\]{top:12px!important}
+  html[data-da-nav] #hecgAssistBtn{display:none}
+  html[data-da-nav] #hecgAssist{left:calc(var(--da-l) + 14px);bottom:14px}
+  /* centrage des messages dans la zone de travail */
+  html[data-da-nav] :is(#toastMsg,#msg,.tk-toast,.ex-msg){margin-left:calc(var(--da-l) / 2)}
+}
+@media (max-width:1023px){
+  html[data-da] body>nav>div:first-child{min-width:0;flex:1}
+  html[data-da] .hecg-nav{min-width:0;flex:1}
+  html[data-da] .da-g{display:contents}html[data-da] .da-g>p,html[data-da] .hecg-nav a .da-i{display:none!important}
+}
+html[data-da] #hecgAssist{border-radius:12px}html[data-da] #hecgAssist .ha-tete{background:var(--da-nuit)}
+@media print{html[data-da-nav] body{padding-left:0}html[data-da] body>nav{display:none!important}}
+html[data-da] .hsk-btn,html[data-da] .hsk-fab,html[data-da] .hsk-panel{display:none!important}
+
+/* ── Ajustements par page ── */
+html[data-da] body:not(.no-theme) main .grid>.border>:is([class*="text-orange-"],[class*="text-blue-"],[class*="text-indigo-"],[class*="text-violet-"],[class*="text-purple-"],[class*="text-yellow-"],[class*="text-amber-"],[class*="text-teal-"],[class*="text-red-"],[class*="text-rose-"],[class*="text-green-"],[class*="text-emerald-"]):is([class*="-300"],[class*="-400"],[class*="-500"]){color:var(--da-doux)}
+html[data-da] body:not(.no-theme) main :is(.bg-gradient-to-br,.bg-gradient-to-r){background-image:none;box-shadow:none}
+html[data-da] body:not(.no-theme) main :is(.bg-gradient-to-br,.bg-gradient-to-r)[class*="from-[#1A4E8A]"]{background-color:var(--da-nuit)}
+html[data-da] body:not(.no-theme) label{text-transform:none;letter-spacing:0}
+html[data-da="partenaires"] body:not(.no-theme) main>div:first-child{flex-direction:column;align-items:stretch;gap:18px;margin-bottom:24px}
+html[data-da="partenaires"] body:not(.no-theme) main>div:first-child>div:last-child{gap:8px}
+html[data-da="vie_scolaire"] body:not(.no-theme) :is(input,select,textarea):not([class]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([style*="padding"]){padding:.55rem .75rem;font-size:14px}
+html[data-da="vie_scolaire"] body:not(.no-theme) .nav-btn{border-radius:8px;padding:.5rem .8rem;font-weight:500;font-size:14px}
+html[data-da="vie_scolaire"] body:not(.no-theme) .nav-btn.active{background:#e8eff7;color:var(--da-bleu);font-weight:600}
+html[data-da="vie_scolaire"] body:not(.no-theme) aside.gap-2{gap:2px}
+html[data-da="missions"] body.tk-page{background:var(--da-fond)!important}
+html[data-da="missions"] .tk-hero{background:none;border:0;box-shadow:none;padding:0;border-radius:0;overflow:visible}
+html[data-da="missions"] :is(.tk-hero::before,.tk-hero::after){display:none}
+html[data-da="missions"] .tk-hero::before,html[data-da="missions"] .tk-hero::after{display:none}
+html[data-da="missions"] :is(.tk-btn,.tk-switch,.tk-search input,.tk-card,.tk-zh){background-image:none!important}
+html[data-da="missions"] :is(.tk-btn,.tk-switch,.tk-card,.tk-search input,.tk-sel){background-color:#fff}
+html[data-da="missions"] .tk-btn.dark{background-color:var(--da-bleu)}html[data-da="missions"] .tk-btn.ora{background-color:var(--da-orange)}
+html[data-da="missions"] .tk-tab.on{background:var(--da-bleu);box-shadow:none}
+html[data-da="missions"] .tk-head{text-transform:none;letter-spacing:0;font-size:12.5px}
+@media screen and (min-width:1024px){
+  html[data-da][data-da-nav] body:not(.no-theme)>nav[data-hecg-nav]>div:first-child img{height:36px!important;width:36px;object-fit:contain;margin:0 0 10px 6px;filter:brightness(0) invert(1)}
+  html[data-da] .hecg-nav a{height:31px;font-size:13.5px}html[data-da] .da-g{margin-bottom:9px}html[data-da] .da-g>p{margin-bottom:1px;font-size:11.5px}
+  html[data-da][data-da-nav] body>nav[data-hecg-nav]{padding:14px 12px 8px!important}
+  html[data-da] .da-pied{display:flex;flex-wrap:wrap;align-items:center;padding-top:6px}
+  html[data-da] .da-nom{flex:1;min-width:0;padding:0 4px 0 10px;order:1}
+  html[data-da] body:not(.no-theme) .da-pied button{height:30px;order:4}
+  html[data-da] body:not(.no-theme) .da-pied :is(.da-reduire,.da-sortie){width:32px;padding:0;justify-content:center;order:2}
+  html[data-da] .da-pied :is(.da-reduire,.da-sortie)>span{display:none}
+  html[data-da][data-da-rail] body:not(.no-theme) .da-pied button{width:100%!important}
+}
+html[data-da="partenaires"] body:not(.no-theme) main>div:first-child button.bg-slate-800{background:#fff;color:var(--da-encre);border:1px solid #cbd6e2}
+html[data-da="missions"] .tk-sel{background-color:#fff!important}
+html[data-da="historique"] body:not(.no-theme) main>div:first-child{flex-direction:column;align-items:stretch;gap:16px}
+html[data-da="historique"] body:not(.no-theme) main>div:first-child>div:last-child{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+html[data-da="historique"] body:not(.no-theme) main>div:first-child button{margin:0;background:#fff;color:var(--da-encre);border:1px solid #cbd6e2}
+html[data-da="historique"] body:not(.no-theme) main>div:first-child button:hover{border-color:var(--da-bleu);color:var(--da-bleu)}
+html[data-da="historique"] body:not(.no-theme) main>div:first-child button .da-i{color:var(--da-doux)}
+html[data-da="historique"] body:not(.no-theme) main .grid>:is([class*="bg-cyan-50"],[class*="bg-yellow-50"],[class*="bg-amber-50"]){background:#fff;border:1px solid var(--da-ligne)}

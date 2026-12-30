@@ -23,6 +23,12 @@
     { href: 'guide.html',        label: 'Guides',       match: ['guide'] }
   ];
 
+  // Nouvelle présentation (hecg-da.js) : colonne latérale, liens groupés par métier
+  var GROUPES = [['Suivi', ['dashboard', 'vie_scolaire', 'missions', 'alertes']], ['Développement', ['partenaires', 'lycees', 'offres', 'cv', 'campagnes']],
+    ['Direction', ['tableau_pilotage', 'statistiques', 'historique', 'pilotage', 'parametres']], ['Équipe', ['trophees', 'guide']]];
+  var ICONES = { dashboard: 'graduation-cap', vie_scolaire: 'school', missions: 'list-checks', alertes: 'bell', partenaires: 'building-2', lycees: 'library', offres: 'briefcase', cv: 'file-user', campagnes: 'megaphone',
+    tableau_pilotage: 'gauge', statistiques: 'chart-column', historique: 'history', pilotage: 'cloud-cog', parametres: 'sliders-horizontal', trophees: 'trophy', guide: 'life-buoy' };
+  function da() { return window.HECG_DA && window.HECG_DA.actif; }
   function css() {
     if (document.getElementById('hecgNavCss')) return;
     var st = document.createElement('style');
@@ -67,15 +73,32 @@
     var html = ITEMS.map(function (it) {
       var visible = !it.si || it.si(u);
       var actif = it.match.indexOf(page) !== -1;
-      return '<a href="' + it.href + '"' + (it.id ? ' id="' + it.id + '"' : '') +
-        ' class="' + (actif ? 'actif' : '') + (visible ? '' : ' hecg-hidden') + '">' + it.label +
+      return '<a href="' + it.href + '"' + (da() ? ' title="' + it.label + '"' : '') + (it.id ? ' id="' + it.id + '"' : '') +
+        ' class="' + (actif ? 'actif' : '') + (visible ? '' : ' hecg-hidden') + '">' + (da() ? HECG_DA.icone(ICONES[it.href.replace('.html', '')]) + '<span>' + it.label + '</span>' : it.label) +
         (it.badge ? '<span id="navTropheesBadge" class="hecg-dot" style="display:' + (localStorage.getItem('hecg_trophees_new') ? 'inline-block' : 'none') + '"></span>' : '') + '</a>';
-    }).join('');
+    });
+    if (da()) html = GROUPES.map(function (g) { return '<div class="da-g"><p>' + g[0] + '</p>' + g[1].map(function (k) { return html[ITEMS.findIndex(function (i) { return i.href === k + '.html'; })] || ''; }).join('') + '</div>'; });
+    html = html.join('');
     cible.className = 'hecg-nav';
     cible.removeAttribute('style');
     cible.innerHTML = html;
     nav.setAttribute('data-hecg-nav', '1');
+    if (da()) pied(nav, u);
+    else if (window.HECG_DA && HECG_DA.droit) { var essai = document.createElement('button'); essai.textContent = 'Nouvelle présentation'; essai.style.cssText = 'flex-shrink:0;margin-left:12px;font:600 12px system-ui;color:#1A4E8A;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;background:#fff'; essai.onclick = function () { HECG_DA.basculer(true); }; nav.insertBefore(essai, nav.children[1] || null); }
     // Les pages retirent « hidden » sur ces liens : on neutralise la classe Tailwind (on gère la visibilité ici)
+  }
+
+  function pied(nav, u) {
+    var h = document.documentElement, d = document.createElement('div'); d.className = 'da-pied';
+    var b = function (cl, ic, t) { return '<button type="button" class="' + cl + '" title="' + t + '">' + HECG_DA.icone(ic) + '<span>' + t + '</span></button>'; };
+    d.innerHTML = '<div class="da-nom"></div>' + b('da-ia', 'bot', 'Assistant IA') + b('da-reduire', 'panel-left-close', 'Réduire le menu') + b('da-ancien', 'history', 'Ancienne présentation') + b('da-sortie', 'log-out', 'Déconnexion');
+    d.querySelector('.da-nom').textContent = u.nom || u.email || '';
+    d.querySelector('.da-ia').onclick = function () { var a = document.getElementById('hecgAssistBtn'); if (a) a.click(); };
+    var lib = function () { var r = h.hasAttribute('data-da-rail'), t = r ? 'Agrandir le menu' : 'Réduire le menu', e = d.querySelector('.da-reduire'); e.title = t; e.lastChild.textContent = t; };
+    d.querySelector('.da-reduire').onclick = function () { var r = !h.hasAttribute('data-da-rail'); h.toggleAttribute('data-da-rail', r); localStorage.setItem('hecg_da_rail', r ? '1' : '0'); lib(); window.dispatchEvent(new Event('resize')); };
+    d.querySelector('.da-ancien').onclick = function () { HECG_DA.basculer(false); };
+    d.querySelector('.da-sortie').onclick = function () { localStorage.clear(); location.href = 'index.html'; };
+    nav.appendChild(d); lib(); h.setAttribute('data-da-nav', '');
   }
 
   // ── Console des droits (Paramètres) : modules interdits masqués, lecture seule signalée ──

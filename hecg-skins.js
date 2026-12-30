@@ -33,7 +33,7 @@
   function apply(id) {
     if (ids.indexOf(id) === -1) id = "classique";
     var h = document.documentElement;
-    if (id === "classique") h.removeAttribute("data-skin"); else h.setAttribute("data-skin", id);
+    if (id === "classique" || h.hasAttribute("data-da")) h.removeAttribute("data-skin"); else h.setAttribute("data-skin", id);
     lsSet(K_SKIN, id);
     try { document.dispatchEvent(new CustomEvent("hecg-skin", { detail: id })); } catch (eE) {}
     try { // Graphiques Chart.js : textes et grilles lisibles en mode sombre
