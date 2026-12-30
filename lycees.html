@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=9"></script>
+<script src="auth-fetch.js?v=3"></script><script src="hecg-skins.js?v=9"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -9,7 +9,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
 <link rel="stylesheet" href="inde.css?v=5">
-<script src="hecg-nav.js?v=17"></script>
+<script src="hecg-nav.js?v=18"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -20,20 +20,20 @@
   <div id="app" style="display:none"></div>
 </main>
 <div id="vol"></div><div id="msg" role="status"></div>
-<script src="inde-commun.js?v=3"></script>
+<script src="inde-commun.js?v=5"></script>
 <script>
 const V={q:'',sect:'',etat:'',resp:'',type:'',canal:''};
 async function charger(){
   $('app').innerHTML='<div class="carte vide">Chargement des lycées…</div>';
   const r=await api('getInde',{op:'lycees'});
   if(!r.success){$('app').innerHTML='<div class="carte vide">'+esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button></div>';return}
-  T={lycees:r.lycees,equipe:r.equipe,auj:r.auj,actif:r.actif,cfg:{secteurs:r.secteurs}};NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);r.secteurs.forEach(x=>SEC[x.id]=x);cadre();
+  T={lycees:r.lycees,equipe:r.equipe,auj:r.auj,actif:r.actif,saisie:r.saisie,cfg:{secteurs:r.secteurs}};NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);r.secteurs.forEach(x=>SEC[x.id]=x);cadre();
 }
 const opt=(l,v)=>l.map(x=>'<option value="'+esc(x[0])+'"'+(x[0]===v?' selected':'')+'>'+esc(x[1])+'</option>').join('');
 const ch=(k,lab,l)=>'<select aria-label="'+lab+'" onchange="V.'+k+'=this.value;dessiner()">'+opt([['',lab]].concat(l),V[k])+'</select>';
 function cadre(){
   const rs=[...new Set(T.lycees.map(l=>l.resp).filter(Boolean))].map(r=>[r,nom(r)]).sort((a,b)=>a[1].localeCompare(b[1]));
-  $('app').innerHTML='<div class="barre" style="justify-content:space-between"><div><h2>Lycées</h2><p class="sous" style="margin:0">'+(T.actif?'':'<span class="et o">Bêta — visible par vous seul</span> ')+'<span id="nbl"></span></p></div><button class="b p" onclick="ouvre(volAjout)">Ajouter un lycée</button></div>'
+  $('app').innerHTML='<div class="barre" style="justify-content:space-between"><div><h2>Lycées</h2><p class="sous" style="margin:0">'+'<span id="nbl"></span></p></div>'+(T.saisie?'<button class="b p" onclick="ouvre(volAjout)">Ajouter un lycée</button>':'')+'</div>'
    +'<div class="barre"><input type="text" id="lq" placeholder="Nom, ville, code postal ou contact" oninput="V.q=this.value;dessiner()">'+ch('sect','Tous les secteurs',T.cfg.secteurs.map(x=>[x.id,x.nom]).concat([['-','Hors secteurs']]))+ch('resp','Tous les responsables',rs)+ch('etat','Tous les états',LE.map(x=>[x,x]).concat([['rappel','Rappel arrivé à échéance']]))+ch('type','Public et privé',[['pub','Public'],['priv','Privé'],['pro','Avec voie professionnelle']])+ch('canal','Tous les moyens de contact',CANAUX.map(c=>[c,'Contacté : '+CANAL[c].toLowerCase()]))+'</div><div id="grille"></div>';dessiner()}
 function dessiner(){
   const q=V.q.toLowerCase().trim(),l=T.lycees.filter(x=>(!V.sect||(V.sect==='-'?!x.sect:x.sect===V.sect))&&(!V.resp||x.resp===V.resp)&&(!V.etat||(V.etat==='rappel'?x.s.alerte&&x.s.alerte<=T.auj:le(x)===V.etat))&&(!V.type||(V.type==='pro'?/\bPro\b/.test(x.voies||''):/public/i.test(x.type)===(V.type==='pub')))&&(!V.canal||parCanal(x,V.canal))&&(!q||(x.nom+' '+x.ville+' '+x.cp+' '+(x.s.contacts||[]).map(c=>c.nom).join(' ')).toLowerCase().includes(q))).sort((a,b)=>a.ville.localeCompare(b.ville,'fr',{numeric:true})||a.nom.localeCompare(b.nom));
@@ -42,7 +42,7 @@ function dessiner(){
 function volAjout(){const i=(k,l,r)=>'<label for="n_'+k+'">'+l+(r?' (obligatoire)':'')+'</label><input id="n_'+k+'" class="pl" type="text">';
   $('vol').innerHTML='<div class="voile" onclick="fermer()"></div><div class="vol" role="dialog" aria-label="Ajouter un lycée"><div style="display:flex;justify-content:space-between"><h2 style="font-size:18px;font-weight:800;color:#1A4E8A">Ajouter un lycée</h2>'+boutons()+'</div>'+i('nom','Nom de l’établissement',1)+'<label for="n_type">Statut</label><select id="n_type"><option>Public</option><option>Privé</option></select><label for="n_voies">Voies proposées</label><select id="n_voies"><option value="Général">Général</option><option value="Général, Techno">Général et technologique</option><option value="Pro">Professionnel</option><option value="Général, Techno, Pro">Polyvalent</option></select>'+i('adresse','Adresse')+i('cp','Code postal',1)+i('ville','Ville',1)+i('tel','Téléphone')+i('mail','Mail')+i('web','Site internet')+'<div style="margin-top:16px"><button class="b p" onclick="ajouter(this)">Ajouter</button></div></div>'}
 async function ajouter(b){const o={};['nom','type','voies','adresse','cp','ville','tel','mail','web'].forEach(k=>o[k]=$('n_'+k).value.trim());b.disabled=true;const r=await api('inde',{op:'lycAjout',lycee:JSON.stringify(o)});if(!r.success){b.disabled=false;return msg(r.message,false)}fermer();await charger();ficheLycee(r.uai);msg('Lycée ajouté.')}
-if(!U.sessionToken)location.href='index.html';else if(String(U.email||'').toLowerCase()!=='m.mokhtari@hecg.fr'&&!(O=>O.saisie&&O.m===U.email)(JSON.parse(localStorage.getItem('hecg_inde')||'{}')))$('refus').style.display='block';else{$('app').style.display='block';charger()}
+if(!U.sessionToken)location.href='index.html';else if(!U.role||U.role==='Etudiant')$('refus').style.display='block';else{$('app').style.display='block';charger()}
 </script>
 </body>
 </html>

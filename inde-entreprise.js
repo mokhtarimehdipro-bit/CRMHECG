@@ -1,5 +1,5 @@
 /* Carnet d'échange des entreprises — démarche datée (déplacement, mail, téléphone), reprise par le tableau de pilotage.
-   Réservé au compte maître tant que le module est en bêta. */
+   Affiché quand les saisies sont ouvertes à l'équipe. */
 (function () {
   var u = {}; try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
   var ouv = {}; try { ouv = JSON.parse(localStorage.getItem('hecg_inde') || '{}') || {}; } catch (e) {}

@@ -1,5 +1,5 @@
 /* Dossier étudiant — zone « Admission et suivi » (questionnaire, note, entretien, fiche) et types de notes
-   du carnet d'échange. Réservé au compte maître tant que le module est en bêta (contrôle aussi côté serveur, inde.gs). */
+   du carnet d'échange. Affiché au responsable de l'étudiant et à ses suppléants quand les saisies sont ouvertes (contrôle côté serveur, inde.gs). */
 (function () {
   var u = {}; try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
   var ouv = {}; try { ouv = JSON.parse(localStorage.getItem('hecg_inde') || '{}') || {}; } catch (e) {}
@@ -36,12 +36,13 @@
     var c = document.createElement('div'); c.id = 'indeCarte'; c.className = 'bg-white p-8 rounded-[2rem] shadow-sm border border-gray-100';
     g.parentNode.insertBefore(c, g); c.innerHTML = '<p class="text-sm text-slate-500">Chargement de l’admission et du suivi…</p>'; charger();
   }
-  function charger() { return api('getInde', { op: 'dossier' }).then(function (r) { if (!r || !r.success) { $('indeCarte').innerHTML = '<p class="text-sm text-red-700">' + esc(r && r.message) + '</p>'; return; } D = r; rendre(); }); }
+  function charger() { return api('getInde', { op: 'dossier' }).then(function (r) { if (r && /portefeuille/.test(r.message || '')) { $('indeCarte').remove(); return; }   // étudiant d'un collègue : pas de zone
+    if (!r || !r.success) { $('indeCarte').innerHTML = '<p class="text-sm text-red-700">' + esc(r && r.message) + '</p>'; return; } D = r; rendre(); }); }
   function rendre() {
     var s = D.s, f = s.fichiers || [], noms = {}; D.equipe.forEach(function (m) { noms[m.ref] = m.nom; });
     var ok = function (v, t) { return '<span class="inline-block px-2 py-1 rounded-lg text-xs font-bold ' + (v ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600') + '">' + (v ? '✓ ' : '') + t + '</span>'; };
     var cv = function (v, t) { return '<span class="font-bold ' + (v ? 'text-green-700' : 'text-red-700') + '">' + t + ' : ' + (v ? 'présent' : 'manquant') + '</span>'; };
-    $('indeCarte').innerHTML = '<div class="flex flex-wrap justify-between items-center gap-3 mb-4 border-b pb-3"><h3 class="text-xl font-black text-gray-800">Admission et suivi</h3><span class="text-xs font-bold bg-orange-100 text-orange-800 px-2 py-1 rounded-lg">Bêta — visible par vous seul</span></div>'
+    $('indeCarte').innerHTML = '<div class="flex flex-wrap justify-between items-center gap-3 mb-4 border-b pb-3"><h3 class="text-xl font-black text-gray-800">Admission et suivi</h3></div>'
       + '<div class="flex flex-wrap gap-2 mb-5">' + ok(f.length, 'Questionnaire passé') + ok(s.note !== undefined && s.note !== '', 'Corrigé et noté') + ok(s.fiche && s.fiche.etat === 'faite', 'Fiche de positionnement') + ok(s.entretien, 'Rendez-vous physique') + '</div>'
       + '<div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div><p ' + L + '>Questionnaire d’admission</p>'
       + (f.map(function (x, i) { return '<div class="flex items-center justify-between gap-2 border-b border-slate-100 py-2 text-sm"><button type="button" data-ouvrir="' + i + '" class="text-left font-bold text-[#1A4E8A] hover:underline break-all">' + esc(x.nom) + '</button><span class="flex items-center gap-2 shrink-0 text-xs text-slate-500">' + fr(x.le) + '<button type="button" data-suppr="' + i + '" class="text-red-700 font-bold">Retirer</button></span></div>'; }).join('') || '<p class="text-sm text-slate-500 py-2">Aucun fichier déposé.</p>')

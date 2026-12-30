@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=9"></script>
+<script src="auth-fetch.js?v=3"></script><script src="hecg-skins.js?v=9"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -9,7 +9,7 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
 <link rel="stylesheet" href="inde.css?v=6">
-<script src="hecg-nav.js?v=17"></script>
+<script src="hecg-nav.js?v=18"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -20,7 +20,7 @@
   <div id="app" style="display:none"></div>
 </main>
 <div id="vol"></div><div id="msg" role="status"></div>
-<script src="inde-commun.js?v=4"></script><script src="inde-mesures.js?v=5"></script><script src="inde-guide.js?v=1"></script>
+<script src="inde-commun.js?v=5"></script><script src="inde-mesures.js?v=6"></script><script src="inde-guide.js?v=2"></script>
 <script>
 const V={resp:'',classe:'',q:'',pour:''};
 async function charger(){
@@ -38,10 +38,8 @@ function dessiner(){
    +(T.choix.length>1?'<div class="barre puces">'+T.choix.map(c=>'<button class="'+(c===vue?'on':'')+'" onclick="choisir(this,\''+c+'\')">'+(c?'Mes suppléances':'Mon portefeuille')+'</button>').join('')+'</div>':'')
    +(T.perim?perimetre(T.perim,vo?(T.suppleance?'Classes et secteurs dont je suis suppléant':'Mon périmètre'):'En résumé'):'')
    +(T.perim&&T.perim.secteurs?cartePot(T.perim.secteurs.map(z=>({n:z.n,cps:z.cps,ents:z.ents})),'Potentiel de '+(T.perim.secteurs.length>1?'mes secteurs':'mon secteur'),'Secteur','Ensemble'):'')
-   +(T.saisie||!vo?'':'<p class="sous">La saisie des étapes d’admission, des présentations du CRM, des démarches et des lycées ouvrira prochainement.</p>')+(vo?carteGuide(T.moi)+fiche(T.moi):'');
+   +(T.saisie||!vo?'':'<p class="sous">La saisie des étapes d’admission, des présentations du CRM, des démarches et des lycées est fermée pour le moment.</p>')+(vo?carteGuide(T.moi)+fiche(T.moi):'');
 }
-// Tant que la saisie n'est pas ouverte, la fiche lycée se consulte seulement
-const volLyc0=volLycee;volLycee=function(){volLyc0();if(T.saisie)return;document.querySelectorAll('#vol input,#vol select,#vol textarea').forEach(x=>x.disabled=true);document.querySelectorAll('#vol button').forEach(b=>{if(!/fermer|retour/.test(b.getAttribute('onclick')||''))b.remove()})};
 if(!U.sessionToken)location.href='index.html';else if(!U.role||U.role==='Etudiant')$('refus').style.display='block';else{$('app').style.display='block';charger()}
 </script>
 </body>

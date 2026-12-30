@@ -208,7 +208,7 @@ var READ_ACTION_RE = /^(get|check|list|preview|ged(List|Get|Scan)|login|search|e
 function doPost(e) {
   var action = "", _pT = {}, _t0T = Date.now();
   try { _pT = JSON.parse(e.postData.contents); action = String(_pT.action || ""); } catch (eA) {}
-  __LOGS_REQ__ = 0; __TRACE_SESSION__ = null;
+  __LOGS_REQ__ = 0; __TRACE_SESSION__ = null; __SIMU__ = false;
   var out = doPostInner_(e);
   _vsTracer_(_pT, out, Date.now() - _t0T);   // mouchard Vie scolaire / RDV (traces_vs.gs)
   if (action === "getPartners") _adrAuditAutoProgrammer_();   // audit des adresses : une seule fois (adresses.gs)
@@ -244,6 +244,12 @@ function doPostInner_(e) {
         try { if (!sessionToken) console.warn('Appel sans jeton refusé : ' + action + ' (' + String(params.emailAuteur || params.idAuteur || 'anonyme') + ')'); } catch (eW) {}
         var msg = sessionToken ? "Session expirée. Veuillez vous reconnecter." : "Authentification requise. Accès refusé.";
         return createJsonResponse_({ success: false, message: msg, sessionExpired: true });
+      }
+      // Simulation de profil (simulation.gs) : consultation seulement, rien n'est enregistré au nom du membre
+      if (session.simule) {
+        __SIMU__ = true;
+        var refusSimu = _simuRefus_(action, params);
+        if (refusSimu) return createJsonResponse_({ success: false, message: refusSimu, simulation: true });
       }
       // Un rôle ne se déclare pas : ce que la page envoie ne peut pas dépasser la session
       if (String(params.roleAuteur || "") === "Administrateur" && session.role !== "Administrateur") { params.roleAuteur = session.role; p.roleAuteur = session.role; }
@@ -317,6 +323,7 @@ function doPostInner_(e) {
       case "getMesDroits":       return handleGetMesDroits_(params, ss);
       case "getDroitsConsole":   return handleGetDroitsConsole_(params, ss);
       case "saveDroitsMembre":   return handleSaveDroitsMembre_(params, ss);
+      case "simuler":            return handleSimuler_(params, ss);   // simulation.gs
       case "getMdpMembre":       return handleGetMdpMembre_(params, ss);
       // --- CV HECG intégré (voir cv.gs) ---
       case "cv":                 return handleCv_(params, ss);
@@ -6642,6 +6649,7 @@ function notifierSuppression_(auteur, role, type, details) {
 
 function logAction_(idAuteur, roleAuteur, typeAction, categorie, idCible, details) {
   try { __LOGS_REQ__++; } catch (eC) {}
+  if (__SIMU__) return;   // simulation de profil : aucune trace au nom du membre
   try {
     // On récupère le classeur actif
     const ss = SpreadsheetApp.openById("1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ");
@@ -11550,7 +11558,7 @@ function handleGetTropheeData_(p, ss) {
     // --- 3. Calculer XP total ---
     var xpTotal = 0;
     for (var cat in XP_MAP) { xpTotal += (count[cat] || 0) * XP_MAP[cat]; }
-    try { PropertiesService.getScriptProperties().setProperty("XP_" + emailUser, String(xpTotal)); } catch (eXp) {} // lu par apparence.gs
+    if (!__SIMU__) try { PropertiesService.getScriptProperties().setProperty("XP_" + emailUser, String(xpTotal)); } catch (eXp) {} // lu par apparence.gs
 
     // --- 4. Prefs + ref utilisateur (Personnel) — lu tôt pour le matching TROPHESPEC ---
     var prefs = { pseudo: "", personnageChoisi: "", emblemeChoisi: "", tropheesVus: "" };
@@ -11688,7 +11696,7 @@ function handleGetTropheeData_(p, ss) {
       }
       t.dateObtention = suivi[t.id] ? Utilities.formatDate(new Date(suivi[t.id]), Session.getScriptTimeZone(), "dd/MM/yyyy") : null;
     });
-    if (suiviToAppend.length) {
+    if (suiviToAppend.length && !__SIMU__) {
       try { suiviWs.getRange(suiviWs.getLastRow() + 1, 1, suiviToAppend.length, 3).setValues(suiviToAppend); } catch(eS) {}
     }
 

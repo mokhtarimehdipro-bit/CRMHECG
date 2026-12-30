@@ -45,7 +45,7 @@ function _indeAnalyse_(T, r, o) {
   }
   var R0 = B.relancer, neuf = B.sans.filter(function (e) { return !e.suiviOk && !e.alerteSuivi; });
   if (R0.length || neuf.length) axe("sui", "Suivi des étudiants sans alternance", v.sui, (R0.length + neuf.length) + " à contacter", [
-    R0.length ? nb(R0.length, "étudiant n'a", "étudiants n'ont") + " aucun échange noté depuis " + T.cfg.delaiSuivi + " jours" + noms(R0.slice().sort(function (a, b) { return a.ech < b.ech ? -1 : 1; }), et) + ". À appeler cette semaine, en notant l'échange dans leur carnet : sans note, le contact n'est pas compté." : "",
+    R0.length ? nb(R0.length, "étudiant n'a", "étudiants n'ont") + " aucun échange noté par leur responsable depuis " + T.cfg.delaiSuivi + " jours" + noms(R0.slice().sort(function (a, b) { return a.ech < b.ech ? -1 : 1; }), et) + ". À appeler cette semaine, en notant l'échange dans leur carnet : sans note, le contact n'est pas compté." : "",
     neuf.length ? nb(neuf.length, "étudiant arrivé récemment attend", "étudiants arrivés récemment attendent") + " un premier échange" + noms(neuf, et) + "." : ""]);
   var V0 = B.aVisiter.filter(function (e) { return !e.visOk; });
   if (V0.length) {

@@ -3,6 +3,19 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-7', date: '30/12/2026', titre: 'Objectifs, lycées et saisie guidée : ouverts à toute l’équipe',
+    points: [
+      'Objectifs : chaque référent voit ses chiffres, ses classes, ses secteurs et ce qui lui reste à faire. « Saisie guidée » fait défiler les fiches à traiter une par une.',
+      'Lycées : les fiches de tous les lycées des secteurs, avec leurs contacts, les échanges et les rappels.',
+      'Dossier étudiant : la zone « Admission et suivi » apparaît pour vos étudiants.',
+      'Créer une entreprise demande désormais son SIRET et son code postal, pour éviter les doublons.',
+      'À partir de janvier, vous recevez par mail votre avancement et vos rapports.'],
+    guides: ['prise-en-main', 'entreprises'] },
+  { id: '2026-12-30-6', date: '30/12/2026', titre: 'Objectifs : ce qui compte comme un contact avec un étudiant',
+    points: [
+      'Un contact est compté uniquement quand le responsable de l’étudiant, ou un suppléant de sa classe, écrit une note dans le carnet d’échange.',
+      'Les notes écrites par l’étudiant ou par un autre collègue restent visibles dans le dossier, mais ne comptent pas dans les indicateurs.'],
+    guides: ['prise-en-main'] },
   { id: '2026-12-30-5', date: '30/12/2026', titre: 'Objectifs : le potentiel de vos secteurs',
     points: [
       'Pour chaque secteur : les entreprises déjà dans la base HECG, celles que recense l’INSEE, la part référencée et ce qu’il reste à chercher.',

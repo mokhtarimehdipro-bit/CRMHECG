@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-    <script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=9"></script>
+    <script src="auth-fetch.js?v=3"></script><script src="hecg-skins.js?v=9"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Paramètres — Accès équipe - HECG</title>
@@ -22,7 +22,7 @@
       .btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
       tr.revoque td{background:#fafafa;color:#9ca3af}
     </style>
-<script src="hecg-nav.js?v=17"></script>
+<script src="hecg-nav.js?v=18"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
     <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -56,6 +56,15 @@
                     <button class="btn ora" onclick="openEdit(null)">+ Ajouter un membre</button>
                 </div>
             </div>
+
+            <section class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-6">
+                <h2 class="text-lg font-black text-[#1A4E8A]">Voir le CRM comme un autre profil</h2>
+                <p class="text-sm text-gray-500 mt-1 mb-3">Un nouvel onglet s'ouvre avec les menus, les accès et les données de cette personne, pendant une heure. Vous consultez seulement : rien n'est enregistré à son nom, et ses messages privés restent fermés.</p>
+                <div class="flex flex-wrap gap-6">
+                    <div style="flex:1 1 300px"><label class="fl" for="simM">Membre de l'équipe</label><div class="flex gap-2"><select id="simM" class="in"></select><button class="btn pri" style="flex:none" onclick="voirComme(this, $('simM').value)">Voir comme</button></div></div>
+                    <div style="flex:1 1 300px"><label class="fl" for="simQ">Étudiant</label><input id="simQ" class="in" placeholder="Nom, prénom ou identifiant" autocomplete="off" oninput="clearTimeout(chercheEtu.t);chercheEtu.t=setTimeout(chercheEtu,350)"><div id="simL" class="mt-2" aria-live="polite"></div></div>
+                </div>
+            </section>
 
             <div id="kpis" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6"></div>
 
@@ -147,6 +156,7 @@ async function load() {
   if (!r.success) { $('tbody').innerHTML = `<tr><td colspan="7" class="p-10 text-center text-red-400 font-bold">${esc(r.message)}</td></tr>`; return; }
   S = r;
   loadDroits(); loadAssist();
+  const lui = $('simM').value; $('simM').innerHTML = S.data.filter(m => !m.revoque && !MASTERS.includes((m.email || '').toLowerCase())).sort((a, b) => a.prenom.localeCompare(b.prenom, 'fr')).map(m => `<option value="${esc(m.ref)}">${esc(m.prenom + ' ' + m.nom)} (${esc(m.role || 'aucun rôle')})</option>`).join(''); if (lui) $('simM').value = lui;
   $('fRole').innerHTML = '<option value="">Tous les rôles CRM</option>' + r.rolesCrm.map(x => `<option>${esc(x)}</option>`).join('');
   render();
 }
@@ -174,6 +184,7 @@ function render() {
         <button class="btn gh sm" onclick="openEdit('${esc(m.ref)}')" title="Modifier rôle, fonction, mail">Modifier</button>
         <button class="btn gh sm" onclick="voirIdentifiants('${esc(m.ref)}')" title="Afficher l'identifiant et le mot de passe (consultation tracée)">Voir</button>
         <button class="btn gh sm" onclick="openMdp('${esc(m.ref)}')" title="Changer le mot de passe">Mot de passe</button>
+        ${master || m.revoque ? '' : `<button class="btn gh sm" onclick="voirComme(this, '${esc(m.ref)}')" title="Ouvrir le CRM avec ses accès, en consultation">Voir comme</button>`}
         <button class="btn gh sm" onclick="ouvrirDroits('${esc(m.ref)}')" title="Régler ses droits par module">Droits</button>
         ${master ? '' : (m.revoque ? `<button class="btn pri sm" onclick="setAcces('${esc(m.ref)}',false)">Rétablir</button>` : `<button class="btn red sm" onclick="setAcces('${esc(m.ref)}',true)">Révoquer</button>`)}
       </td></tr>`;
@@ -357,6 +368,23 @@ function renderCompteur() {
     <p class="text-xs text-gray-400 mt-1">Une question peut faire plusieurs requêtes (une par étape de recherche). La limite gratuite exacte de Google est affichée dans AI Studio › Usage / Rate limits : reportez-la ici pour voir la jauge. Les réponses du mode sans IA ne comptent pas.</p>`;
 }
 function saveQuotas() { const q = {}; document.querySelectorAll('.aQ').forEach(i => q[i.dataset.ref] = i.value.trim()); saveAssist({ quotas: q }); }
+
+// ── Voir le CRM comme un autre profil (simulation.gs, auth-fetch.js) ──
+async function voirComme(b, ref, etudiant) {
+  if (!ref) return;
+  const w = window.open('', '_blank'), t = b.textContent; b.disabled = true; b.textContent = 'Ouverture…';   // onglet ouvert au clic : jamais bloqué par le navigateur
+  let r; try { r = await api('simuler', { op: 'ouvrir', ref, type: etudiant ? 'etudiant' : 'membre' }); } catch (e) { r = { success: false, message: 'Connexion impossible. Réessayez.' }; }
+  b.disabled = false; b.textContent = t;
+  if (!r.success) { if (w) w.close(); toast(r.message, false); return; }
+  const k = Date.now().toString(36) + Math.random().toString(36).slice(2, 10), page = (etudiant ? 'dossier.html' : 'dashboard.html') + '#simu=' + k;
+  localStorage.setItem('hecg_simu_' + k, JSON.stringify(r.user));
+  if (w) w.location.href = page; else { localStorage.removeItem('hecg_simu_' + k); toast('Autorisez les nouveaux onglets pour ce site, puis réessayez.', false); }
+}
+async function chercheEtu() {
+  const q = $('simQ').value.trim(); if (q.length < 2) { $('simL').innerHTML = ''; return; }
+  const r = await api('simuler', { op: 'chercher', q }); if ($('simQ').value.trim() !== q) return;
+  $('simL').innerHTML = !r.success ? `<p class="text-sm text-red-600">${esc(r.message)}</p>` : r.data.length ? r.data.map(e => `<div class="flex justify-between items-center gap-2 py-1 border-t border-gray-100 text-sm"><span>${esc(e.nom)} <span class="text-gray-500">${esc(e.classe)}</span></span>${e.ferme ? '<span class="text-xs text-gray-500">Espace fermé</span>' : `<button class="btn gh sm" onclick="voirComme(this, '${esc(e.id)}', true)">Voir comme</button>`}</div>`).join('') : '<p class="text-sm text-gray-500">Aucun étudiant trouvé.</p>';
+}
 
 async function setAcces(ref, revoquer) {
   const m = S.data.find(x => x.ref === ref); if (!m) return;

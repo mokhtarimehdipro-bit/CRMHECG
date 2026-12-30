@@ -9,7 +9,7 @@
   var ITEMS = [
     { href: 'dashboard.html',    label: 'Étudiants',    match: ['dashboard', 'dossier'], mod: 'etudiants' },
     { href: 'partenaires.html',  label: 'Entreprises',  match: ['partenaires', 'dossier_partenaire', 'prospects'], mod: 'entreprises' },
-    { href: 'lycees.html',       label: 'Lycées',       match: ['lycees'], id: 'navLycees', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr' || ouvert(u).saisie; } },
+    { href: 'lycees.html',       label: 'Lycées',       match: ['lycees'], id: 'navLycees', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr' || ouvert(u).lyc; } },
     { href: 'alertes.html',      label: 'Alertes',      match: ['alertes'], mod: 'alertes' },
     { href: 'offres.html',       label: 'Offres',       match: ['offres'], mod: 'offres' },
     { href: 'statistiques.html', label: 'Statistiques', match: ['statistiques'], mod: 'statistiques' },
@@ -18,7 +18,7 @@
     { href: 'objectifs.html',   label: 'Objectifs',    match: ['objectifs'], id: 'navObjectifs', si: function (u) { return !!ouvert(u).obj; } },
     { href: 'cv.html',           label: 'CV',           match: ['cv'], mod: 'cv' },
     { href: 'vie_scolaire.html', label: 'Vie scolaire', match: ['vie_scolaire'], mod: 'vie_scolaire', id: 'navVieScolaire', si: function (u) { return !!u.vieScRole; } },
-    { href: 'tableau_pilotage.html', label: 'Tableau de pilotage', match: ['tableau_pilotage'], id: 'navTableauPilotage', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
+    { href: 'tableau_pilotage.html', label: 'Tableau de pilotage', match: ['tableau_pilotage'], id: 'navTableauPilotage', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr' || !!ouvert(u).dir; } },
     { href: 'pilotage.html',     label: 'Pilotage Workspace', match: ['pilotage'], mod: 'pilotage', id: 'navPilotage', si: function (u) { return MAITRES_PILOTAGE.indexOf(String(u.email || '').toLowerCase()) !== -1; } },
     { href: 'historique.html',   label: 'Historique',   match: ['historique'], mod: 'historique', id: 'navHistorique', si: function (u) { return u.role === 'Administrateur'; } },
     { href: 'parametres.html',   label: 'Paramètres',   match: ['parametres'], id: 'navParametres', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
@@ -113,8 +113,8 @@
   function niveau(d, m) { if (!m) return ''; return d[m] || (parent(m) && d[parent(m)]) || ''; }
   function appliquerInde(u, i) {
     if (!i) return;
-    try { localStorage.setItem('hecg_inde', JSON.stringify({ m: u.email, obj: !!i.obj, saisie: !!i.saisie })); } catch (e) {}
-    ITEMS.forEach(function (it) { if (it.id !== 'navObjectifs' && it.id !== 'navLycees') return; var a = document.getElementById(it.id); if (a) a.classList.toggle('hecg-hidden', !it.si(u)); });
+    try { localStorage.setItem('hecg_inde', JSON.stringify({ m: u.email, obj: !!i.obj, saisie: !!i.saisie, lyc: !!i.lyc, dir: !!i.dir })); } catch (e) {}
+    ITEMS.forEach(function (it) { if (it.id !== 'navObjectifs' && it.id !== 'navLycees' && it.id !== 'navTableauPilotage') return; var a = document.getElementById(it.id); if (a) a.classList.toggle('hecg-hidden', !it.si(u)); });
   }
   function appliquerDroits(d) {
     window.HECG_DROITS = d || {};
@@ -152,7 +152,7 @@
     var u = {};
     try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
     if (!u.sessionToken || !u.role || u.role === 'Etudiant') return;
-    var cle = 'hecg_droits2_' + String(u.sessionToken).slice(-12);
+    var cle = 'hecg_droits3_' + String(u.sessionToken).slice(-12);
     var c = null;
     try { c = JSON.parse(sessionStorage.getItem(cle) || 'null'); } catch (e) {}
     if (c && Date.now() - c.t < 10 * 60 * 1000) { appliquerInde(u, c.i); appliquerDroits(c.d); return; }

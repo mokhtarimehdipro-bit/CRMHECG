@@ -68,6 +68,7 @@ function _vsTraceCible_(params) {
 
 // Appelée par doPost après l'exécution de l'action
 function _vsTracer_(params, out, ms) {
+  if (__SIMU__) return;
   try {
     var action = String(params.action || ""), page = String(params._page || "");
     if (!action || action === "login" || action === "getPresence" || action === "getMessagerie") return;   // messagerie : contenu privé, jamais tracé

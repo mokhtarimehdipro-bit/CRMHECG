@@ -1,14 +1,15 @@
 // =============================================================================
-// TABLEAU DE PILOTAGE (projet en bêta) — suivi des portefeuilles de l'équipe
+// TABLEAU DE PILOTAGE — suivi des portefeuilles de l'équipe
 //  Axe 1 : étudiants par classe (admission, suivi mensuel, visites, CV)
 //  Axe 2 : entreprises et lycées par secteur géographique (codes postaux)
 //
-//  BÊTA : INDE_ACTIF = false → seul le compte maître accède au module, AUCUN mail ne part vers
-//  l'équipe, aucune règle du CRM n'est modifiée. Le passage à true est le « go » du projet.
+//  Lancé le 30/12/2026 (INDE_ACTIF = true) : mails à l'équipe, règles du CRM et accès ouverts.
+//  Revenir à false suspend les mails à l'équipe et la règle « SIRET obligatoire ».
 //  Les données du module sont dans un classeur séparé et privé (propriété INDE_SS).
 //  Actions : getInde (lecture) et inde (écriture), avec « op ».
 // =============================================================================
-var INDE_ACTIF = false;
+var INDE_ACTIF = true;
+var INDE_DIRECTION = ["SFLI", "LBEN"];   // directeurs : tableau de pilotage complet, en consultation
 var INDE_MAITRE = "m.mokhtari@hecg.fr";
 var INDE_CRM = "1TfghkrbVnei_vQTdO3_jXW6-gqVQIKKYGtQN4_W_iWQ";
 var INDE_URL = "https://mokhtarimehdipro-bit.github.io/CRMHECG/";
@@ -199,15 +200,29 @@ function _indeEnts_(ss) {
   });
   return { ents: ents, conts: conts };
 }
-// Dernier échange de l'équipe par étudiant (carnet de route)
+// Notes de l'équipe par étudiant (carnet de route) : l = [jour, auteur] ; le tri entre responsable et collègues se fait dans _indeContactEtu_
 function _indeCarnet_(ss, eq) {
   var d = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues(), o = {}, auj = _indeAuj_();
   for (var i = 1; i < d.length; i++) {
     var id = String(d[i][0] || "").trim(), ref = id ? eq.ref(d[i][1]) : ""; if (!ref) continue;   // seules les notes d'un membre de l'équipe comptent (ni étudiant, ni automate)
-    var j = _indeJour_(d[i][2]), x = o[id] || (o[id] = { ech: "", par: "", visC: "" }), m = String(d[i][3] || "").match(/^🏢 Visite en entreprise du (\d{2}\/\d{2}\/\d{4})/);
-    if (j > x.ech) { x.ech = j; x.par = ref; }
+    var j = _indeJour_(d[i][2]), x = o[id] || (o[id] = { l: [], visC: "" }), m = String(d[i][3] || "").match(/^🏢 Visite en entreprise du (\d{2}\/\d{2}\/\d{4})/);
+    if (j && j <= auj) x.l.push([j, ref]);
     if (m) { var v = _indeJour_(m[1]); if (v > x.visC && v <= auj) x.visC = v; }
   }
+  return o;
+}
+// Un contact avec l'étudiant = une note écrite par SON responsable, un suppléant de sa classe, ou celui qui était son responsable ce jour-là.
+// Les notes de l'étudiant, des autres collègues et des automates ne comptent pas.
+function _indeContactEtu_(l, resp, sup, passe) {
+  var o = { ech: "", par: "" };
+  (l || []).forEach(function (n) {
+    if (n[0] <= o.ech) return;
+    if (n[1] === resp || sup.indexOf(n[1]) !== -1 || passe.some(function (r) { return r[0] === n[1] && (!r[1] || r[1] <= n[0]) && (!r[2] || r[2] >= n[0]); })) { o.ech = n[0]; o.par = n[1]; }
+  });
+  return o;
+}
+function _indeRefPasses_() {   // référents successifs de chaque étudiant : [référent, du, au]
+  var o = {}; _indeLire_("REFERENTS_ETU").forEach(function (r) { var k = String(r[0]); (o[k] = o[k] || []).push([String(r[3]), _indeJour_(r[4]), _indeJour_(r[5])]); });
   return o;
 }
 // Visites : LECTURE SEULE de l'onglet « Suivi des RDV » de Vie scolaire (vs_suivi.gs), avec ses règles :
@@ -251,9 +266,9 @@ function _indeLycees_(cfg, sect) {
     return f;
   });
 }
-function _indePageLycees_(ss) {   // page « Lycées » : mêmes fiches que le tableau de pilotage
+function _indePageLycees_(ss, p) {   // page « Lycées » : mêmes fiches que le tableau de pilotage
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss);
-  return { success: true, actif: INDE_ACTIF, auj: _indeAuj_(), lycees: _indeLycees_(cfg, _indeSecteurs_(cfg)), equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp }; }) };
+  return { success: true, actif: INDE_ACTIF, saisie: String(p.emailAuteur || "").trim().toLowerCase() === INDE_MAITRE || _indeOuvertPour_(p.refAuteur).saisie, auj: _indeAuj_(), lycees: _indeLycees_(cfg, _indeSecteurs_(cfg)), equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp }; }) };
 }
 // Fiche détaillée ouverte depuis le tableau : carnet d'échange + RDV
 function _indeNotes_(ss, type, id) {
@@ -271,18 +286,19 @@ function _indeTableau_(ss) {
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss), auj = _indeAuj_(), sect = _indeSecteurs_(cfg), suivis = _indeSuivis_(), fiches = _indeFiches_(ss);
   var carnet = _indeCarnet_(ss, eq), RV = _indeVisites_(ss, eq), P = _indeEnts_(ss), tous = _indeEtus_(ss, cfg), etat = {}, limite = _indePlus_(auj, -cfg.delaiSuivi);
   _indeLire_("ETAT").forEach(function (r) { etat[String(r[0])] = r; });
+  var passes = _indeRefPasses_();
 
   var etus = tous.filter(function (e) { return e.actif; }).map(function (e) {
     var s = suivis[e.id] || {}, c = carnet[e.id] || {}, t = etat[e.id], E = P.ents[e.idEnt.toUpperCase()], sc = E ? sect(E.cp, E.ville) : null;
     var rv = RV.o[e.id] || {}, resp = _indeResp_(e, s, cfg), alterne = _vsuAlternant_({ statut: e.statut, idEnt: e.idEnt });
     var fiche = s.fiche && s.fiche.etat ? s.fiche.etat === "faite" : cfg.ficheMode === "auto" && !!fiches[e.id];
     var depuis = t ? _indeJour_(t[6]) : "", sansDepuis = depuis || e.crea;   // inconnu = plus ancien que le module
-    var suiviOk = !!c.ech && c.ech >= limite;
+    var ct = _indeContactEtu_(c.l, resp, cfg.suppleants.c[_indeCleClasse_(e.classe, e.campus)] || [], passes[e.id] || []), suiviOk = !!ct.ech && ct.ech >= limite;
     return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, campus: e.campus, typo: e.typo, statut: e.statut, sit: e.sit, resp: resp, entR: sc ? sc.resp || "" : "", refCrm: e.ref,
       ent: E ? E.nom : e.ent, idEnt: E ? E.id : "", sect: sc ? sc.id : "", crea: e.crea, pre: e.pre ? 1 : 0, adm: e.pre && !s.dispense ? 1 : 0,
       dispense: s.dispense ? (s.motifDispense || "Sans motif") : "",
       q: (s.fichiers || []).length, note: s.note === undefined || s.note === "" ? "" : +s.note, sur: s.sur || cfg.noteSur, entr: s.entretien || "", entrPar: s.entretienPar || "",
-      fiche: fiche ? 1 : 0, ficheUrl: fiches[e.id] || "", ech: c.ech || "", echPar: c.par || "",
+      fiche: fiche ? 1 : 0, ficheUrl: fiches[e.id] || "", ech: ct.ech, echPar: ct.par,
       aVis: alterne ? 1 : 0, visOk: rv.ok ? 1 : 0, vis: rv.vis || "", visPar: rv.par || "", visPlan: rv.plan || "", rdvAtt: rv.ok ? "" : rv.att || "", visC: !rv.ok && c.visC ? c.visC : "", rv: rv.ref || (rv.nom ? "" : resp), rvNom: rv.nom || "", rvAuto: rv.nom || rv.ref ? 0 : 1,
       cvAt: e.cvAt ? 1 : 0, liAt: e.liAt ? 1 : 0, crmAt: s.presCrm || "", contra: (e.sit === "sans" && e.idEnt) || (e.sit === "alt" && !e.idEnt && !e.ent) ? 1 : 0,
       sansDepuis: e.sit === "sans" ? sansDepuis : "", suiviOk: suiviOk ? 1 : 0, alerteSuivi: e.sit === "sans" && !s.dispense && !suiviOk && (!sansDepuis || sansDepuis <= limite) ? 1 : 0,
@@ -394,6 +410,7 @@ function _indeReleve_(ss) {
     });
     var wm = _indeWs_("MOUVEMENTS"); wm.getRange(wm.getLastRow() + 1, 1, lignes.length, 10).setNumberFormat("@").setValues(lignes);
   }
+  try { _indeRefEtu_(etus, eq); } catch (eM) { console.error("accès des référents : " + eM); }
   try { _indeVerrou_(function () { _indeRefJournal_(etus, auj, "Modification dans le CRM"); }); } catch (eR) { console.error("historique des référents : " + eR); }
   PropertiesService.getScriptProperties().setProperty("INDE_RELEVE", Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm"));
   return { mouvements: mv.length, creations: aj.length };
@@ -537,20 +554,43 @@ function _indeMajSuivi_(id, par, f) {
 function _indeAcces_(p, op) {
   if (String(p.emailAuteur || "").trim().toLowerCase() === INDE_MAITRE) return true;
   if (!String(p.roleAuteurValide || "") || p.roleAuteurValide === "Etudiant" || !String(p.refAuteur || "")) return false;
+  if (_indeDir_(p) && /^(tableau|notes|rapports|rapportFichier)$/.test(op)) return true;
   var O = _indeOuvertPour_(p.refAuteur);
   if (op === "objectifs" || op === "notes") return O.obj;
-  return O.saisie && /^(dossier|fichier|dossierSauver|upload|fichierSuppr|presCrm|etapes|lycees|lycee|lycAjout)$/.test(op);
+  if (op === "lycees") return O.lyc;
+  return O.saisie && /^(dossier|fichier|dossierSauver|upload|fichierSuppr|presCrm|etapes|lycee|lycAjout)$/.test(op);
 }
 // Ce qui est ouvert à un membre de l'équipe (réglages du pilotage), gardé en propriété pour ne pas relire le classeur à chaque page
+function _indeDir_(p) { return INDE_ACTIF && !!p && p.roleAuteurValide !== "Etudiant" && INDE_DIRECTION.indexOf(String(p.refAuteur || "")) !== -1; }
 function _indeOuvertPour_(ref) {
   var pr = PropertiesService.getScriptProperties(), o = _indeJson_(pr.getProperty("INDE_OUVERT") || "", null); ref = String(ref || "");
-  if (!o || o.v !== 3) o = _indeOuvertMaj_(_indeCfg_());
+  if (!o || o.v !== 4 || (INDE_ACTIF && !o.l)) o = _indeLancement_();
   var membre = !!ref && (!o.m.length || o.m.indexOf(ref) !== -1), de = function (x) { return Object.keys(x || {}).filter(function (k) { return ref && x[k].indexOf(ref) !== -1; }); }, su = { c: de(o.sup.c), s: de(o.sup.s) }, sup = !!(su.c.length || su.s.length);
-  return { obj: !!(o.o || o.p) && (membre || sup), chiffres: !!o.o, perimetre: !!o.p, membre: membre, sup: sup, su: su, z: o.z, saisie: INDE_ACTIF || !!o.s };
+  return { obj: !!(o.o || o.p) && (membre || sup), chiffres: !!o.o, perimetre: !!o.p, membre: membre, sup: sup, su: su, z: o.z, saisie: !!o.s, lyc: INDE_ACTIF || !!o.s, dir: INDE_ACTIF && INDE_DIRECTION.indexOf(ref) !== -1 };
 }
 function _indeOuvertMaj_(c) {
-  var o = { v: 3, z: Date.now(), o: c.ouvert.objectifs ? 1 : 0, p: c.ouvert.perimetre ? 1 : 0, sup: c.suppleants || {}, s: c.ouvert.saisie ? 1 : 0, m: c.membres.map(function (m) { return String(m.ref); }) };
-  PropertiesService.getScriptProperties().setProperty("INDE_OUVERT", JSON.stringify(o)); return o;
+  var pr = PropertiesService.getScriptProperties(), m = c.membres.map(function (x) { return String(x.ref); });
+  // Accès à « Objectifs » : membres suivis et tous les référents (d'une classe, d'un secteur ou d'un étudiant). Aucun membre réglé = toute l'équipe.
+  if (m.length) Object.keys(c.classes).map(function (k) { return c.classes[k]; }).concat(c.secteurs.map(function (s) { return s.resp; }), _indeJson_(pr.getProperty("INDE_REF_ETU") || "", []) || []).forEach(function (r) { r = String(r || ""); if (r && m.indexOf(r) === -1) m.push(r); });
+  var o = { v: 4, l: pr.getProperty("INDE_LANCE") ? 1 : 0, z: Date.now(), o: c.ouvert.objectifs ? 1 : 0, p: c.ouvert.perimetre ? 1 : 0, sup: c.suppleants || {}, s: c.ouvert.saisie ? 1 : 0, m: m };
+  pr.setProperty("INDE_OUVERT", JSON.stringify(o)); return o;
+}
+// Une seule fois, au lancement : objectifs, périmètres et saisies ouverts à l'équipe. Les interrupteurs de la Vue d'ensemble restent ensuite maîtres.
+function _indeLancement_() {
+  var c = _indeCfg_(), pr = PropertiesService.getScriptProperties();
+  if (!INDE_ACTIF || pr.getProperty("INDE_LANCE")) return _indeOuvertMaj_(c);
+  var ss = SpreadsheetApp.openById(INDE_CRM);
+  _indeRefEtu_(_indeEtus_(ss, c), _indeEquipe_(ss), true);
+  c.ouvert.objectifs = c.ouvert.perimetre = c.ouvert.saisie = true;
+  _indeSauverCfg_(c, "Lancement"); pr.setProperty("INDE_LANCE", _indeAuj_());
+  _indeJournal_("Lancement", "Ouverture à l'équipe", "Objectifs, périmètres et saisies ouverts");
+  return _indeOuvertMaj_(c);
+}
+// Référents d'au moins un étudiant suivi (relevé automatique) : ils voient « Objectifs » même sans classe ni secteur attribué
+function _indeRefEtu_(etus, eq, muet) {
+  var l = []; etus.forEach(function (e) { if (e.actif && e.ref && l.indexOf(e.ref) === -1 && eq.liste.some(function (m) { return m.ref === e.ref; })) l.push(e.ref); });
+  var v = JSON.stringify(l.sort()), pr = PropertiesService.getScriptProperties(); if (pr.getProperty("INDE_REF_ETU") === v) return;
+  pr.setProperty("INDE_REF_ETU", v); if (!muet) _indeOuvertMaj_(_indeCfg_());
 }
 // Portefeuille d'un seul membre : rien de ce qui concerne ses collègues n'est transmis
 // q : { c: classes, s: secteurs }, parts visibles d'un suppléant ; absent = tout
@@ -634,13 +674,13 @@ function handleGetInde_(p, ss) {
   var op = String(p.op || "");
   if (!_indeAcces_(p, op)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
-    if (op === "tableau") return createJsonResponse_(_indeTableau_(ss));
-    if (op === "lycees") return createJsonResponse_(_indePageLycees_(ss));
+    if (op === "tableau") { var TD = _indeTableau_(ss); TD.lecture = _indeDir_(p); return createJsonResponse_(TD); }
+    if (op === "lycees") return createJsonResponse_(_indePageLycees_(ss, p));
     if (op === "objectifs") return createJsonResponse_(_indeObjectifs_(ss, String(p.refAuteur || ""), String(p.pour || "")));
     if (op === "refApercu") return createJsonResponse_(_indeRefApercu_(ss));
     if (op === "refHisto") return createJsonResponse_(_indeRefHisto_());
     if (/^rapport(s|Fichier)$/.test(op)) return createJsonResponse_(_rapApi_(op, p, ss));
-    if (op === "notes" && String(p.emailAuteur || "").trim().toLowerCase() !== INDE_MAITRE && !_indeFichePermise_(ss, String(p.refAuteur || ""), String(p.id || "").trim().toUpperCase())) throw new Error("Cette fiche n'est pas dans votre portefeuille.");
+    if (op === "notes" && String(p.emailAuteur || "").trim().toLowerCase() !== INDE_MAITRE && !_indeDir_(p) && !_indeFichePermise_(ss, String(p.refAuteur || ""), String(p.id || "").trim().toUpperCase())) throw new Error("Cette fiche n'est pas dans votre portefeuille.");
     if (op === "notes") return createJsonResponse_(_indeNotes_(ss, String(p.type || ""), String(p.id || "")));
     if (op === "dossier") return createJsonResponse_(_indeDossier_(ss, String(p.idEtu || "")));
     if (op === "apercu") { var M = _indeApercu_(_indeTableau_(ss), String(p.type || ""), String(p.ref || "")); return createJsonResponse_({ success: true, objet: M.objet, html: M.html }); }

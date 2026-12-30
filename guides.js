@@ -5,7 +5,7 @@
 window.HECG_GUIDES = [
 {
   id: 'prise-en-main', titre: 'Prise en main du CRM', public: 'Toute l\'équipe', page: 'dashboard.html',
-  version: '1.3', date: '30/12/2026',
+  version: '1.5', date: '30/12/2026',
   resume: 'Se connecter, se repérer dans le menu et utiliser les outils présents sur toutes les pages.',
   sections: [
     { t: 'À quoi sert le CRM', p: [
@@ -19,7 +19,9 @@ window.HECG_GUIDES = [
       'Le même menu est présent sur toutes les pages : Étudiants, Entreprises, Alertes, Offres, Statistiques, Communication, Tâches, CV, Vie scolaire, puis les rubriques réservées (Pilotage Workspace, Historique, Paramètres) selon vos droits, Trophées et Guides.',
       'Nouvelle présentation : le menu est à gauche. En bas du menu, « Ancienne présentation » revient au menu du haut et aux thèmes d\'apparence ; le bouton « Nouvelle présentation » fait le chemin inverse. Le choix est gardé sur l\'ordinateur.',
       'Objectifs : vos chiffres par catégorie (admission, suivi, visites, ateliers, entreprises, lycées). Survolez une ligne ou cliquez sur « ? » pour lire ce qui est attendu, cliquez sur un chiffre pour voir la liste. L\'encadré « Mon périmètre » rappelle vos classes, et vos secteurs ; un suppléant peut aussi y consulter les classes ou les secteurs du titulaire.',
-      'Saisie guidée (dans Objectifs, quand les saisies sont ouvertes) : choisissez une tâche, remplissez la fiche affichée, puis « Enregistrer et suivant ». L\'échange est ajouté au dossier de l\'étudiant, à la fiche de l\'entreprise ou à celle du lycée, et vos objectifs se mettent à jour. « Passer » laisse la fiche pour plus tard.',
+      'Lycées : les fiches de tous les lycées des secteurs. Ouvrez-en une pour noter un échange, ajouter un contact ou programmer un rappel.',
+      'Suivi des étudiants sans alternance : un contact est compté quand le responsable de l\'étudiant, ou un suppléant de sa classe, écrit une note dans le carnet d\'échange. Les notes de l\'étudiant ou d\'un autre collègue restent visibles mais ne comptent pas.',
+      'Saisie guidée (dans Objectifs) : choisissez une tâche, remplissez la fiche affichée, puis « Enregistrer et suivant ». L\'échange est ajouté au dossier de l\'étudiant, à la fiche de l\'entreprise ou à celle du lycée, et vos objectifs se mettent à jour. « Passer » laisse la fiche pour plus tard.',
       'Carte du dossier étudiant : la case « Afficher les autres entreprises du secteur » affiche en jaune les entreprises des secteurs HECG (source : INSEE). Elles ne sont pas dans la base HECG tant que vous ne les ajoutez pas depuis leur bulle.',
       'La rubrique où vous êtes est surlignée. Si une rubrique n\'apparaît pas, c\'est qu\'elle ne fait pas partie de vos accès.',
       'Un bandeau jaune « lecture seule » signifie que vous pouvez consulter la rubrique sans la modifier.'] },
@@ -32,7 +34,7 @@ window.HECG_GUIDES = [
       'Après chaque appel ou rendez-vous : notez l\'échange dans le carnet de route de l\'étudiant ou l\'historique de l\'entreprise.',
       'Une question rapide (« qui est sans alternance en DCG 1 ? ») : posez-la à l\'Assistant IA.'] }
   ],
-  historique: [{ version: '1.3', date: '30/12/2026', changements: ['Saisie guidée, suppléances par classe ou par secteur et entreprises du secteur sur la carte.'] }, { version: '1.2', date: '30/12/2026', changements: ['Périmètre et suppléances dans Objectifs.'] }, { version: '1.1', date: '30/12/2026', changements: ['Nouvelle présentation au choix et onglet Objectifs.'] }, { version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
+  historique: [{ version: '1.5', date: '30/12/2026', changements: ['Objectifs, Lycées et saisie guidée ouverts à toute l\'équipe.'] }, { version: '1.4', date: '30/12/2026', changements: ['Contact avec un étudiant : seules les notes de son responsable comptent dans les indicateurs.'] }, { version: '1.3', date: '30/12/2026', changements: ['Saisie guidée, suppléances par classe ou par secteur et entreprises du secteur sur la carte.'] }, { version: '1.2', date: '30/12/2026', changements: ['Périmètre et suppléances dans Objectifs.'] }, { version: '1.1', date: '30/12/2026', changements: ['Nouvelle présentation au choix et onglet Objectifs.'] }, { version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
 },
 {
   id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',

@@ -209,7 +209,7 @@ function _rapPdf_(D) {
   table([["Secteur", 116], ["Responsable", 100], ["Contactées", 70, "d"], ["Part", 55, "d", "p"], ["Ajoutés", 50, "d"], ["Alternants", 55, "d"], ["Lycées", 65, "d"]], S.map(function (s) { return [s.nom, s.resp, s.n + " sur " + s.t, [s.n, s.t], s.crea, s.alt, s.lc + " sur " + s.lt]; }).concat(S.length ? [tot] : []), "Aucune entreprise dans les secteurs.");
   // Rapport personnel : ce qu'il reste à faire
   if (perso) {
-    titre("Étudiants à contacter en priorité", "Sans alternance et sans échange récent dans leur carnet."); table([["Étudiant", 190, "", "g"], ["Classe", 110], ["Dernier échange", 96, "", "d"], ["Statut", 115]], D.relance.map(function (x) { return x.slice(1); }), "Aucun : tous les étudiants sans alternance sont suivis.", 60);
+    titre("Étudiants à contacter en priorité", "Sans alternance et sans note récente du responsable dans leur carnet."); table([["Étudiant", 190, "", "g"], ["Classe", 110], ["Dernier échange", 96, "", "d"], ["Statut", 115]], D.relance.map(function (x) { return x.slice(1); }), "Aucun : tous les étudiants sans alternance sont suivis.", 60);
     titre("Admissions à compléter"); table([["Préinscrit", 160, "", "g"], ["Classe", 91], ["Il manque", 260]], D.admR, "Aucune : tous les dossiers sont complets.", 60);
     titre("Alternants à visiter"); table([["Étudiant", 160, "", "g"], ["Classe", 91], ["Entreprise", 170], ["Rendez-vous prévu", 90, "", "dv"]], D.visR, "Aucun : tous les alternants ont été visités.", 60);
     titre("Ateliers à faire suivre"); table([["Étudiant", 160, "", "g"], ["Classe", 91], ["Il manque", 260]], D.ateR, "Aucun : tous les étudiants sont formés.", 60);
@@ -221,7 +221,7 @@ function _rapPdf_(D) {
   titre("Mouvements d'alternance"); table([["Date", 56, "", "d"], ["Étudiant", 130, "", "g"], ["Classe", 75], ["Alternance", 62, "", "e"], ["Entreprise", 108], ["Responsable", 80]], D.mv, "Aucun mouvement sur la période.", 60);
   titre("Contacts d'entreprises ajoutés"); table([["Date", 56, "", "d"], ["Entreprise", 150, "", "g"], ["Contact", 110], ["Secteur", 95], ["Ajouté par", 100]], D.crea, "Aucun contact validé sur la période.", 60);
   titre("Visites en entreprise"); table([["Date", 56, "", "d"], ["Étudiant", 140, "", "g"], ["Classe", 80], ["Entreprise", 135], ["Par", 100]], D.visites, "Aucune visite honorée sur la période.", 60);
-  if (!perso) titre("Étudiants à contacter en priorité", "Sans alternance et sans échange récent dans leur carnet."); if (!perso) table([["Responsable", 115], ["Étudiant", 150, "", "g"], ["Classe", 85], ["Dernier échange", 76, "", "d"], ["Statut", 85]], D.relance, "Aucun : tous les étudiants sans alternance sont suivis.", D.type === "mensuel" ? 120 : 60);
+  if (!perso) titre("Étudiants à contacter en priorité", "Sans alternance et sans note récente du responsable dans leur carnet."); if (!perso) table([["Responsable", 115], ["Étudiant", 150, "", "g"], ["Classe", 85], ["Dernier échange", 76, "", "d"], ["Statut", 85]], D.relance, "Aucun : tous les étudiants sans alternance sont suivis.", D.type === "mensuel" ? 120 : 60);
   return K.fin(D.titre + (perso ? ", " + D.nomQui + ", " : " ") + D.periode);
 }
 
