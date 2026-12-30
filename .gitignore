@@ -21,3 +21,7 @@ securite/
 synchrocontacts.txt
 import_leads_2111.gs
 CV HECG/
+
+# Code serveur (Apps Script) : reste en local et chez Google, inutile au site public
+*.gs
+agent_charlemagne.txt
