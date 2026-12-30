@@ -8,7 +8,7 @@
 <title>HECG - Tableau de pilotage</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
-<link rel="stylesheet" href="inde.css?v=2">
+<link rel="stylesheet" href="inde.css?v=3">
 <script src="hecg-nav.js?v=17"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -20,7 +20,7 @@
   <div id="app" style="display:none"></div>
 </main>
 <div id="vol"></div><div id="msg" role="status"></div>
-<script src="inde-commun.js?v=1"></script><script src="inde-mesures.js?v=1"></script>
+<script src="inde-commun.js?v=2"></script><script src="inde-mesures.js?v=2"></script>
 <script>
 let C=null,modif=false;
 const V={vue:'ensemble',resp:'',classe:'',mode:'admission',etat:'',q:'',lq:'',lsec:'',letat:'',reg:'equipe',mel:'membre',per:'tout',mail:null};
@@ -28,7 +28,7 @@ async function charger(discret){
   if(!T)$('app').innerHTML='<div class="carte vide">Chargement du tableau de pilotage…</div>';
   const r=await api('getInde',{op:'tableau'});
   if(!r.success){if(!T)$('app').innerHTML='<div class="carte vide">'+esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button></div>';else if(!discret)msg(r.message,false);return}
-  T=r;T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5]}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);if(!modif)C=JSON.parse(JSON.stringify(T.cfg));T.cfg.secteurs.forEach(x=>SEC[x.id]=x);
+  T=r;T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5],resp:a[6],base:a[7]}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);if(!modif)C=JSON.parse(JSON.stringify(T.cfg));T.secteurs.forEach(x=>SEC[x.id]=x);
   if(!(discret&&V.vue==='reglages'))dessiner();if(!discret&&charger.deja)msg('Données à jour.');charger.deja=1;
 }
 function suivis(){const l=T.cfg.membres.map(m=>m.ref);return l.length?l:[...new Set(T.etus.map(e=>e.resp).filter(Boolean))]}
@@ -39,11 +39,11 @@ function alertes(){const f=e=>!V.resp||e.resp===V.resp,l0=T.auj;
 const nbAl=a=>a.suivi.length+a.cv.length+a.resp.length+a.dbl.length+a.inc.length+a.lyc.length+Object.keys(a.classes).length;
 function selResp(v,fn,vide='Toute l’équipe'){const l=[...new Set(suivis().concat(v?[v]:[]))];return'<select aria-label="Responsable" onchange="'+fn+'"><option value="">'+vide+'</option>'+l.map(r=>'<option value="'+esc(r)+'"'+(r===v?' selected':'')+'>'+esc(nom(r))+'</option>').join('')+'</select>'}
 function dessiner(){
-  const a=nbAl(alertes()),ong=[['ensemble','Vue d’ensemble'],['etudiants','Étudiants'],['entreprises','Entreprises'],['lycees','Lycées'],['alertes','Alertes'],['reglages','Réglages']];
+  const a=nbAl(alertes()),ong=[['ensemble','Vue d’ensemble'],['etudiants','Étudiants'],['entreprises','Entreprises'],['lycees','Lycées'],['alertes','Alertes'],['delegations','Délégations'],['reglages','Réglages']];
   $('app').innerHTML='<div class="barre" style="justify-content:space-between;margin-bottom:8px"><div><h2>Tableau de pilotage</h2><p class="sous" style="margin:0">'+(T.actif?'':'<span class="et o">Bêta — aucun mail à l’équipe</span> ')+'Suivi à partir du '+fr(T.cfg.debut)+(T.releve?' · dernier relevé '+esc(T.releve):'')+'</p></div><button class="b" id="maj" onclick="actualiser(this)">Actualiser</button></div>'
    +(T.erreur?'<div class="carte ko">Le relevé automatique a rencontré un problème ('+esc(T.erreur)+').</div>':'')
    +'<div class="onglets">'+ong.map(o=>'<button class="'+(V.vue===o[0]?'on':'')+'" onclick="aller(\''+o[0]+'\')">'+o[1]+(o[0]==='alertes'&&a?'<span class="nb">'+a+'</span>':'')+'</button>').join('')+'</div><div id="corps"></div>';
-  $('corps').innerHTML=({ensemble:vEnsemble,etudiants:vEtudiants,entreprises:vEntreprises,lycees:vLycees,alertes:vAlertes,reglages:vReglages})[V.vue]();
+  $('corps').innerHTML=({ensemble:vEnsemble,etudiants:vEtudiants,entreprises:vEntreprises,lycees:vLycees,alertes:vAlertes,delegations:vDelegations,reglages:vReglages})[V.vue]();
 }
 function aller(v,o){Object.assign(V,o||{});V.vue=v;dessiner();window.scrollTo(0,0)}
 async function actualiser(b){b.disabled=true;b.textContent='Relevé en cours…';const r=await api('inde',{op:'releve'});if(!r.success)msg(r.message,false);await charger()}
@@ -62,11 +62,12 @@ function comparaison(eq){
   const tr=R=>'<tr class="'+(R.r?'clic':'tout')+'"'+(R.r?' onclick="V.resp=\''+esc(R.r)+'\';dessiner()"':'')+'><th scope="row">'+esc(R.r?nom(R.r):'Toute l’équipe')+'<small>'+(R.P.poste?esc(R.P.poste)+'<br>':'')+R.n+' étudiant'+s(R.n)+'</small></th>'+R.c.map((c,i)=>cel(R,c,i)).join('')+'</tr>';
   return'<div class="carte cmp"><div class="barre" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Où en est chacun</h3><p class="sous" style="margin:0">Cliquez sur une catégorie pour classer du moins avancé au plus avancé, sur un nom pour ouvrir sa fiche.</p></div><div class="def"><table><thead><tr><th></th>'+H.map((h,i)=>'<th><button class="'+(V.tri===i?'on':'')+'" onclick="V.tri=V.tri==='+i+'?null:'+i+';dessiner()">'+ic(i)+h+'</button></th>').join('')+'</tr></thead><tbody>'+tr(lig(''))+L.map(tr).join('')+'</tbody></table></div></div>'}
 function vEnsemble(){
-  const eq=suivis();let h='<div class="barre puces"><button class="'+(V.resp?'':'on')+'" onclick="V.resp=\'\';dessiner()">Toute l’équipe</button>'+[...new Set(eq.concat(V.resp?[V.resp]:[]))].map(r=>'<button class="'+(V.resp===r?'on':'')+'" onclick="V.resp=\''+esc(r)+'\';dessiner()">'+esc(nom(r))+'</button>').join('')+'</div><p class="sous">Cliquez sur un chiffre pour voir la liste, puis sur une ligne pour ouvrir la fiche.</p>';
+  const eq=suivis();let h=interrupteurs()+'<div class="barre puces"><button class="'+(V.resp?'':'on')+'" onclick="V.resp=\'\';dessiner()">Toute l’équipe</button>'+[...new Set(eq.concat(V.resp?[V.resp]:[]))].map(r=>'<button class="'+(V.resp===r?'on':'')+'" onclick="V.resp=\''+esc(r)+'\';dessiner()">'+esc(nom(r))+'</button>').join('')+'</div><p class="sous">Cliquez sur un chiffre pour voir la liste, puis sur une ligne pour ouvrir la fiche.</p>';
   if(!T.cfg.membres.length)h+='<div class="carte"><h3>Commencez par désigner votre équipe</h3><p class="sous">Choisissez les membres suivis, leur poste, leurs classes et leurs secteurs. En attendant, les chiffres s’appuient sur les référents actuels du CRM.</p><button class="b p" onclick="aller(\'reglages\')">Ouvrir les réglages</button></div>';
   const ba=(T.bascule||'').split('|');if(ba[1]&&T.auj<=plus(ba[0],7))h+='<div class="carte"><b>'+esc(ba[1])+' préinscrit(s) passé(s) en inscrit(s) le '+fr(ba[0])+'.</b> Les préinscrits ajoutés depuis sont les admis de la prochaine session.</div>';
   if(!V.resp)h+=comparaison(eq);
-  h+=(V.resp?[V.resp]:[''].concat(eq)).map(fiche).join('');
+  if(V.resp)h+='<div class="barre"><button class="b" onclick="DG.de=V.resp;DG.sel={};aller(\'delegations\')">Déléguer ou désigner un suppléant</button></div>';
+  h+=(V.resp?[V.resp]:[''].concat(eq)).map(r=>fiche(r)).join('');
   const mv=T.mvts.filter(m=>!V.resp||m.resp===V.resp).slice().reverse().slice(0,12);
   h+='<div class="carte"><h3>Alternances gagnées et perdues</h3>'+(mv.length?'<div class="def"><table class="t">'+mv.map(m=>'<tr><td>'+fr(m.date)+'</td><td>'+lienE({id:m.id,prenom:m.etu,nom:''})+'<br><small class="gris">'+esc(m.classe)+' · '+esc(nom(m.resp))+'</small></td><td><span class="et '+(m.type==='Perte'?'r':m.type==='Gain'?'v':'bl')+'">'+(m.type==='Perte'?'Perdue':m.type==='Gain'?'Gagnée':'Changement')+'</span></td><td>'+esc(m.type==='Perte'?m.avant:m.apres)+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucun mouvement relevé pour l’instant.</div>')+'</div>';
   return h}
@@ -131,6 +132,33 @@ function vAlertes(){const a=alertes(),bl=(t,d,n,c)=>n?'<div class="carte"><h3>'+
 // ── Réglages ──
 function touche(){modif=true;const b=$('bas');if(b)b.style.display='flex'}
 const optM=(v,vide)=>'<option value="">'+vide+'</option>'+T.equipe.map(m=>'<option value="'+esc(m.ref)+'"'+(m.ref===v?' selected':'')+'>'+esc(m.nom)+'</option>').join('');
+// ── Affichage à l'équipe, suppléants et délégations (enregistrés aussitôt) ──
+function interrupteurs(){const o=T.cfg.ouvert,L=[['objectifs','Objectifs','Chaque membre voit ses propres chiffres'],['perimetre','Périmètres','Chaque membre voit ses classes, secteurs et délégations'],['saisie','Saisies','L’équipe peut remplir admission, ateliers, démarches et lycées']];
+  return'<div class="carte inters"><h3>Visible par l’équipe</h3>'+L.map(x=>'<button type="button" role="switch" aria-checked="'+!!o[x[0]]+'" onclick="ouvrir(this,\''+x[0]+'\')"><i></i><span><b>'+x[1]+'</b> <em>'+(x[0]==='saisie'?(o[x[0]]?'ouvertes':'fermées'):(o[x[0]]?'affichés':'masqués'))+'</em><small>'+x[2]+'</small></span></button>').join('')+'</div>'}
+async function ouvrir(b,k){const v=!T.cfg.ouvert[k];b.disabled=true;const r=await api('inde',{op:'ouvrir',cle:k,val:v?1:0});if(!r.success){b.disabled=false;return msg(r.message,false)}T.cfg.ouvert=r.ouvert;C.ouvert=r.ouvert;dessiner();msg(k==='saisie'?(v?'Saisies ouvertes à l’équipe.':'Saisies fermées à l’équipe.'):(k==='objectifs'?'Objectifs ':'Périmètres ')+(v?'affichés à l’équipe.':'masqués à l’équipe.'))}
+const TD={classe:['Classes','Classe'],etu:['Étudiants','Étudiant'],secteur:['Secteurs','Secteur'],ent:['Entreprises','Entreprise'],lycee:['Lycées','Lycée']};
+const DG={de:'',t:'classe',q:'',sel:{},a:'',fin:''};
+const cleC=e=>e.classe+'|'+(e.campus==='HECG_AIX'?'HECG_AIX':'HECG');
+// Ce que la personne détient elle-même : ce qu'elle a reçu d'un collègue ne se redélègue pas
+function dgEls(){const r=DG.de,c={};if(!r)return[];
+  if(DG.t==='classe'){T.etus.forEach(e=>{if(e.base===r&&e.resp===r&&e.classe)c[cleC(e)]=(c[cleC(e)]||0)+1});return Object.keys(c).sort().map(k=>[k,libC(k),c[k]+' étudiant'+s(c[k])])}
+  if(DG.t==='secteur')return T.secteurs.filter(x=>x.base===r&&x.resp===r).map(x=>[x.id,x.nom,x.cps.join(', ')]);
+  if(DG.t==='etu')return T.etus.filter(e=>e.base===r&&e.resp===r).map(e=>[e.id,(e.nom+' '+e.prenom).trim(),e.classe+(e.statut?', '+e.statut:'')]).sort((a,b)=>a[1].localeCompare(b[1]));
+  if(DG.t==='ent')return T.ents.filter(e=>e.base===r&&e.resp===r).map(e=>[e.id,e.nom,(e.cp+' '+e.ville).trim()]).sort((a,b)=>a[1].localeCompare(b[1]));
+  return T.lycees.filter(l=>l.base===r&&l.resp===r).map(l=>[l.uai,l.nom,l.cp+' '+l.ville]).sort((a,b)=>a[1].localeCompare(b[1]))}
+function dgListe(){const q=DG.q.toLowerCase().trim(),l=dgEls().filter(x=>!q||(x[1]+' '+x[2]).toLowerCase().includes(q)),n=Object.keys(DG.sel).length;
+  $('dgL').innerHTML=!DG.de?'<p class="vide">Choisissez d’abord un portefeuille.</p>':l.length?l.slice(0,200).map(x=>'<label><input type="checkbox" value="'+esc(x[0])+'" '+(DG.sel[x[0]]?'checked':'')+' onchange="this.checked?DG.sel[this.value]=1:delete DG.sel[this.value];dgNb()"><span>'+esc(x[1])+' <small>'+esc(x[2])+'</small></span></label>').join('')+(l.length>200?'<p class="sous" style="padding:8px">'+(l.length-200)+' de plus : précisez la recherche.</p>':''):'<p class="vide">'+(q?'Aucun résultat.':'Rien à confier dans cette catégorie.')+'</p>';dgNb()}
+function dgNb(){const n=Object.keys(DG.sel).length,b=$('dgB');b.textContent=n?'Confier '+n+' élément'+s(n):'Confier';b.disabled=!n||!DG.a}
+const optR=(l,v,vide)=>'<option value="">'+vide+'</option>'+l.map(r=>'<option value="'+esc(r)+'"'+(r===v?' selected':'')+'>'+esc(nom(r))+'</option>').join('');
+function vDelegations(){const eq=suivis(),tous=T.equipe.map(m=>m.ref),SU=T.cfg.suppleants||{};setTimeout(dgListe);
+  const dl=T.delegs.slice().sort((a,b)=>nom(a.de).localeCompare(nom(b.de)));
+  return'<div class="carte"><h3>Suppléants</h3><p class="sous">Un suppléant consulte tout le portefeuille du titulaire dans son onglet Objectifs. Les chiffres restent comptés pour le titulaire.</p><div class="def"><table class="t"><tr><th>Titulaire</th><th>Suppléants</th></tr>'+eq.map(r=>{const l=SU[r]||[];return'<tr><td><b>'+esc(nom(r))+'</b></td><td>'+l.map(x=>'<span class="cp">'+esc(nom(x))+'<button aria-label="Retirer '+esc(nom(x))+'" onclick="suppl(\''+esc(r)+'\',\''+esc(x)+'\',0)">✕</button></span>').join('')+' <select aria-label="Ajouter un suppléant à '+esc(nom(r))+'" onchange="if(this.value)suppl(\''+esc(r)+'\',this.value,1)">'+optR(tous.filter(x=>x!==r&&!l.includes(x)),'','Ajouter un suppléant')+'</select></td></tr>'}).join('')+'</table></div></div>'
+  +'<div class="carte"><h3>Confier une partie d’un portefeuille</h3><p class="sous">Les éléments confiés passent dans le portefeuille et les chiffres de la personne choisie, jusqu’à la date indiquée ou jusqu’à ce que vous les repreniez.</p><div class="dg"><div><label for="dgDe">Portefeuille de</label><select id="dgDe" onchange="DG.de=this.value;DG.sel={};dessiner()">'+optR(eq,DG.de,'Choisir')+'</select><label for="dgT">Élément à confier</label><select id="dgT" onchange="DG.t=this.value;DG.sel={};DG.q=\'\';dessiner()">'+Object.keys(TD).map(k=>'<option value="'+k+'"'+(k===DG.t?' selected':'')+'>'+TD[k][0]+'</option>').join('')+'</select><label for="dgA">Confier à</label><select id="dgA" onchange="DG.a=this.value;dgNb()">'+optR(eq.filter(r=>r!==DG.de),DG.a,'Choisir')+'</select><label for="dgF">Jusqu’au (facultatif)</label><input id="dgF" type="date" min="'+T.auj+'" value="'+DG.fin+'" onchange="DG.fin=this.value"><button class="b p" id="dgB" style="margin-top:16px" onclick="deleguer(this)">Confier</button></div><div><input type="text" aria-label="Rechercher" placeholder="Rechercher dans la liste" value="'+esc(DG.q)+'" oninput="DG.q=this.value;dgListe()"><div id="dgL"></div></div></div><p class="sous" style="margin:12px 0 0">Visites en entreprise : si un responsable de visite est désigné dans Vie scolaire › Suivi des RDV, il est conservé.</p></div>'
+  +'<div class="carte"><h3>Éléments confiés</h3>'+(dl.length?'<div class="def"><table class="t"><tr><th>Élément</th><th>De</th><th>À</th><th>Jusqu’au</th><th></th></tr>'+dl.map(d=>'<tr><td><b>'+esc(d.lib)+'</b><br><small class="gris">'+TD[d.t][1]+'</small></td><td>'+esc(nom(d.de))+'</td><td>'+esc(nom(d.a))+'</td><td>'+(d.exp?'<span class="et">Terminée le '+fr(d.fin)+'</span>':d.ok?(d.fin?fr(d.fin):'Sans date de fin'):'<span class="et o">Sans effet : le responsable a changé</span>')+'</td><td><button class="b" onclick="reprendreD(this,\''+esc(d.id)+'\')">'+(d.ok?'Reprendre':'Retirer')+'</button></td></tr>').join('')+'</table></div>':'<p class="sous" style="margin:0">Aucun élément confié pour l’instant.</p>')+'</div>'}
+async function majEq(b,d,t){if(b)b.disabled=true;const r=await api('inde',d);if(!r.success){if(b)b.disabled=false;return msg(r.message,false)}await charger(true);msg(t);return 1}
+function suppl(r,x,on){const l=(T.cfg.suppleants[r]||[]).filter(y=>y!==x);if(on)l.push(x);majEq(null,{op:'suppleants',ref:r,liste:JSON.stringify(l)},nom(x)+(on?' est suppléant(e) de ':' n’est plus suppléant(e) de ')+nom(r)+'.')}
+async function deleguer(b){const n=Object.keys(DG.sel).length,a=DG.a,d={de:DG.de,t:DG.t,els:Object.keys(DG.sel),a,fin:DG.fin};DG.sel0=DG.sel;if(await majEq(b,{op:'deleguer',d:JSON.stringify(d)},n+' élément'+s(n)+' confié'+s(n)+' à '+nom(a)+'.')){DG.sel={};DG.fin='';dessiner()}}
+const reprendreD=(b,id)=>majEq(b,{op:'delegSuppr',id},'Élément rendu à son titulaire.');
 function vReglages(){
   const R={equipe:'Équipe',classes:'Classes',secteurs:'Secteurs',regles:'Règles de suivi',mails:'Mails'};
   let h='<div class="barre puces">'+Object.keys(R).map(k=>'<button class="'+(k===V.reg?'on':'')+'" onclick="V.reg=\''+k+'\';V.mail=null;dessiner()">'+R[k]+'</button>').join('')+'</div>';
@@ -151,7 +179,6 @@ function ajCp(i,el){const c=el.value.replace(/\D/g,'').slice(0,5);if(c.length!==
 let supS=-1;function supSec(i){if(supS!==i){supS=i;msg('Cliquez de nouveau sur Supprimer pour confirmer « '+C.secteurs[i].nom+' ».',false);setTimeout(()=>supS=-1,6000);return}supS=-1;C.secteurs.splice(i,1);modif=true;dessiner()}
 function rRegles(){const st=['En recherche','Non su','','En Initial'],ch=(l,x,a)=>'<div class="ch"><label>'+l+'</label>'+x+(a?'<p class="sous" style="margin:4px 0 0">'+a+'</p>':'')+'</div>';
   return'<div class="carte"><h3>Règles de suivi</h3>'+ch('Début du suivi','<input type="date" value="'+C.debut+'" onchange="C.debut=this.value;touche()">','Contacts et démarches d’entreprises sont comptés à partir de cette date. L’admission concerne tous les préinscrits.')
-  +ch('Ouverture à l’équipe',[['objectifs','Onglet « Objectifs » : chaque membre suivi voit ses propres chiffres'],['saisie','Saisies : zone « Admission et suivi » du dossier, démarches d’entreprises et onglet Lycées']].map(x=>'<label style="font-weight:400;font-size:14px;color:inherit;margin:4px 0"><input type="checkbox" '+(C.ouvert[x[0]]?'checked':'')+' onchange="C.ouvert.'+x[0]+'=this.checked;touche()"> '+x[1]+'</label>').join(''),'Les mails à l’équipe et les règles automatiques du CRM restent suspendus.')
   +ch('Délai maximum sans échange (jours)','<input type="number" min="1" value="'+C.delaiSuivi+'" oninput="C.delaiSuivi=+this.value;touche()">','Au-delà, un étudiant sans alternance déclenche une alerte.')
   +ch('Statuts considérés comme « sans alternance »',st.map((x,i)=>'<label style="font-weight:400;font-size:14px;color:inherit;margin:4px 0"><input type="checkbox" '+(C.statutsSans.includes(x)?'checked':'')+' onchange="stat('+i+',this.checked)"> '+(x||'Statut vide')+'</label>').join(''))
   +ch('Fiche de positionnement','<select onchange="C.ficheMode=this.value;touche()"><option value="validee"'+(C.ficheMode==='validee'?' selected':'')+'>Comptée quand le responsable la valide dans le dossier</option><option value="auto"'+(C.ficheMode==='auto'?' selected':'')+'>Comptée dès qu’elle existe</option></select>','Le CRM génère déjà des fiches automatiquement : la seconde option afficherait un avancement sans travail du responsable.')

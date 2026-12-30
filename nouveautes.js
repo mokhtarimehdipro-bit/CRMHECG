@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-2', date: '30/12/2026', titre: 'Objectifs : votre périmètre, les délégations et les suppléances',
+    points: [
+      'L\'onglet « Objectifs » rappelle votre périmètre : vos classes, vos secteurs, le nombre d\'étudiants, d\'entreprises et de lycées, et ce qui vous est confié par un collègue.',
+      'Si vous êtes suppléant d\'un collègue, un bouton en haut de la page affiche son portefeuille.'],
+    guides: ['prise-en-main'] },
   { id: '2026-12-30-1', date: '30/12/2026', titre: 'Nouvelle présentation du CRM et onglet « Objectifs »',
     points: [
       'Le menu est maintenant à gauche, classé par métier, avec des icônes plus sobres. Rien ne change dans les fonctions.',

@@ -90,7 +90,7 @@ function _indeDefaut_() {
   return {
     debut: "2027-01-04", delaiSuivi: 30, noteSur: 20, ficheMode: "validee",
     statutsSans: ["En recherche", "Non su", ""],
-    membres: [], classes: {}, secteurs: sect, zoneOuest: true, ouvert: { objectifs: true, saisie: false },
+    membres: [], classes: {}, secteurs: sect, zoneOuest: true, ouvert: { objectifs: true, perimetre: true, saisie: false }, delegations: [], suppleants: {},
     mails: {
       membre: { actif: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
         blocs: { admission: true, suivi: true, visites: true, ateliers: true, entreprises: true, lycees: true } },
@@ -109,6 +109,7 @@ function _indeCfg_() {
   }
   Object.keys(def).forEach(function (k) { if (c[k] === undefined) c[k] = def[k]; });
   Object.keys(def.mails).forEach(function (k) { var m = c.mails[k] = c.mails[k] || {}; Object.keys(def.mails[k]).forEach(function (q) { if (m[q] === undefined) m[q] = def.mails[k][q]; }); });
+  if (c.ouvert.perimetre === undefined) c.ouvert.perimetre = true;
   if (c.mails.membre.blocs.ateliers === undefined) c.mails.membre.blocs.ateliers = true;
   return c;
 }
@@ -121,7 +122,7 @@ function _indeSauverCfg_(c, par) {
     s.cps.forEach(function (x) { if (vu[x]) throw new Error("Le code postal " + x + " est à la fois dans « " + vu[x] + " » et « " + s.nom + " »."); vu[x] = s.nom; });
   });
   c.delaiSuivi = Math.max(1, +c.delaiSuivi || 30); c.noteSur = Math.max(1, +c.noteSur || 20);
-  c.ouvert = { objectifs: !!(c.ouvert || {}).objectifs, saisie: !!(c.ouvert || {}).saisie };
+  c.ouvert = { objectifs: !!(c.ouvert || {}).objectifs, perimetre: (c.ouvert || {}).perimetre !== false, saisie: !!(c.ouvert || {}).saisie };
   _indePoser_("CONFIG", "config", ["config", JSON.stringify(c), _indeAuj_(), par]); _indeOuvertMaj_(c);
 }
 function _indeCleClasse_(classe, campus) { return String(classe || "").trim() + "|" + (String(campus || "").toUpperCase() === "HECG_AIX" ? "HECG_AIX" : "HECG"); }
@@ -140,9 +141,17 @@ function _indeEquipe_(ss) {
 }
 
 // ── Secteurs ────────────────────────────────────────────────────────────────
+// Délégations en cours : { type: { élément: délégation } }. Elles s'appliquent tant que le titulaire reste celui d'origine.
+var INDE_DELEG_TYPES = { classe: "Classe", secteur: "Secteur", etu: "Étudiant", ent: "Entreprise", lycee: "Lycée" };
+function _indeDeleg_(cfg) {
+  var o = { classe: {}, secteur: {}, etu: {}, ent: {}, lycee: {} }, auj = _indeAuj_();
+  (cfg.delegations || []).forEach(function (d) { if (o[d.t] && (!d.fin || d.fin >= auj)) o[d.t][String(d.el).toUpperCase()] = d; });
+  return o;
+}
+function _indeVers_(D, t, el, base) { var d = D[t][String(el).toUpperCase()]; return d && d.de === base ? d.a : base; }
 function _indeSecteurs_(cfg) {
-  var parCp = {}, parVille = {};
-  cfg.secteurs.forEach(function (s) { (s.cps || []).forEach(function (c) { parCp[c] = s; }); });
+  var parCp = {}, parVille = {}, D = _indeDeleg_(cfg);
+  cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, cps: s.cps, base: s.resp || "", resp: _indeVers_(D, "secteur", s.id, s.resp || "") }; }).forEach(function (s) { (s.cps || []).forEach(function (c) { parCp[c] = s; }); });
   Object.keys(INDE_COMMUNES).forEach(function (cp) { if (parCp[cp]) INDE_COMMUNES[cp].split(", ").forEach(function (v) { var k = _indeN_(v); if (!parVille[k]) parVille[k] = parCp[cp]; }); });
   return function (cp, ville) {
     cp = String(cp || "").replace(/\D/g, "");
@@ -231,15 +240,17 @@ function _indeFiches_(ss) {
 function _indeSuivis_() { var o = {}; _indeLire_("SUIVI").forEach(function (r) { o[String(r[0])] = _indeJson_(r[1], {}); }); return o; }
 
 function _indeLycees_(cfg, sect) {
+  var D = _indeDeleg_(cfg);
   return _indeLire_("LYCEES").map(function (r) {
     var f = _indeJson_(r[1], {}), s = _indeJson_(r[2], {}), sc = sect(f.cpGeo || f.cp, f.ville);
-    f.uai = String(r[0]); f.s = s; f.sect = sc ? sc.id : ""; f.resp = s.resp || (sc ? sc.resp : "") || "";
+    f.uai = String(r[0]); f.s = s; f.sect = sc ? sc.id : ""; f.base = s.resp || (sc ? sc.base : "") || "";
+    f.resp = _indeVers_(D, "lycee", f.uai, f.base); if (f.resp === f.base && !s.resp && sc) f.resp = sc.resp;
     return f;
   });
 }
 function _indePageLycees_(ss) {   // page « Lycées » : mêmes fiches que le tableau de pilotage
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss);
-  return { success: true, actif: INDE_ACTIF, auj: _indeAuj_(), lycees: _indeLycees_(cfg, _indeSecteurs_(cfg)), equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp }; }) };
+  return { success: true, actif: INDE_ACTIF, auj: _indeAuj_(), lycees: _indeLycees_(cfg, _indeSecteurs_(cfg)), equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: _indeVers_(_indeDeleg_(cfg), "secteur", s.id, s.resp || "") }; }) };
 }
 // Fiche détaillée ouverte depuis le tableau : carnet d'échange + RDV
 function _indeNotes_(ss, type, id) {
@@ -252,19 +263,25 @@ function _indeNotes_(ss, type, id) {
 }
 
 // ── Calcul du tableau ───────────────────────────────────────────────────────
-function _indeResp_(e, s, cfg) { return (s && s.resp) || cfg.classes[_indeCleClasse_(e.classe, e.campus)] || e.ref || ""; }
+function _indeRespBase_(e, s, cfg) { return (s && s.resp) || cfg.classes[_indeCleClasse_(e.classe, e.campus)] || e.ref || ""; }
+function _indeResp_(e, s, cfg, D) {
+  D = D || _indeDeleg_(cfg); var b = _indeRespBase_(e, s, cfg), r = _indeVers_(D, "etu", e.id, b);
+  return r !== b ? r : _indeVers_(D, "classe", _indeCleClasse_(e.classe, e.campus), b);
+}
 function _indeTableau_(ss) {
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss), auj = _indeAuj_(), sect = _indeSecteurs_(cfg), suivis = _indeSuivis_(), fiches = _indeFiches_(ss);
-  var carnet = _indeCarnet_(ss, eq), RV = _indeVisites_(ss, eq), P = _indeEnts_(ss), tous = _indeEtus_(ss, cfg), etat = {}, limite = _indePlus_(auj, -cfg.delaiSuivi);
+  var carnet = _indeCarnet_(ss, eq), RV = _indeVisites_(ss, eq), P = _indeEnts_(ss), tous = _indeEtus_(ss, cfg), etat = {}, limite = _indePlus_(auj, -cfg.delaiSuivi), DL = _indeDeleg_(cfg);
+  function respEnt(E, sc) { var b = sc ? sc.base : "", r = _indeVers_(DL, "ent", E.id, b); return r !== b ? r : (sc ? sc.resp : ""); }
+  function sien(E, sc, ref) { return !!ref && ((sc && (sc.resp === ref || sc.base === ref)) || respEnt(E, sc) === ref); }
   _indeLire_("ETAT").forEach(function (r) { etat[String(r[0])] = r; });
 
   var etus = tous.filter(function (e) { return e.actif; }).map(function (e) {
     var s = suivis[e.id] || {}, c = carnet[e.id] || {}, t = etat[e.id], E = P.ents[e.idEnt.toUpperCase()], sc = E ? sect(E.cp, E.ville) : null;
-    var rv = RV.o[e.id] || {}, resp = _indeResp_(e, s, cfg), alterne = _vsuAlternant_({ statut: e.statut, idEnt: e.idEnt });
+    var rv = RV.o[e.id] || {}, resp = _indeResp_(e, s, cfg, DL), alterne = _vsuAlternant_({ statut: e.statut, idEnt: e.idEnt });
     var fiche = s.fiche && s.fiche.etat ? s.fiche.etat === "faite" : cfg.ficheMode === "auto" && !!fiches[e.id];
     var depuis = t ? _indeJour_(t[6]) : "", sansDepuis = depuis || e.crea;   // inconnu = plus ancien que le module
     var suiviOk = !!c.ech && c.ech >= limite;
-    return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, campus: e.campus, typo: e.typo, statut: e.statut, sit: e.sit, resp: resp, refCrm: e.ref,
+    return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, campus: e.campus, typo: e.typo, statut: e.statut, sit: e.sit, resp: resp, base: _indeRespBase_(e, s, cfg), entR: E ? respEnt(E, sc) : "", refCrm: e.ref,
       ent: E ? E.nom : e.ent, idEnt: E ? E.id : "", sect: sc ? sc.id : "", crea: e.crea, pre: e.pre ? 1 : 0, adm: e.pre && !s.dispense ? 1 : 0,
       dispense: s.dispense ? (s.motifDispense || "Sans motif") : "",
       q: (s.fichiers || []).length, note: s.note === undefined || s.note === "" ? "" : +s.note, sur: s.sur || cfg.noteSur, entr: s.entretien || "", entrPar: s.entretienPar || "",
@@ -292,9 +309,9 @@ function _indeTableau_(ss) {
     else if (nv && (o = plusAncien(parNom[E._n], E))) dbl = "Même nom et même code postal que " + o.id;
     else if (c.mail && (o = plusAncien(parMail[c.mail], c))) dbl = "Contact déjà présent (même mail) chez « " + (P.ents[o.ent] || {}).nom + " »";
     if (!E.siret) manque.push("SIRET"); if (!E.cp) manque.push("code postal");
-    if (nv && !dbl && ref) crees[E.id.toUpperCase()] = { ref: ref, date: j, hors: !(s && s.resp === ref) };
+    if (nv && !dbl && ref) crees[E.id.toUpperCase()] = { ref: ref, date: j, hors: !sien(E, s, ref) };
     return { idEnt: E.id, ent: E.nom, contact: c.nom, date: j, ref: ref, auteur: String(r[5] || ""), nv: nv ? 1 : 0, cp: E.cp, ville: E.ville, sect: s ? s.id : "", respSect: s ? s.resp : "",
-      hors: ref && !(s && s.resp === ref) ? 1 : 0, dbl: dbl, manque: manque.join(" et "), ok: !dbl && !manque.length && ref ? 1 : 0 };
+      hors: ref && !sien(E, s, ref) ? 1 : 0, dbl: dbl, manque: manque.join(" et "), ok: !dbl && !manque.length && ref ? 1 : 0 };
   }).filter(Boolean);
 
   var mvts = _indeLire_("MOUVEMENTS").map(function (r) { return { date: _indeJour_(r[0]), id: String(r[1]), etu: String(r[2]), classe: String(r[3]), type: String(r[4]), avant: String(r[5]), apres: String(r[6]), idEnt: String(r[7]), resp: String(r[8]) }; });
@@ -304,11 +321,22 @@ function _indeTableau_(ss) {
     return { id: e.id, etu: (e.prenom + " " + e.nom).trim(), classe: e.classe, ent: e.ent, idEnt: e.idEnt, sect: e.sect, ref: c.ref, hors: c.hors ? 1 : 0, date: gain[e.id + "|" + e.idEnt.toUpperCase()] || "", creee: c.date };
   });
 
-  var ents = Object.keys(P.ents).map(function (k) { var E = P.ents[k], sc = sect(E.cp, E.ville); return [E.id, E.nom, E.cp, E.ville, sc ? sc.id : "", E.siret ? 1 : 0]; });
+  var ents = Object.keys(P.ents).map(function (k) { var E = P.ents[k], sc = sect(E.cp, E.ville); return [E.id, E.nom, E.cp, E.ville, sc ? sc.id : "", E.siret ? 1 : 0, respEnt(E, sc), sc ? sc.base : ""]; });
   var lycees = _indeLycees_(cfg, sect);
   var classes = {}; tous.forEach(function (e) { if (e.classe && e.actif) { var k = _indeCleClasse_(e.classe, e.campus); classes[k] = (classes[k] || 0) + 1; } });
   var pr = PropertiesService.getScriptProperties();
-  return { success: true, actif: INDE_ACTIF, auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, ents: ents, demarches: _indeDemarches_(ss, eq, cfg.debut), anneeRdv: RV.annee, histo: _indeLire_("HISTO").slice(-120).map(function (h) { return { d: _indeJour_(h[0]), m: _indeJson_(h[1], {}) }; }), creations: creations, placements: placements,
+  var nomEtu = {}; etus.forEach(function (e) { nomEtu[e.id.toUpperCase()] = (e.prenom + " " + e.nom).trim() + " (" + e.classe + ")"; });
+  var nomLyc = {}; lycees.forEach(function (l) { nomLyc[l.uai.toUpperCase()] = l.nom; });
+  // Libellé de chaque délégation et nombre d'éléments réellement concernés
+  var delegs = (cfg.delegations || []).map(function (d) {
+    var K = String(d.el).toUpperCase(), sc = cfg.secteurs.filter(function (s) { return String(s.id).toUpperCase() === K; })[0], active = !d.fin || d.fin >= auj, base = d.de;
+    if (d.t === "secteur") base = sc ? sc.resp || "" : null; else if (d.t === "ent") { var En = P.ents[K]; base = En ? (sect(En.cp, En.ville) || {}).base || "" : null; }
+    else if (d.t === "lycee") base = (lycees.filter(function (l) { return l.uai.toUpperCase() === K; })[0] || {}).base; else if (d.t === "etu") base = (etus.filter(function (e) { return e.id.toUpperCase() === K; })[0] || {}).base;
+    else if (!etus.some(function (e) { return e.base === d.de && _indeCleClasse_(e.classe, e.campus).toUpperCase() === K; })) base = null;
+    return { id: d.id, t: d.t, el: d.el, de: d.de, a: d.a, fin: d.fin || "", le: d.le, ok: active && base === d.de ? 1 : 0, exp: active ? 0 : 1,
+      lib: d.t === "secteur" ? (sc || {}).nom || d.el : d.t === "ent" ? (P.ents[K] || {}).nom || d.el : d.t === "lycee" ? nomLyc[K] || d.el : d.t === "etu" ? nomEtu[K] || d.el : String(d.el).replace("|HECG_AIX", " (Aix)").replace("|HECG", "") };
+  });
+  return { success: true, actif: INDE_ACTIF, delegs: delegs, secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, cps: s.cps, base: s.resp || "", resp: _indeVers_(DL, "secteur", s.id, s.resp || "") }; }), auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, ents: ents, demarches: _indeDemarches_(ss, eq, cfg.debut), anneeRdv: RV.annee, histo: _indeLire_("HISTO").slice(-120).map(function (h) { return { d: _indeJour_(h[0]), m: _indeJson_(h[1], {}) }; }), creations: creations, placements: placements,
     mvts: mvts.filter(function (m) { return m.date >= _indePlus_(auj, -90); }), lycees: lycees, releve: pr.getProperty("INDE_RELEVE") || "", bascule: pr.getProperty("INDE_BASCULE_PRE") || "", erreur: pr.getProperty("INDE_ERREUR") || "" };
 }
 
@@ -550,35 +578,88 @@ function _indeAcces_(p, op) {
 // Ce qui est ouvert à un membre de l'équipe (réglages du pilotage), gardé en propriété pour ne pas relire le classeur à chaque page
 function _indeOuvertPour_(ref) {
   var pr = PropertiesService.getScriptProperties(), o = _indeJson_(pr.getProperty("INDE_OUVERT") || "", null);
-  if (!o) { o = _indeOuvertMaj_(_indeCfg_()); }
-  var membre = !!String(ref || "") && (!o.m.length || o.m.indexOf(String(ref)) !== -1);
-  return { obj: !!o.o && membre, saisie: INDE_ACTIF || !!o.s };
+  if (!o || o.z === undefined) o = _indeOuvertMaj_(_indeCfg_());
+  var membre = !!String(ref || "") && (!o.m.length || o.m.indexOf(String(ref)) !== -1), tit = Object.keys(o.sup).filter(function (t) { return t !== String(ref) && o.sup[t].indexOf(String(ref)) !== -1; });
+  return { obj: !!(o.o || o.p) && (membre || !!tit.length), chiffres: !!o.o, perimetre: !!o.p, membre: membre, tit: tit, z: o.z, saisie: INDE_ACTIF || !!o.s };
 }
 function _indeOuvertMaj_(c) {
-  var o = { o: c.ouvert.objectifs ? 1 : 0, s: c.ouvert.saisie ? 1 : 0, m: c.membres.map(function (m) { return String(m.ref); }) };
+  var o = { z: Date.now(), o: c.ouvert.objectifs ? 1 : 0, p: c.ouvert.perimetre ? 1 : 0, sup: c.suppleants || {}, s: c.ouvert.saisie ? 1 : 0, m: c.membres.map(function (m) { return String(m.ref); }) };
   PropertiesService.getScriptProperties().setProperty("INDE_OUVERT", JSON.stringify(o)); return o;
 }
 // Portefeuille d'un seul membre : rien de ce qui concerne ses collègues n'est transmis
 function _indeFiltre_(T, ref) {
-  var sec = {}, ids = {}, ent = {}, mien = function (x) { return x.ref === ref; }; T.cfg.secteurs.forEach(function (s) { if (s.resp === ref) sec[s.id] = 1; });
+  var sec = {}, ids = {}, ent = {}, mien = function (x) { return x.ref === ref; }; T.secteurs.forEach(function (s) { if (s.resp === ref) sec[s.id] = 1; });
   var pl = T.placements.filter(mien), cr = T.creations.filter(mien), dem = T.demarches.filter(mien); pl.forEach(function (p) { ids[p.id] = 1; });
-  var etus = T.etus.filter(function (e) { return e.resp === ref || e.rv === ref || ids[e.id] || (e.sit === "alt" && sec[e.sect]); });
+  var etus = T.etus.filter(function (e) { return e.resp === ref || e.rv === ref || ids[e.id] || (e.sit === "alt" && e.entR === ref); });
   etus.forEach(function (e) { if (e.idEnt) ent[e.idEnt.toUpperCase()] = 1; }); cr.forEach(function (c) { ent[c.idEnt.toUpperCase()] = 1; }); dem.forEach(function (d) { ent[d.ent] = 1; });
   var cl = {}; Object.keys(T.cfg.classes).forEach(function (k) { if (T.cfg.classes[k] === ref) cl[k] = ref; });
-  return { success: true, moi: ref, auj: T.auj, anneeRdv: T.anneeRdv, releve: T.releve, saisie: _indeOuvertPour_(ref).saisie,
-    cfg: { debut: T.cfg.debut, delaiSuivi: T.cfg.delaiSuivi, classes: cl, membres: T.cfg.membres.filter(mien), secteurs: T.cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp === ref ? ref : "" }; }) },
-    equipe: T.equipe.map(function (m) { return { ref: m.ref, nom: m.nom }; }), etus: etus, ents: T.ents.filter(function (e) { return sec[e[4]] || ent[String(e[0]).toUpperCase()]; }), demarches: dem, creations: cr, placements: pl,
+  return { success: true, moi: ref, perim: _indePerim_(T, ref), auj: T.auj, anneeRdv: T.anneeRdv, releve: T.releve, saisie: _indeOuvertPour_(ref).saisie,
+    cfg: { debut: T.cfg.debut, delaiSuivi: T.cfg.delaiSuivi, classes: cl, membres: T.cfg.membres.filter(mien), secteurs: T.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp === ref ? ref : "" }; }) },
+    equipe: T.equipe.map(function (m) { return { ref: m.ref, nom: m.nom }; }), etus: etus, ents: T.ents.filter(function (e) { return e[6] === ref || ent[String(e[0]).toUpperCase()]; }), demarches: dem, creations: cr, placements: pl,
     mvts: T.mvts.filter(function (m) { return m.resp === ref; }), lycees: T.lycees.filter(function (l) { return l.resp === ref; }),
     histo: T.histo.map(function (h) { var m = {}; if (h.m[ref]) m[ref] = h.m[ref]; return { d: h.d, m: m }; }) };
 }
+// Rappel du périmètre affiché dans « Objectifs »
+function _indePerim_(T, ref) {
+  var cl = {}, nom = {}; T.equipe.forEach(function (m) { nom[m.ref] = m.nom; });
+  var E = T.etus.filter(function (e) { return e.resp === ref; }); E.forEach(function (e) { var k = e.classe + (e.campus === "HECG_AIX" ? " (Aix)" : ""); cl[k] = (cl[k] || 0) + 1; });
+  var P = T.ents.filter(function (e) { return e[6] === ref; }), L = T.lycees.filter(function (l) { return l.resp === ref; });
+  var dg = function (d, qui) { return { t: INDE_DELEG_TYPES[d.t], lib: d.lib, qui: nom[qui] || (qui ? qui : "Sans responsable"), fin: d.fin }; }, ok = T.delegs.filter(function (d) { return d.ok; });
+  return { etus: E.length, pre: E.filter(function (e) { return e.pre; }).length, ents: P.length, lycees: L.length, visites: T.etus.filter(function (e) { return e.aVis && e.rv === ref; }).length,
+    classes: Object.keys(cl).sort().map(function (k) { return { n: k, nb: cl[k] }; }),
+    secteurs: T.secteurs.filter(function (s) { return s.resp === ref; }).map(function (s) { return { n: s.nom, cps: s.cps, ents: P.filter(function (e) { return e[4] === s.id; }).length, lyc: L.filter(function (l) { return l.sect === s.id; }).length }; }),
+    recu: ok.filter(function (d) { return d.a === ref; }).map(function (d) { return dg(d, d.de); }), confie: ok.filter(function (d) { return d.de === ref; }).map(function (d) { return dg(d, d.a); }),
+    sup: ((T.cfg.suppleants || {})[ref] || []).map(function (r) { return nom[r] || r; }) };
+}
+// Onglet « Objectifs » : son portefeuille, ou celui d'un collègue dont on est suppléant ; seul ce qui est affiché est transmis
+function _indeObjectifs_(ss, moi, pour) {
+  var O = _indeOuvertPour_(moi), ref = pour && pour !== moi ? pour : (O.membre || !O.tit.length ? moi : O.tit[0]);
+  if (ref !== moi && O.tit.indexOf(ref) === -1) throw new Error("Vous n'êtes pas suppléant de ce portefeuille.");
+  var T = _indeTableau_(ss), F = _indeFiltre_(T, ref), nom = {}; T.equipe.forEach(function (m) { nom[m.ref] = m.nom; });
+  _indePerimetre_(ss, ref, F);
+  var tete = { success: true, moi: ref, auj: F.auj, voir: { objectifs: O.chiffres, perimetre: O.perimetre }, suppleance: ref !== moi,
+    choix: (O.membre || !O.tit.length ? [moi] : []).concat(O.tit).map(function (r) { return { ref: r, nom: nom[r] || r, moi: r === moi }; }), saisie: O.saisie };
+  if (!O.chiffres) { tete.perim = F.perim; tete.equipe = []; return tete; }
+  Object.keys(tete).forEach(function (k) { F[k] = tete[k]; });
+  if (!O.perimetre) delete F.perim;
+  return F;
+}
 // Fiches consultables depuis « Objectifs » : seulement celles du portefeuille du membre (liste gardée 1 h)
 function _indePerimetre_(ss, ref, F) {
-  var ca = CacheService.getScriptCache(), k = "inde_perim_" + ref, v = F ? null : ca.get(k);
+  var ca = CacheService.getScriptCache(), k = "inde_perim_" + _indeOuvertPour_(ref).z + "_" + ref, v = F ? null : ca.get(k);
   if (v) return v;
   F = F || _indeFiltre_(_indeTableau_(ss), ref);
   v = "|" + F.etus.map(function (e) { return e.id; }).concat(F.ents.map(function (e) { return e[0]; })).join("|").toUpperCase() + "|";
   try { ca.put(k, v, 3600); } catch (e) {}
   return v;
+}
+function _indeFichePermise_(ss, moi, id) {
+  var O = _indeOuvertPour_(moi); if (!O.chiffres || !id) return false;
+  return (O.membre ? [moi] : []).concat(O.tit).some(function (r) { return _indePerimetre_(ss, r).indexOf("|" + id + "|") !== -1; });
+}
+// Délégations, suppléants et affichage : enregistrés à part des autres réglages
+function _indeEquipeCfg_(p, op, par, ss) {
+  var c = _indeCfg_(), eq = _indeEquipe_(ss), existe = function (r) { return eq.liste.some(function (m) { return m.ref === r; }); }, note = "";
+  if (op === "ouvrir") {
+    if (!/^(objectifs|perimetre|saisie)$/.test(String(p.cle))) throw new Error("Réglage inconnu.");
+    c.ouvert[p.cle] = String(p.val) === "1"; note = p.cle + " : " + (c.ouvert[p.cle] ? "affiché" : "masqué");
+  } else if (op === "suppleants") {
+    var t = String(p.ref || ""), l = _indeJson_(p.liste, []); if (!existe(t)) throw new Error("Membre introuvable.");
+    l = l.map(String).filter(function (r, i) { return r !== t && existe(r) && l.indexOf(r) === i; });
+    if (l.length) c.suppleants[t] = l; else delete c.suppleants[t]; note = "Suppléants de " + t + " : " + (l.join(", ") || "aucun");
+  } else if (op === "deleguer") {
+    var d = _indeJson_(p.d, {}), els = (d.els || []).map(String).filter(Boolean), de = String(d.de || ""), a = String(d.a || ""), fin = _indeJour_(d.fin);
+    if (!INDE_DELEG_TYPES[d.t] || !els.length) throw new Error("Choisissez au moins un élément à confier.");
+    if (!existe(a)) throw new Error("Choisissez la personne à qui confier."); if (a === de) throw new Error("Choisissez deux personnes différentes.");
+    if (fin && fin < _indeAuj_()) throw new Error("La date de fin est déjà passée.");
+    c.delegations = c.delegations.filter(function (x) { return !(x.t === d.t && els.indexOf(String(x.el)) !== -1); });
+    els.forEach(function (e, i) { c.delegations.push({ id: "D" + Date.now() + "_" + i, t: d.t, el: e, de: de, a: a, fin: fin || "", le: _indeAuj_() }); });
+    note = els.length + " " + d.t + " de " + (de || "sans responsable") + " à " + a + (fin ? " jusqu'au " + fin : "");
+  } else {
+    var n = c.delegations.length; c.delegations = c.delegations.filter(function (x) { return x.id !== String(p.id || ""); });
+    if (n === c.delegations.length) throw new Error("Cette délégation n'existe plus."); note = "Délégation reprise";
+  }
+  _indeSauverCfg_(c, par); _indeJournal_(par, "Équipe", note); return c;
 }
 function handleGetInde_(p, ss) {
   var op = String(p.op || "");
@@ -586,8 +667,8 @@ function handleGetInde_(p, ss) {
   try {
     if (op === "tableau") return createJsonResponse_(_indeTableau_(ss));
     if (op === "lycees") return createJsonResponse_(_indePageLycees_(ss));
-    if (op === "objectifs") { var F = _indeFiltre_(_indeTableau_(ss), String(p.refAuteur || "")); _indePerimetre_(ss, F.moi, F); return createJsonResponse_(F); }
-    if (op === "notes" && String(p.emailAuteur || "").trim().toLowerCase() !== INDE_MAITRE && _indePerimetre_(ss, String(p.refAuteur || "")).indexOf("|" + String(p.id || "").trim().toUpperCase() + "|") === -1) throw new Error("Cette fiche n'est pas dans votre portefeuille.");
+    if (op === "objectifs") return createJsonResponse_(_indeObjectifs_(ss, String(p.refAuteur || ""), String(p.pour || "")));
+    if (op === "notes" && String(p.emailAuteur || "").trim().toLowerCase() !== INDE_MAITRE && !_indeFichePermise_(ss, String(p.refAuteur || ""), String(p.id || "").trim().toUpperCase())) throw new Error("Cette fiche n'est pas dans votre portefeuille.");
     if (op === "notes") return createJsonResponse_(_indeNotes_(ss, String(p.type || ""), String(p.id || "")));
     if (op === "dossier") return createJsonResponse_(_indeDossier_(ss, String(p.idEtu || "")));
     if (op === "apercu") { var M = _indeApercu_(_indeTableau_(ss), String(p.type || ""), String(p.ref || "")); return createJsonResponse_({ success: true, objet: M.objet, html: M.html }); }
@@ -604,7 +685,8 @@ function handleInde_(p, ss) {
   var op = String(p.op || ""), par = String(p.nomAuteur || p.emailAuteur || ""), id = String(p.idEtu || "").trim();
   if (!_indeAcces_(p, op)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
-    if (op === "config") { var c = _indeJson_(p.config, null); _indeVerrou_(function () { _indeSauverCfg_(c, par); }); _indeJournal_(par, "Réglages", c.membres.length + " membre(s), " + c.secteurs.length + " secteur(s)"); return createJsonResponse_({ success: true }); }
+    if (op === "config") { var c = _indeJson_(p.config, null); _indeVerrou_(function () { var av = _indeCfg_(); if (c) { c.ouvert = av.ouvert; c.delegations = av.delegations; c.suppleants = av.suppleants; } _indeSauverCfg_(c, par); }); _indeJournal_(par, "Réglages", c.membres.length + " membre(s), " + c.secteurs.length + " secteur(s)"); return createJsonResponse_({ success: true }); }
+    if (/^(ouvrir|suppleants|deleguer|delegSuppr)$/.test(op)) { var ce; _indeVerrou_(function () { ce = _indeEquipeCfg_(p, op, par, ss); }); return createJsonResponse_({ success: true, ouvert: ce.ouvert }); }
     if (op === "releve") { var R = _indeReleve_(ss); return createJsonResponse_({ success: true, r: R }); }
     if (op === "lycImport") { var L = _indeImportLycees_(par); _indeJournal_(par, "Lycées", "Import : " + L.nouveaux + " nouveau(x)"); return createJsonResponse_({ success: true, r: L }); }
     if (op === "testMail") { var M = _indeApercu_(_indeTableau_(ss), String(p.type || ""), String(p.ref || "")); _indeEnvoyer_(INDE_MAITRE, "[TEST] " + M.objet, M.html); return createJsonResponse_({ success: true }); }
