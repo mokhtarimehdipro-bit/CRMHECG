@@ -76,6 +76,8 @@ function _indeJournal_(par, op, detail) {
 function _indeVerrou_(f) { var l = LockService.getScriptLock(); l.waitLock(15000); try { return f(); } finally { l.releaseLock(); } }
 
 // ── Paramétrage ─────────────────────────────────────────────────────────────
+// Zone ouest du département (Salon, Istres, Miramas, Arles…), ajoutée le 30/12/2026
+var INDE_OUEST = ["13300","13800","13118","13140","13250","13270","13230","13200","13104","13123","13129","13280","13310","13210","13150","13160","13103","13113","13116","13121","13330","13350","13370","13430","13440","13450","13460","13520","13550","13560","13570","13580","13630","13660","13670","13680","13690","13750","13810","13870","13890","13910","13930","13940","13980","13990"];
 function _indeDefaut_() {
   var sect = [];
   for (var a = 1; a <= 16; a++) sect.push({ id: "M" + a, nom: "Marseille " + a + (a === 1 ? "er" : "e"), cps: ["130" + ("0" + a).slice(-2)], resp: "" });
@@ -83,10 +85,11 @@ function _indeDefaut_() {
   sect.push({ id: "NORD", nom: "Marseille Nord", resp: "", cps: ["13700", "13127", "13500", "13117", "13730", "13180", "13740", "13820", "13620", "13960", "13220", "13170", "13240", "13340", "13130", "13110", "13920"] });
   sect.push({ id: "AIX", nom: "Aix", resp: "", cps: ["13080", "13090", "13100", "13290", "13540", "13480", "13320", "13120", "13590", "13109", "13105", "13710", "13850", "13790", "13530", "13122", "13510", "13111", "13880", "13126", "13114"] });
   sect.push({ id: "AIXN", nom: "Aix Nord", resp: "", cps: ["13770", "13650", "13860", "13610", "13840", "13490", "13115", "13760", "13410", "13640", "84120", "84240", "84530", "84160"] });
+  sect.push({ id: "OUEST", nom: "Salon – Istres – Arles", resp: "", cps: INDE_OUEST.slice() });
   return {
     debut: "2027-01-04", visitesDepuis: "2026-09-01", delaiSuivi: 30, noteSur: 20, ficheMode: "validee", prospects: false,
     statutsSans: ["En recherche", "Non su", ""],
-    membres: [], classes: {}, secteurs: sect,
+    membres: [], classes: {}, secteurs: sect, zoneOuest: true,
     mails: {
       membre: { actif: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
         blocs: { admission: true, suivi: true, visites: true, entreprises: true, lycees: true } },
@@ -98,6 +101,11 @@ function _indeDefaut_() {
 }
 function _indeCfg_() {
   var def = _indeDefaut_(), l = _indeLire_("CONFIG").filter(function (r) { return r[0] === "config"; })[0], c = l ? _indeJson_(l[1], {}) : {};
+  if (c.secteurs && !c.zoneOuest) {   // réglages enregistrés avant l'ajout de la zone ouest
+    var pris = {}; c.secteurs.forEach(function (x) { (x.cps || []).forEach(function (q) { pris[q] = 1; }); });
+    if (!c.secteurs.some(function (x) { return x.id === "OUEST"; })) c.secteurs.push({ id: "OUEST", nom: "Salon – Istres – Arles", resp: "", cps: INDE_OUEST.filter(function (q) { return !pris[q]; }) });
+    c.zoneOuest = true;
+  }
   Object.keys(def).forEach(function (k) { if (c[k] === undefined) c[k] = def[k]; });
   Object.keys(def.mails).forEach(function (k) { var m = c.mails[k] = c.mails[k] || {}; Object.keys(def.mails[k]).forEach(function (q) { if (m[q] === undefined) m[q] = def.mails[k][q]; }); });
   return c;
@@ -264,12 +272,13 @@ function _indeTableau_(ss) {
   var classes = {}; tous.forEach(function (e) { if (e.classe && e.actif) { var k = _indeCleClasse_(e.classe, e.campus); classes[k] = (classes[k] || 0) + 1; } });
   var pr = PropertiesService.getScriptProperties();
   return { success: true, actif: INDE_ACTIF, auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, creations: creations, placements: placements,
-    mvts: mvts.filter(function (m) { return m.date >= _indePlus_(auj, -90); }), lycees: lycees, releve: pr.getProperty("INDE_RELEVE") || "", erreur: pr.getProperty("INDE_ERREUR") || "" };
+    mvts: mvts.filter(function (m) { return m.date >= _indePlus_(auj, -90); }), lycees: lycees, releve: pr.getProperty("INDE_RELEVE") || "", bascule: pr.getProperty("INDE_BASCULE_PRE") || "", erreur: pr.getProperty("INDE_ERREUR") || "" };
 }
 
 // ── Relevé périodique (greffé sur auditAdressesTick, au plus toutes les 15 min) ──
 function _indeAuto_() {
   var pr = PropertiesService.getScriptProperties(), t = +(pr.getProperty("INDE_TICK") || 0);
+  if (!pr.getProperty("INDE_BASCULE_PRE")) _indeBasculePreinscrits_(SpreadsheetApp.openById(INDE_CRM));
   if (Date.now() - t < 14 * 60000) return;
   pr.setProperty("INDE_TICK", String(Date.now()));
   try {
@@ -561,4 +570,25 @@ function _indeRefusEntreprise_(p) {   // appelé par handleAddPartner (code.gs) 
   if (cp.length !== 5) return "Le code postal est obligatoire pour créer une entreprise.";
   var E = _indeEnts_(SpreadsheetApp.openById(INDE_CRM)).ents, k = Object.keys(E).filter(function (x) { return E[x].siret === s; })[0];
   return k ? "Cette entreprise existe déjà dans le CRM : « " + E[k].nom + " ». Ajoutez votre contact dans sa fiche." : "";
+}
+
+// ── Bascule unique demandée le 30/12/2026 : tous les PRÉINSCRIT deviennent INSCRIT ──
+// (les préinscrits créés ensuite sont les admis de la prochaine session). Sauvegarde : feuille BASCULE_PREINSCRITS du classeur privé.
+function _indeBasculePreinscrits_(ss) {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var pr = PropertiesService.getScriptProperties(); if (pr.getProperty("INDE_BASCULE_PRE")) return;
+    var ws = getSheetSafe_(ss, "ETUDIANTS"), d = ws.getDataRange().getValues(), l = [], a1 = [], auj = _indeAuj_();
+    for (var i = 1; i < d.length; i++) if (String(d[i][0]).trim() && /^pre ?inscrit$/.test(_indeN_(d[i][20]))) { l.push([String(d[i][0]), String(d[i][2]), String(d[i][3]), String(d[i][14]), String(d[i][20]), auj]); a1.push("U" + (i + 1)); }
+    if (l.length) {
+      var P = _indeSs_(), wb = P.getSheetByName("BASCULE_PREINSCRITS") || P.insertSheet("BASCULE_PREINSCRITS"), n = wb.getLastRow();
+      if (!n) { wb.appendRow(["ID étudiant", "Nom", "Prénom", "Classe", "Ancienne typologie", "Bascule le"]); n = 1; }
+      wb.getRange(n + 1, 1, l.length, 6).setNumberFormat("@").setValues(l); SpreadsheetApp.flush();   // sauvegarde AVANT modification
+      ws.getRangeList(a1).setValue("INSCRIT"); SpreadsheetApp.flush();
+    }
+    pr.setProperty("INDE_BASCULE_PRE", auj + "|" + l.length);
+    logAction_("m.mokhtari@hecg.fr", "Administrateur", "Modification", "Étudiants — typologie", "BASCULE", l.length + " préinscrit(s) passé(s) en inscrit(s) (nouvelle session)");
+    console.log("Bascule préinscrits : " + l.length + " passé(s) en INSCRIT");
+    try { bumpDataVersion_(); } catch (e) {}
+  } finally { lock.releaseLock(); }
 }
