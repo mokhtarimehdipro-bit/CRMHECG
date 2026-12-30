@@ -21,6 +21,7 @@ var FP_HEADERS = ["ID étudiant", "Nom", "Prénom", "Classe", "Statut fiche", "N
 
 // ── 1) Référent selon la classe ──────────────────────────────────────────────
 function _referentPourClasse_(classe, campus) {
+  var ri = _indeReferent_(classe, campus); if (ri) return ri;   // paramétrage du pilotage (inde.gs, inactif en bêta)
   var c = String(classe || "").toUpperCase().replace(/[\s_\-]/g, "");
   var aix = String(campus || "").toUpperCase() === "HECG_AIX" || c.indexOf("AIX") !== -1;
   if (!c) return aix ? "VVEL" : "";

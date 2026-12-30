@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=8"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>HECG - Tableau de pilotage</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="hecg-theme.css?v=1">
+<style>
+#app{font-size:14px;color:#1e293b;font-variant-numeric:tabular-nums}
+#app h2{font-size:19px;font-weight:800;color:#1A4E8A;margin:0 0 4px}
+#app h3{font-size:15px;font-weight:800;margin:0 0 10px}
+.sous{color:#64748b;font-size:13px;margin:0 0 14px}
+.onglets{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;margin-bottom:18px}
+.onglets button{padding:10px 14px;font-weight:700;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-1px}
+.onglets button.on{color:#1A4E8A;border-color:#1A4E8A}
+.onglets button:hover{color:#1A4E8A}
+.nb{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#b91c1c;color:#fff;font-size:11px;margin-left:4px;text-align:center}
+.barre{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+#app select,#app input[type=text],#app input[type=number],#app input[type=date],#app textarea,.vol select,.vol input:not([type=checkbox]),.vol textarea{border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;background:#fff;font-size:14px;color:#1e293b;max-width:100%}
+.b{border:1px solid #cbd5e1;border-radius:8px;padding:7px 13px;font-weight:700;background:#fff;color:#334155;font-size:13px}
+.b:hover{border-color:#1A4E8A;color:#1A4E8A}.b.p{background:#1A4E8A;border-color:#1A4E8A;color:#fff}.b.p:hover{background:#143d6e;color:#fff}.b:disabled{opacity:.55;cursor:wait}
+.puces{display:flex;gap:6px;flex-wrap:wrap}.puces button{padding:6px 12px;border-radius:16px;border:1px solid #cbd5e1;background:#fff;font-weight:700;font-size:13px;color:#475569}.puces button.on{background:#1A4E8A;border-color:#1A4E8A;color:#fff}
+.carte{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin-bottom:18px}
+.chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;background:#fff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:18px;overflow:hidden}
+.chiffres button{text-align:left;padding:14px 16px;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;margin:0 -1px -1px 0}
+.chiffres button:hover{background:#f8fafc}
+.chiffres b{display:block;font-size:25px;line-height:1.2;font-weight:800}.chiffres span{font-size:13px;color:#475569}.chiffres small{color:#64748b;font-size:12px}
+.def{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse}
+table.t th{text-align:left;font-size:12px;color:#64748b;font-weight:700;padding:7px 9px;border-bottom:1px solid #cbd5e1;white-space:nowrap}
+table.t td{padding:8px 9px;border-bottom:1px solid #eef2f7;vertical-align:middle}
+table.t tr.clic{cursor:pointer}table.t tr.clic:hover td{background:#f8fafc}
+.j{display:flex;align-items:center;gap:8px;min-width:118px}.j i{flex:1;height:7px;border-radius:4px;background:#e2e8f0;overflow:hidden;min-width:44px}.j i:before{content:"";display:block;height:100%;width:var(--p);background:var(--c)}
+.j b{white-space:nowrap;font-size:13px}.j small{color:#64748b;white-space:nowrap}
+.ok{color:#15803d;font-weight:700}.ko{color:#b91c1c;font-weight:700}.att{color:#b45309;font-weight:700}.gris{color:#94a3b8}
+.et{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700;background:#f1f5f9;color:#475569;white-space:nowrap}.et.r{background:#fee2e2;color:#991b1b}.et.o{background:#ffedd5;color:#9a3412}.et.v{background:#dcfce7;color:#166534}.et.bl{background:#dbeafe;color:#1e40af}
+#app a.l,.vol a.l{color:#1A4E8A;font-weight:700}#app a.l:hover{text-decoration:underline}
+.vide{padding:22px;text-align:center;color:#64748b}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}.deux>.carte{margin:0}.deux{margin-bottom:18px}
+.vol{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:#fff;box-shadow:-8px 0 30px rgba(15,23,42,.18);z-index:80;padding:22px;overflow-y:auto;font-size:14px}
+.voile{position:fixed;inset:0;background:rgba(15,23,42,.4);z-index:79}
+.vol label,.ch label{display:block;font-size:12px;font-weight:700;color:#475569;margin:12px 0 4px}.vol .pl{width:100%}
+.cp{display:inline-flex;align-items:center;gap:5px;background:#eef4fb;color:#1A4E8A;border-radius:6px;padding:3px 8px;margin:2px;font-size:12px;font-weight:700}.cp button{color:#64748b}
+.bas{position:sticky;bottom:0;padding-left:120px!important;background:#fff;border:1px solid #1A4E8A;border-radius:12px;padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 -4px 18px rgba(15,23,42,.1)}
+#msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:99;padding:10px 16px;border-radius:10px;font-weight:700;color:#fff;display:none;max-width:92vw}
+@media(max-width:640px){.deux{grid-template-columns:1fr}#app h2{font-size:17px}.carte{padding:12px}}
+</style>
+<script src="hecg-nav.js?v=14"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+  <div class="flex items-center gap-4"><img src="https://hecg.fr/wp-content/uploads/2025/03/LOGO-FORMAT-PNG-1-1.png" alt="Logo HECG" class="h-10 cursor-pointer" onclick="location.href='dashboard.html'"></div>
+</nav>
+<main class="max-w-7xl mx-auto px-4 py-6">
+  <div id="refus" class="carte vide" style="display:none">Cette page n'est pas accessible avec votre compte.</div>
+  <div id="app" style="display:none"></div>
+</main>
+<div id="vol"></div><div id="msg" role="status"></div>
+<script>
+const API_URL="https://script.google.com/macros/s/AKfycbwfwxfVa2968AgKLdwwV8VIazVACVPVypKXrEUTc-zTuQ08gda8m5_qPfC2BgMyJMwb/exec";
+const U=JSON.parse(localStorage.getItem('user')||'{}'),$=i=>document.getElementById(i);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fr=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const plus=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const lundi=d=>{const x=new Date(d+'T12:00:00Z');return plus(d,-((x.getUTCDay()+6)%7))};
+const pc=(a,b)=>b?Math.round(100*a/b):null,s=n=>n>1?'s':'';
+let T=null,C=null,modif=false,NOM={},SEC={};
+const V={vue:'ensemble',resp:'',classe:'',mode:'admission',etat:'',q:'',lq:'',lsec:'',letat:'',reg:'equipe',mel:'membre',per:'tout',mail:null};
+function msg(t,ok=true){const m=$('msg');m.textContent=t;m.style.background=ok?'#166534':'#b91c1c';m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',ok?3500:8000)}
+async function api(action,d){try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action},d))});const j=await r.json();if(j.sessionExpired){location.href='index.html'}return j}catch(e){return{success:false,message:'Connexion impossible. Réessayez.'}}}
+async function charger(discret){
+  if(!T)$('app').innerHTML='<div class="carte vide">Chargement du tableau de pilotage…</div>';
+  const r=await api('getInde',{op:'tableau'});
+  if(!r.success){if(!T)$('app').innerHTML='<div class="carte vide">'+esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button></div>';else if(!discret)msg(r.message,false);return}
+  T=r;NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);if(!modif)C=JSON.parse(JSON.stringify(T.cfg));T.cfg.secteurs.forEach(x=>SEC[x.id]=x);
+  if(!(discret&&V.vue==='reglages'))dessiner();if(!discret&&charger.deja)msg('Données à jour.');charger.deja=1;
+}
+const nom=r=>NOM[r]||r||'Sans responsable',sec=i=>i&&SEC[i]?SEC[i].nom:'Hors secteurs';
+const lienE=e=>'<a class="l" target="_blank" href="dossier.html?id='+encodeURIComponent(e.id)+'">'+esc((e.prenom+' '+e.nom).trim())+'</a>';
+const lienP=(i,n)=>i?'<a class="l" target="_blank" href="dossier_partenaire.html?id='+encodeURIComponent(i)+'">'+esc(n||i)+'</a>':esc(n||'');
+function jauge(a,b){const p=pc(a,b);if(p===null)return'<span class="gris">—</span>';const c=p>=80?'#15803d':p>=50?'#d97706':'#dc2626';return'<div class="j"><i style="--p:'+Math.min(100,p)+'%;--c:'+c+'"></i><b>'+p+' %</b><small>'+a+'/'+b+'</small></div>'}
+function suivis(){const l=T.cfg.membres.map(m=>m.ref);return l.length?l:[...new Set(T.etus.map(e=>e.resp).filter(Boolean))]}
+const etapes=e=>(e.q?1:0)+(e.note!==''?1:0)+(e.fiche?1:0)+(e.entr?1:0);
+function bilan(f){const n=(l,t)=>l.filter(t).length,E=T.etus.filter(f),N=E.filter(e=>e.nouveau),S=E.filter(e=>e.sit==='sans'&&!e.dispense),A=E.filter(e=>e.sit==='alt'&&!e.dispense),D=E.filter(e=>e.cvDu);
+  return{E,N,et:N.reduce((a,e)=>a+etapes(e),0),complets:n(N,e=>etapes(e)===4),q:n(N,e=>e.q),note:n(N,e=>e.note!==''),fiche:n(N,e=>e.fiche),entr:n(N,e=>e.entr),S,su:n(S,e=>e.suiviOk),al:E.filter(e=>e.alerteSuivi),A,vi:n(A,e=>e.vis),D,cv:n(D,e=>e.cvCrm&&e.cvSite)}}
+const contacte=l=>l.s.etat&&l.s.etat!=='À contacter';
+function alertes(){const f=e=>!V.resp||e.resp===V.resp,l0=T.auj;
+  const kl={};Object.keys(T.classes).forEach(k=>{if(!T.cfg.classes[k])kl[k]=T.classes[k]});
+  return{suivi:T.etus.filter(e=>e.alerteSuivi&&f(e)),cv:T.etus.filter(e=>e.cvDu&&(!e.cvCrm||!e.cvSite)&&f(e)),resp:T.etus.filter(e=>!e.resp),classes:V.resp?{}:kl,
+    dbl:T.creations.filter(c=>c.dbl&&(!V.resp||c.ref===V.resp)),inc:T.creations.filter(c=>!c.dbl&&c.manque&&(!V.resp||c.ref===V.resp)),hors:T.creations.filter(c=>c.hors&&c.nv&&!c.dbl&&(!V.resp||c.ref===V.resp)),lyc:T.lycees.filter(l=>l.s.alerte&&l.s.alerte<=l0&&(!V.resp||l.resp===V.resp))}}
+const nbAl=a=>a.suivi.length+a.cv.length+a.resp.length+a.dbl.length+a.inc.length+a.lyc.length+Object.keys(a.classes).length;
+function selResp(v,fn,vide='Toute l’équipe'){const l=[...new Set(suivis().concat(v?[v]:[]))];return'<select aria-label="Responsable" onchange="'+fn+'"><option value="">'+vide+'</option>'+l.map(r=>'<option value="'+esc(r)+'"'+(r===v?' selected':'')+'>'+esc(nom(r))+'</option>').join('')+'</select>'}
+function dessiner(){
+  const a=nbAl(alertes()),ong=[['ensemble','Vue d’ensemble'],['etudiants','Étudiants'],['entreprises','Entreprises'],['lycees','Lycées'],['alertes','Alertes'],['reglages','Réglages']];
+  $('app').innerHTML='<div class="barre" style="justify-content:space-between;margin-bottom:8px"><div><h2>Tableau de pilotage</h2><p class="sous" style="margin:0">'+(T.actif?'':'<span class="et o">Bêta — visible par vous seul, aucun mail à l’équipe</span> ')+'Suivi à partir du '+fr(T.cfg.debut)+(T.releve?' · dernier relevé '+esc(T.releve):'')+'</p></div><button class="b" id="maj" onclick="actualiser(this)">Actualiser</button></div>'
+   +(T.erreur?'<div class="carte ko">Le relevé automatique a rencontré un problème ('+esc(T.erreur)+').</div>':'')
+   +'<div class="onglets">'+ong.map(o=>'<button class="'+(V.vue===o[0]?'on':'')+'" onclick="aller(\''+o[0]+'\')">'+o[1]+(o[0]==='alertes'&&a?'<span class="nb">'+a+'</span>':'')+'</button>').join('')+'</div><div id="corps"></div>';
+  $('corps').innerHTML=({ensemble:vEnsemble,etudiants:vEtudiants,entreprises:vEntreprises,lycees:vLycees,alertes:vAlertes,reglages:vReglages})[V.vue]();
+}
+function aller(v,o){Object.assign(V,o||{});V.vue=v;dessiner();window.scrollTo(0,0)}
+async function actualiser(b){b.disabled=true;b.textContent='Relevé en cours…';const r=await api('inde',{op:'releve'});if(!r.success)msg(r.message,false);await charger()}
+
+// ── Vue d'ensemble ──
+function vEnsemble(){
+  const f=e=>!V.resp||e.resp===V.resp,B=bilan(f),L=T.lycees.filter(l=>!V.resp||l.resp===V.resp),K=T.creations.filter(c=>c.ok&&(!V.resp||c.ref===V.resp)),lu=lundi(T.auj);
+  const c=(n,t,d,go,cl)=>'<button onclick="'+go+'"><b class="'+(cl||'')+'">'+n+'</b><span>'+t+'</span><br><small>'+d+'</small></button>',p=(a,b)=>b?pc(a,b)+' %':'—';
+  const an=nbAl(alertes());
+  let h='<div class="barre">'+selResp(V.resp,"V.resp=this.value;dessiner()")+'</div><div class="chiffres">'
+   +c(p(B.et,B.N.length*4),'Admissions',B.complets+' dossier'+s(B.complets)+' complet'+s(B.complets)+' sur '+B.N.length,"aller('etudiants',{mode:'admission'})")
+   +c(p(B.su,B.S.length),'Suivi mensuel',B.su+' sur '+B.S.length+' sans alternance',"aller('etudiants',{mode:'suivi'})")
+   +c(p(B.vi,B.A.length),'Visites en entreprise',B.vi+' sur '+B.A.length+' alternants',"aller('etudiants',{mode:'visites'})")
+   +c(p(B.cv,B.D.length),'CV disponibles',B.cv+' sur '+B.D.length,"aller('etudiants',{mode:'cv'})")
+   +c(K.length,'Contacts d’entreprises',K.filter(x=>x.date>=lu).length+' cette semaine',"aller('entreprises')")
+   +c(L.filter(contacte).length+'/'+L.length,'Lycées contactés',L.filter(l=>l.s.etat==='Présentation obtenue').length+' présentation(s) obtenue(s)',"aller('lycees')")
+   +c(an,'Alertes','à traiter',"aller('alertes')",an?'ko':'ok')+'</div>';
+  if(!T.cfg.membres.length)h+='<div class="carte"><h3>Commencez par désigner votre équipe</h3><p class="sous">Choisissez les membres suivis, leur poste, leurs classes et leurs secteurs. En attendant, les chiffres s’appuient sur les référents actuels du CRM.</p><button class="b p" onclick="aller(\'reglages\')">Ouvrir les réglages</button></div>';
+  const lg=(r,t)=>{const b=bilan(e=>r===null?!suivis().includes(e.resp):e.resp===r),m=T.cfg.membres.find(x=>x.ref===r)||{},k=T.creations.filter(x=>x.ok&&(r===null?!suivis().includes(x.ref):x.ref===r)),y=T.lycees.filter(l=>r===null?!suivis().includes(l.resp):l.resp===r),w=k.filter(x=>x.date>=lu).length;
+    if(r===null&&!b.E.length&&!k.length)return'';
+    return'<tr class="'+(r?'clic':'')+'"'+(r?' onclick="aller(\'etudiants\',{resp:\''+esc(r)+'\'})"':'')+'><td><b>'+esc(t)+'</b>'+(m.poste?'<br><small class="gris">'+esc(m.poste)+'</small>':'')+'</td><td>'+b.E.length+'</td><td>'+jauge(b.et,b.N.length*4)+'</td><td>'+jauge(b.su,b.S.length)+'</td><td>'+jauge(b.vi,b.A.length)+'</td><td>'+jauge(b.cv,b.D.length)+'</td><td>'+(m.objectif?jauge(w,+m.objectif):'<b>'+w+'</b>')+'</td><td><b>'+k.length+'</b></td><td>'+(y.length?y.filter(contacte).length+'/'+y.length:'<span class="gris">—</span>')+'</td></tr>'};
+  h+='<div class="carte"><h3>Avancement par responsable</h3><div class="def"><table class="t"><tr><th>Responsable</th><th>Étudiants</th><th>Admission (4 étapes)</th><th>Suivi mensuel</th><th>Visites</th><th>CV</th><th>Contacts cette semaine</th><th>Contacts au total</th><th>Lycées contactés</th></tr>'+(V.resp?[V.resp]:suivis()).map(r=>lg(r,nom(r))).join('')+(V.resp?'':lg(null,'Hors équipe suivie'))+'</table></div></div>';
+  const mv=T.mvts.filter(m=>!V.resp||m.resp===V.resp).slice().reverse().slice(0,12);
+  h+='<div class="deux"><div class="carte"><h3>Alternances gagnées et perdues</h3>'+(mv.length?'<div class="def"><table class="t">'+mv.map(m=>'<tr><td>'+fr(m.date)+'</td><td>'+lienE({id:m.id,prenom:m.etu,nom:''})+'<br><small class="gris">'+esc(m.classe)+' · '+esc(nom(m.resp))+'</small></td><td><span class="et '+(m.type==='Perte'?'r':m.type==='Gain'?'v':'bl')+'">'+(m.type==='Perte'?'Perdue':m.type==='Gain'?'Gagnée':'Changement')+'</span></td><td>'+esc(m.type==='Perte'?m.avant:m.apres)+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucun mouvement relevé pour l’instant.</div>')+'</div><div class="carte"><h3>Alternances dans une entreprise apportée par l’équipe</h3>'+placements(T.placements.filter(x=>!V.resp||x.ref===V.resp))+'</div></div>';
+  return h}
+function placements(l){return l.length?'<div class="def"><table class="t"><tr><th>Étudiant</th><th>Entreprise</th><th>Apportée par</th><th>Secteur</th></tr>'+l.map(p=>'<tr><td>'+lienE({id:p.id,prenom:p.etu,nom:''})+'<br><small class="gris">'+esc(p.classe)+(p.date?' · '+fr(p.date):'')+'</small></td><td>'+lienP(p.idEnt,p.ent)+'</td><td><b>'+esc(nom(p.ref))+'</b></td><td>'+esc(sec(p.sect))+(p.hors?'<br><span class="et o">Hors de son secteur</span>':'')+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucune pour l’instant. Un étudiant apparaît ici dès qu’il rejoint une entreprise créée par un responsable depuis le '+fr(T.cfg.debut)+'.</div>'}
+
+// ── Étudiants ──
+const MODES={admission:'Admission',suivi:'Suivi sans alternance',visites:'Visites en entreprise',cv:'CV'};
+function vEtudiants(){
+  const cls=[...new Set(T.etus.map(e=>e.classe).filter(Boolean))].sort(),f=e=>(!V.resp||e.resp===V.resp)&&(!V.classe||e.classe===V.classe),B=bilan(f),m=V.mode;
+  const base={admission:B.N,suivi:B.S,visites:B.A,cv:B.D}[m],fini={admission:e=>etapes(e)===4,suivi:e=>e.suiviOk,visites:e=>e.vis,cv:e=>e.cvCrm&&e.cvSite}[m];
+  let l=base.filter(e=>(V.etat==='fait'?fini(e):V.etat==='afaire'?!fini(e):true));const q=V.q.toLowerCase();if(q)l=l.filter(e=>(e.prenom+' '+e.nom+' '+e.prenom).toLowerCase().includes(q));
+  l=l.slice().sort((a,b)=>(!!fini(a)-!!fini(b))||a.classe.localeCompare(b.classe)||a.nom.localeCompare(b.nom));
+  const nf=base.filter(fini).length;
+  let h='<div class="barre">'+selResp(V.resp,"V.resp=this.value;dessiner()")+'<select aria-label="Classe" onchange="V.classe=this.value;dessiner()"><option value="">Toutes les classes</option>'+cls.map(c=>'<option'+(c===V.classe?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select><input type="text" placeholder="Rechercher un étudiant" value="'+esc(V.q)+'" onchange="V.q=this.value;dessiner()"></div><div class="barre puces">'+Object.keys(MODES).map(k=>'<button class="'+(k===m?'on':'')+'" onclick="V.mode=\''+k+'\';V.etat=\'\';dessiner()">'+MODES[k]+'</button>').join('')+'</div>';
+  const cs=[...new Set(base.map(e=>e.classe||'Sans classe'))].sort();
+  if(m==='admission')h+='<div class="carte"><h3>Avancement par étape</h3><div class="def"><table class="t"><tr><th>Classe</th><th>Nouveaux</th><th>Questionnaire passé</th><th>Corrigé et noté</th><th>Fiche de positionnement</th><th>Entretien physique</th><th>Dossiers complets</th></tr>'+[null].concat(cs.length>1?cs:[]).map(c=>{const x=c===null?base:base.filter(e=>(e.classe||'Sans classe')===c),n=t=>x.filter(t).length;return'<tr><td><b>'+(c===null?'Ensemble':esc(c))+'</b></td><td>'+x.length+'</td><td>'+jauge(n(e=>e.q),x.length)+'</td><td>'+jauge(n(e=>e.note!==''),x.length)+'</td><td>'+jauge(n(e=>e.fiche),x.length)+'</td><td>'+jauge(n(e=>e.entr),x.length)+'</td><td>'+jauge(n(fini),x.length)+'</td></tr>'}).join('')+'</table></div></div>';
+  else if(cs.length)h+='<div class="carte"><h3>Avancement par classe</h3><div class="def"><table class="t"><tr><th>Classe</th><th>Étudiants</th><th>Fait</th><th>Reste à faire</th></tr>'+[null].concat(cs.length>1?cs:[]).map(c=>{const x=c===null?base:base.filter(e=>(e.classe||'Sans classe')===c),n=x.filter(fini).length;return'<tr><td><b>'+(c===null?'Ensemble':esc(c))+'</b></td><td>'+x.length+'</td><td>'+jauge(n,x.length)+'</td><td>'+(x.length-n)+'</td></tr>'}).join('')+'</table></div></div>';
+  const ouin=(v,t)=>v?'<span class="ok">'+(t||'Fait')+'</span>':'<span class="ko">À faire</span>';
+  const col={admission:[['Questionnaire','Note','Fiche de positionnement','Entretien'],e=>[ouin(e.q,e.q+' fichier'+s(e.q)),e.note!==''?'<b>'+String(e.note).replace('.',',')+'</b>/'+e.sur:ouin(0),ouin(e.fiche)+(e.ficheUrl?' <a class="l" target="_blank" href="'+esc(e.ficheUrl)+'">ouvrir</a>':''),ouin(e.entr,fr(e.entr))]],
+    suivi:[['Dernier échange','Par','Situation'],e=>[e.ech?fr(e.ech):'<span class="gris">Jamais</span>',esc(e.echPar?nom(e.echPar):''),e.suiviOk?'<span class="ok">Suivi</span>':e.alerteSuivi?'<span class="ko">À contacter</span>':'<span class="att">À prévoir avant 1 mois</span>']],
+    visites:[['Entreprise','Dernière visite','Par'],e=>[lienP(e.idEnt,e.ent),e.vis?'<span class="ok">'+fr(e.vis)+'</span>'+(e.nbVis>1?' <small class="gris">('+e.nbVis+' visites)</small>':''):'<span class="ko">À faire</span>',esc(e.vis?nom(e.visPar):'')]],
+    cv:[['Dans le CRM','Sur la CVthèque'],e=>[e.cvCrm?'<span class="ok">Présent</span>':'<span class="ko">Manquant</span>',e.cvSite?(e.cvVieux?'<span class="att">À actualiser</span>':'<span class="ok">Présent</span>'):'<span class="ko">Manquant</span>']]}[m];
+  h+='<div class="carte"><div class="barre" style="justify-content:space-between"><h3 style="margin:0">'+MODES[m]+' : '+nf+' sur '+base.length+'</h3><div class="puces">'+[['','Tous'],['afaire','À faire ('+(base.length-nf)+')'],['fait','Faits ('+nf+')']].map(x=>'<button class="'+(V.etat===x[0]?'on':'')+'" onclick="V.etat=\''+x[0]+'\';dessiner()">'+x[1]+'</button>').join('')+'</div></div>'
+   +(l.length?'<div class="def"><table class="t"><tr><th>Étudiant</th><th>Classe</th><th>Responsable</th>'+col[0].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+l.slice(0,400).map(e=>'<tr><td>'+lienE(e)+'</td><td>'+esc(e.classe)+(e.campus==='HECG_AIX'?' <small class="gris">Aix</small>':'')+'</td><td>'+(e.resp?esc(nom(e.resp)):'<span class="ko">À affecter</span>')+'</td>'+col[1](e).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table></div>'+(l.length>400?'<p class="sous">400 premiers affichés sur '+l.length+' : précisez les filtres.</p>':''):'<div class="vide">'+(m==='admission'&&!base.length?'Aucun nouvel étudiant depuis le '+fr(T.cfg.debut)+'.':'Aucun étudiant dans cette sélection.')+'</div>')+'</div>';
+  return h}
+
+// ── Entreprises ──
+function vEntreprises(){
+  const lu=lundi(T.auj),per={tout:[T.cfg.debut,'9'],semaine:[lu,'9'],derniere:[plus(lu,-7),plus(lu,-1)]}[V.per];
+  const K=T.creations.filter(c=>(!V.resp||c.ref===V.resp)&&c.date>=per[0]&&c.date<=per[1]),ok=K.filter(c=>c.ok),ho=K.filter(c=>c.hors&&!c.dbl);
+  let h='<div class="barre">'+selResp(V.resp,"V.resp=this.value;dessiner()")+'<div class="puces">'+[['tout','Depuis le '+fr(T.cfg.debut)],['semaine','Cette semaine'],['derniere','Semaine dernière']].map(x=>'<button class="'+(V.per===x[0]?'on':'')+'" onclick="V.per=\''+x[0]+'\';dessiner()">'+x[1]+'</button>').join('')+'</div></div>';
+  const lig=T.cfg.secteurs.map(x=>x.id).concat(['']).map(i=>{const k=ok.filter(c=>c.sect===i),x=SEC[i]||{resp:''};return{i,x,k,nv:k.filter(c=>c.nv).length,ho:k.filter(c=>c.hors).length,al:T.etus.filter(e=>e.sit==='alt'&&(SEC[e.sect]?e.sect:'')===i&&(e.idEnt||i==='')).length,pl:T.placements.filter(p=>p.sect===i&&(!V.resp||p.ref===V.resp)).length}}).filter(r=>(!V.resp||r.x.resp===V.resp||r.k.length)&&(r.x.resp||r.k.length||r.al));
+  h+='<div class="carte"><h3>Par secteur</h3><p class="sous">Contacts comptés : avec SIRET et code postal, sans doublon. Un contact ajouté hors de son secteur compte pour son auteur et reste signalé.</p>'+(lig.length?'<div class="def"><table class="t"><tr><th>Secteur</th><th>Responsable</th><th>Contacts ajoutés</th><th>dont nouvelles entreprises</th><th>dont ajoutés par un autre responsable</th><th>Alternants dans le secteur</th><th>Alternances apportées</th></tr>'+lig.map(r=>'<tr><td><b>'+esc(sec(r.i))+'</b></td><td>'+(r.x.resp?esc(nom(r.x.resp)):'<span class="gris">Non attribué</span>')+'</td><td><b>'+r.k.length+'</b></td><td>'+r.nv+'</td><td>'+(r.ho?'<span class="et o">'+r.ho+'</span>':'0')+'</td><td>'+r.al+'</td><td>'+r.pl+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucun secteur attribué ni contact ajouté sur la période.</div>')+'</div>';
+  const refs=[...new Set(suivis().concat(ok.map(c=>c.ref)))].filter(r=>!V.resp||r===V.resp),se=[];for(let d=lu;d>=lundi(T.cfg.debut)&&se.length<8;d=plus(d,-7))se.unshift(d);if(!se.length)se.push(lu);
+  const okT=T.creations.filter(c=>c.ok);
+  h+='<div class="deux"><div class="carte"><h3>Par responsable</h3><div class="def"><table class="t"><tr><th>Responsable</th><th>Dans son secteur</th><th>Hors secteur</th><th>Total</th><th>Non comptés</th></tr>'+refs.map(r=>{const k=ok.filter(c=>c.ref===r),d=k.filter(c=>!c.hors).length;return'<tr><td><b>'+esc(nom(r))+'</b></td><td>'+d+'</td><td>'+(k.length-d?'<span class="et o">'+(k.length-d)+'</span>':'0')+'</td><td><b>'+k.length+'</b></td><td>'+K.filter(c=>c.ref===r&&!c.ok).length+'</td></tr>'}).join('')+'</table></div></div><div class="carte"><h3>Contacts ajoutés par semaine</h3><div class="def"><table class="t"><tr><th>Semaine du</th>'+se.map(d=>'<th>'+fr(d).slice(0,5)+'</th>').join('')+'</tr>'+refs.map(r=>{const o=+(T.cfg.membres.find(m=>m.ref===r)||{}).objectif||0;return'<tr><td><b>'+esc(nom(r))+'</b>'+(o?'<br><small class="gris">objectif '+o+'</small>':'')+'</td>'+se.map(d=>{const n=okT.filter(c=>c.ref===r&&c.date>=d&&c.date<=plus(d,6)).length;return'<td class="'+(o?(n>=o?'ok':'ko'):'')+'">'+n+'</td>'}).join('')+'</tr>'}).join('')+'</table></div></div></div>';
+  h+='<div class="carte"><h3>Créations hors secteur'+(ho.length?' ('+ho.length+')':'')+'</h3>'+tabCrea(ho,'Aucune création hors secteur sur la période.')+'</div><div class="carte"><h3>Toutes les créations ('+K.length+')</h3>'+tabCrea(K,'Aucun contact ajouté sur la période.')+'</div><div class="carte"><h3>Alternances dans une entreprise apportée par l’équipe</h3>'+placements(T.placements.filter(p=>!V.resp||p.ref===V.resp))+'</div>';
+  return h}
+function tabCrea(l,vide){return l.length?'<div class="def"><table class="t"><tr><th>Date</th><th>Entreprise</th><th>Contact</th><th>Ajouté par</th><th>Secteur de l’entreprise</th><th>Résultat</th></tr>'+l.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,300).map(c=>'<tr><td>'+fr(c.date)+'</td><td>'+lienP(c.idEnt,c.ent)+(c.nv?' <span class="et bl">Nouvelle</span>':'')+'<br><small class="gris">'+esc((c.cp+' '+c.ville).trim())+'</small></td><td>'+esc(c.contact)+'</td><td><b>'+esc(c.ref?nom(c.ref):c.auteur)+'</b></td><td>'+esc(sec(c.sect))+(c.hors?'<br><span class="et o">Hors de son secteur'+(c.respSect?' : '+esc(nom(c.respSect)):'')+'</span>':'')+'</td><td>'+(c.ok?'<span class="ok">Compté</span>':c.dbl?'<span class="ko">Doublon</span><br><small>'+esc(c.dbl)+'</small>':c.manque?'<span class="att">À compléter</span><br><small>Manque : '+esc(c.manque)+'</small>':'<span class="gris">Auteur inconnu</span>')+'</td></tr>').join('')+'</table></div>':'<div class="vide">'+vide+'</div>'}
+
+// ── Lycées ──
+const LE=['À contacter','Contacté','À relancer','Présentation obtenue','Refusé'],LC={'À contacter':'','Contacté':'bl','À relancer':'o','Présentation obtenue':'v','Refusé':'r'};
+const le=l=>l.s.etat||'À contacter';
+function vLycees(){
+  const b=T.lycees.filter(l=>!V.resp||l.resp===V.resp),n=(x,e)=>x.filter(l=>le(l)===e).length,gr=[...new Set(b.map(l=>l.sect))].sort((a,c)=>sec(a).localeCompare(sec(c),'fr',{numeric:true}));
+  let l=b.filter(x=>(!V.lsec||(V.lsec==='-'?!x.sect:x.sect===V.lsec))&&(!V.letat||le(x)===V.letat));const q=V.lq.toLowerCase();if(q)l=l.filter(x=>(x.nom+' '+x.ville+' '+x.cp).toLowerCase().includes(q));
+  l=l.slice().sort((x,y)=>x.ville.localeCompare(y.ville,'fr',{numeric:true})||x.nom.localeCompare(y.nom));
+  let h='<div class="barre">'+selResp(V.resp,"V.resp=this.value;dessiner()")+'<button class="b" onclick="majLycees(this)">Mettre à jour depuis l’annuaire officiel</button></div>';
+  h+='<div class="carte"><h3>Avancement par secteur</h3>'+(b.length?'<div class="def"><table class="t"><tr><th>Secteur</th><th>Responsable</th><th>Lycées</th><th>Contactés</th><th>À relancer</th><th>Présentations obtenues</th><th>Refus</th></tr>'+[null].concat(gr).map(g=>{const x=g===null?b:b.filter(y=>y.sect===g),r=g&&SEC[g]?SEC[g].resp:'';return'<tr class="'+(g===null?'':'clic')+'"'+(g===null?'':' onclick="V.lsec=\''+(g||'-')+'\';dessiner()"')+'><td><b>'+(g===null?'Ensemble':esc(sec(g)))+'</b></td><td>'+(g===null?'':r?esc(nom(r)):'<span class="gris">Non attribué</span>')+'</td><td>'+x.length+'</td><td>'+jauge(x.filter(contacte).length,x.length)+'</td><td>'+n(x,'À relancer')+'</td><td><b>'+n(x,'Présentation obtenue')+'</b></td><td>'+n(x,'Refusé')+'</td></tr>'}).join('')+'</table></div>':'<div class="vide">La liste officielle n’est pas encore importée. Utilisez le bouton ci-dessus.</div>')+'</div>';
+  h+='<div class="carte"><div class="barre"><h3 style="margin:0">Fiches lycées ('+l.length+')</h3><input type="text" placeholder="Nom, ville ou code postal" value="'+esc(V.lq)+'" onchange="V.lq=this.value;dessiner()"><select aria-label="Secteur" onchange="V.lsec=this.value;dessiner()"><option value="">Tous les secteurs</option>'+T.cfg.secteurs.map(x=>'<option value="'+x.id+'"'+(x.id===V.lsec?' selected':'')+'>'+esc(x.nom)+'</option>').join('')+'<option value="-"'+(V.lsec==='-'?' selected':'')+'>Hors secteurs</option></select><select aria-label="État" onchange="V.letat=this.value;dessiner()"><option value="">Tous les états</option>'+LE.map(x=>'<option'+(x===V.letat?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'
+   +(l.length?'<div class="def"><table class="t"><tr><th>Lycée</th><th>Adresse</th><th>Téléphone</th><th>Secteur</th><th>Responsable</th><th>État</th></tr>'+l.map(x=>'<tr class="clic" onclick="ficheLycee(\''+x.uai+'\')"><td><b>'+esc(x.nom)+'</b><br><small class="gris">'+esc(x.type)+(x.voies?' · '+esc(x.voies):'')+'</small></td><td>'+esc(x.adresse)+'<br><small class="gris">'+esc(x.cp+' '+x.ville)+'</small></td><td style="white-space:nowrap">'+esc(x.tel)+'</td><td>'+esc(sec(x.sect))+'</td><td>'+(x.resp?esc(nom(x.resp)):'<span class="gris">—</span>')+'</td><td><span class="et '+LC[le(x)]+'">'+le(x)+'</span>'+(x.s.datePres?'<br><small>le '+fr(x.s.datePres)+'</small>':'')+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucun lycée dans cette sélection.</div>')+'</div>';
+  return h}
+async function majLycees(b){b.disabled=true;b.textContent='Import en cours…';const r=await api('inde',{op:'lycImport'});if(!r.success){msg(r.message,false);dessiner();return}await charger(true);msg(r.r.nouveaux+' lycée(s) ajouté(s), '+r.r.misAJour+' mis à jour. Votre suivi est conservé.')}
+let LF=null;
+function ficheLycee(u){const l=T.lycees.find(x=>x.uai===u);LF={uai:u,s:JSON.parse(JSON.stringify(l.s))};LF.s.contacts=LF.s.contacts||[];volLycee()}
+function volLycee(){const l=T.lycees.find(x=>x.uai===LF.uai),x=LF.s;
+  $('vol').innerHTML='<div class="voile" onclick="fermer()"></div><div class="vol" role="dialog" aria-label="Fiche lycée"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><h2 style="font-size:18px;font-weight:800;color:#1A4E8A">'+esc(l.nom)+'</h2><p class="sous">'+esc(l.type)+(l.voies?' · '+esc(l.voies):'')+'</p></div><button class="b" onclick="fermer()">Fermer</button></div><p>'+esc(l.adresse)+', '+esc(l.cp+' '+l.ville)+'</p><p>'+[l.tel&&'<a class="l" href="tel:'+esc(l.tel)+'">'+esc(l.tel)+'</a>',l.mail&&'<a class="l" href="mailto:'+esc(l.mail)+'">'+esc(l.mail)+'</a>',/^https?:/i.test(l.web)&&'<a class="l" target="_blank" rel="noopener" href="'+esc(l.web)+'">Site</a>'].filter(Boolean).join(' · ')+'</p>'
+  +'<label for="lE">État</label><select id="lE" class="pl" onchange="lireLyc();volLycee()">'+LE.map(e=>'<option'+(e===(x.etat||'À contacter')?' selected':'')+'>'+e+'</option>').join('')+'</select>'
+  +(x.etat==='Présentation obtenue'?'<label for="lP">Date de la présentation</label><input id="lP" type="date" value="'+esc(x.datePres||'')+'">':'')
+  +'<label for="lR">Responsable</label><select id="lR" class="pl"><option value="">Selon le secteur ('+esc(sec(l.sect))+(SEC[l.sect]&&SEC[l.sect].resp?' : '+esc(nom(SEC[l.sect].resp)):'')+')</option>'+T.equipe.map(m=>'<option value="'+esc(m.ref)+'"'+(m.ref===x.resp?' selected':'')+'>'+esc(m.nom)+'</option>').join('')+'</select>'
+  +'<label for="lA">Me rappeler le</label><div style="display:flex;gap:8px"><input id="lA" type="date" value="'+esc(x.alerte||'')+'"><input id="lAm" type="text" style="flex:1;min-width:0" placeholder="Objet du rappel" value="'+esc(x.alerteMotif||'')+'"></div>'
+  +'<label>Contacts</label>'+x.contacts.map((c,i)=>'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #eef2f7"><input data-c="'+i+'" data-k="nom" aria-label="Nom" placeholder="Prénom et nom" value="'+esc(c.nom||'')+'"><input data-c="'+i+'" data-k="poste" aria-label="Fonction" placeholder="Fonction" value="'+esc(c.poste||'')+'"><input data-c="'+i+'" data-k="tel" aria-label="Téléphone" placeholder="Téléphone" value="'+esc(c.tel||'')+'"><input data-c="'+i+'" data-k="mail" aria-label="Mail" placeholder="Mail" value="'+esc(c.mail||'')+'"><button class="b" style="justify-self:start" onclick="lireLyc();LF.s.contacts.splice('+i+',1);volLycee()">Retirer</button></div>').join('')+'<button class="b" onclick="lireLyc();LF.s.contacts.push({});volLycee()">Ajouter un contact</button>'
+  +'<label for="lN">Ajouter au carnet d’échange</label><textarea id="lN" class="pl" rows="3" placeholder="Compte rendu d’appel, rendez-vous…">'+esc(LF.note||'')+'</textarea><div style="margin:14px 0"><button class="b p" onclick="sauverLyc(this)">Enregistrer</button></div>'
+  +(x.notes||[]).slice().reverse().map(n=>'<div style="border-top:1px solid #eef2f7;padding:9px 0"><small class="gris">'+fr(n.d)+' · '+esc(n.a)+'</small><br>'+esc(n.t).replace(/\n/g,'<br>')+'</div>').join('')+'</div>'}
+function lireLyc(){const x=LF.s;x.etat=$('lE').value;if($('lP'))x.datePres=$('lP').value;x.resp=$('lR').value;x.alerte=$('lA').value;x.alerteMotif=$('lAm').value;LF.note=$('lN').value;document.querySelectorAll('#vol [data-c]').forEach(i=>x.contacts[+i.dataset.c][i.dataset.k]=i.value.trim())}
+async function sauverLyc(b){lireLyc();const x=JSON.parse(JSON.stringify(LF.s));if(x.etat==='Présentation obtenue'&&!x.datePres)return msg('Indiquez la date de la présentation.',false);if(x.etat!=='Présentation obtenue')x.datePres='';x.contacts=x.contacts.filter(c=>c.nom||c.tel||c.mail);if((LF.note||'').trim())x.note=LF.note.trim();
+  b.disabled=true;b.textContent='Enregistrement…';const r=await api('inde',{op:'lycee',uai:LF.uai,suivi:JSON.stringify(x)});if(!r.success){b.disabled=false;b.textContent='Enregistrer';return msg(r.message,false)}
+  const l=T.lycees.find(y=>y.uai===LF.uai);l.s=r.suivi;l.resp=r.suivi.resp||(SEC[l.sect]||{}).resp||'';fermer();dessiner();msg('Fiche enregistrée.')}
+function fermer(){$('vol').innerHTML=''}
+
+// ── Alertes ──
+function vAlertes(){const a=alertes(),bl=(t,d,n,c)=>n?'<div class="carte"><h3>'+t+' <span class="nb">'+n+'</span></h3><p class="sous">'+d+'</p>'+c+'</div>':'';
+  const tE=(l,h,f)=>'<div class="def"><table class="t"><tr><th>Étudiant</th><th>Classe</th><th>Responsable</th><th>'+h+'</th></tr>'+l.slice().sort((x,y)=>nom(x.resp).localeCompare(nom(y.resp))||x.nom.localeCompare(y.nom)).map(e=>'<tr><td>'+lienE(e)+'</td><td>'+esc(e.classe)+'</td><td>'+esc(nom(e.resp))+'</td><td>'+f(e)+'</td></tr>').join('')+'</table></div>';
+  const cl=Object.keys(a.classes);
+  const h=bl('Sans alternance et sans échange','Aucune note d’un membre de l’équipe dans le carnet d’échange depuis plus de '+T.cfg.delaiSuivi+' jours.',a.suivi.length,tE(a.suivi,'Dernier échange',e=>e.ech?fr(e.ech):'Jamais'))
+  +bl('CV manquants','Étudiants sans alternance dont le CV manque dans le CRM ou sur la CVthèque (contrôlée chaque nuit).',a.cv.length,tE(a.cv,'Il manque',e=>[!e.cvCrm&&'CRM',!e.cvSite&&'CVthèque'].filter(Boolean).join(' et ')))
+  +bl('Étudiants sans responsable','Ni la classe ni le dossier ne désignent un responsable.',a.resp.length,tE(a.resp,'Statut',e=>esc(e.statut)))
+  +bl('Classes sans responsable dans vos réglages','Le référent actuel du CRM est utilisé en attendant.',cl.length,'<p>'+cl.sort().map(k=>'<span class="et" style="margin:2px">'+esc(libC(k))+' ('+a.classes[k]+')</span>').join('')+'</p><button class="b" onclick="aller(\'reglages\',{reg:\'classes\'})">Affecter les classes</button>')
+  +bl('Lycées à rappeler','Rappels arrivés à échéance.',a.lyc.length,'<div class="def"><table class="t">'+a.lyc.map(l=>'<tr class="clic" onclick="ficheLycee(\''+l.uai+'\')"><td><b>'+esc(l.nom)+'</b> <small class="gris">'+esc(l.ville)+'</small></td><td>'+fr(l.s.alerte)+'</td><td>'+esc(l.s.alerteMotif||'')+'</td><td>'+esc(nom(l.resp))+'</td></tr>').join('')+'</table></div>')
+  +bl('Doublons d’entreprises','Non comptés dans les objectifs.',a.dbl.length,tabCrea(a.dbl,''))+bl('Entreprises sans SIRET ou sans code postal','Elles seront comptées dès que la fiche sera complétée.',a.inc.length,tabCrea(a.inc,''));
+  return'<div class="barre">'+selResp(V.resp,"V.resp=this.value;dessiner()")+'</div>'+(h||'<div class="carte vide">Aucune alerte.</div>')}
+
+// ── Réglages ──
+const libC=k=>{const p=k.split('|');return p[0]+(p[1]==='HECG_AIX'?' — Aix':'')};
+function touche(){modif=true;const b=$('bas');if(b)b.style.display='flex'}
+const optM=(v,vide)=>'<option value="">'+vide+'</option>'+T.equipe.map(m=>'<option value="'+esc(m.ref)+'"'+(m.ref===v?' selected':'')+'>'+esc(m.nom)+'</option>').join('');
+function vReglages(){
+  const R={equipe:'Équipe',classes:'Classes',secteurs:'Secteurs',regles:'Règles de suivi',mails:'Mails'};
+  let h='<div class="barre puces">'+Object.keys(R).map(k=>'<button class="'+(k===V.reg?'on':'')+'" onclick="V.reg=\''+k+'\';V.mail=null;dessiner()">'+R[k]+'</button>').join('')+'</div>';
+  h+=({equipe:rEquipe,classes:rClasses,secteurs:rSecteurs,regles:rRegles,mails:rMails})[V.reg]();
+  return h+'<div class="bas" id="bas" style="display:'+(modif?'flex':'none')+'"><b>Modifications non enregistrées</b><div style="display:flex;gap:8px"><button class="b" onclick="C=JSON.parse(JSON.stringify(T.cfg));modif=false;dessiner()">Annuler</button><button class="b p" onclick="sauverCfg(this)">Enregistrer</button></div></div>'}
+async function sauverCfg(b){b.disabled=true;b.textContent='Enregistrement…';const r=await api('inde',{op:'config',config:JSON.stringify(C)});if(!r.success){b.disabled=false;b.textContent='Enregistrer';return msg(r.message,false)}modif=false;await charger(true);dessiner();msg('Réglages enregistrés.')}
+function rEquipe(){return'<div class="carte"><h3>Membres suivis</h3><p class="sous">Cochez les membres à suivre. Le portefeuille étudiants vient de l’onglet Classes, le portefeuille entreprises et lycées de l’onglet Secteurs.</p><div class="def"><table class="t"><tr><th>Suivi</th><th>Membre</th><th>Poste</th><th>Classes</th><th>Secteurs</th><th>Contacts par semaine</th><th>Reçoit les mails</th></tr>'+T.equipe.map((m,i)=>{const c=C.membres.find(x=>x.ref===m.ref),k=Object.keys(C.classes).filter(x=>C.classes[x]===m.ref),z=C.secteurs.filter(x=>x.resp===m.ref);
+  return'<tr><td><input type="checkbox" aria-label="Suivre '+esc(m.nom)+'" '+(c?'checked':'')+' onchange="membre('+i+',this.checked)"></td><td><b>'+esc(m.nom)+'</b><br><small class="gris">'+esc(m.email)+'</small></td>'+(c?'<td><input type="text" aria-label="Poste" value="'+esc(c.poste||'')+'" placeholder="'+esc(m.fonction||'Poste')+'" oninput="mb('+i+',\'poste\',this.value)"></td><td>'+(k.length?esc(k.map(libC).join(', ')):'<span class="gris">Aucune</span>')+'</td><td>'+(z.length?esc(z.map(x=>x.nom).join(', ')):'<span class="gris">Aucun</span>')+'</td><td><input type="number" aria-label="Objectif" min="0" style="width:80px" value="'+esc(c.objectif||'')+'" oninput="mb('+i+',\'objectif\',+this.value||0)"></td><td><input type="checkbox" aria-label="Reçoit les mails" '+(c.mail===false?'':'checked')+' onchange="mb('+i+',\'mail\',this.checked)"></td>':'<td colspan="5" class="gris">'+esc(m.fonction)+'</td>')+'</tr>'}).join('')+'</table></div></div>'}
+function membre(i,on){const r=T.equipe[i].ref;C.membres=C.membres.filter(x=>x.ref!==r);if(on)C.membres.push({ref:r,poste:T.equipe[i].fonction||'',objectif:0,mail:true});modif=true;dessiner()}
+function mb(i,k,v){C.membres.find(x=>x.ref===T.equipe[i].ref)[k]=v;touche()}
+function rClasses(){const l=[...new Set(Object.keys(T.classes).concat(Object.keys(C.classes)))].sort();rClasses.l=l;const act={};T.etus.forEach(e=>{const k=e.classe+'|'+(e.campus==='HECG_AIX'?'HECG_AIX':'HECG');if(e.refCrm)(act[k]=act[k]||{})[e.refCrm]=1});
+  return'<div class="carte"><h3>Responsable de chaque classe</h3><p class="sous">'+(T.actif?'Tout nouvel étudiant est affecté automatiquement au responsable de sa classe.':'En bêta, ces choix servent uniquement à vos calculs. À la mise en service, ils remplaceront la règle actuelle du CRM pour affecter chaque nouvel étudiant.')+'</p><button class="b" style="margin-bottom:12px" onclick="reprendre()">Reprendre les référents actuels du CRM</button><div class="def"><table class="t"><tr><th>Classe</th><th>Étudiants</th><th>Référent actuel dans le CRM</th><th>Responsable</th></tr>'+l.map((k,i)=>'<tr><td><b>'+esc(libC(k))+'</b></td><td>'+(T.classes[k]||0)+'</td><td>'+esc(Object.keys(act[k]||{}).map(nom).join(', ')||'—')+'</td><td><select aria-label="Responsable" onchange="cl('+i+',this.value)">'+optM(C.classes[k],'À affecter')+'</select></td></tr>').join('')+'</table></div></div>'}
+function cl(i,v){const k=rClasses.l[i];if(v)C.classes[k]=v;else delete C.classes[k];touche()}
+function reprendre(){const n={};T.etus.forEach(e=>{if(!e.refCrm||!e.classe||!NOM[e.refCrm])return;const k=e.classe+'|'+(e.campus==='HECG_AIX'?'HECG_AIX':'HECG');(n[k]=n[k]||{})[e.refCrm]=(n[k][e.refCrm]||0)+1});let c=0;Object.keys(n).forEach(k=>{if(C.classes[k])return;C.classes[k]=Object.keys(n[k]).sort((a,b)=>n[k][b]-n[k][a])[0];c++});modif=c>0||modif;dessiner();msg(c?c+' classe(s) complétée(s). Vérifiez puis enregistrez.':'Toutes les classes ont déjà un responsable.')}
+function rSecteurs(){const pris={};C.secteurs.forEach(x=>x.cps.forEach(c=>pris[c]=1));const lib=Object.keys(T.communes).filter(c=>!pris[c]);
+  return'<div class="carte"><h3>Secteurs géographiques</h3><p class="sous">Un secteur est une liste de codes postaux confiée à un responsable. Il sert aux entreprises comme aux lycées.</p><div class="def"><table class="t"><tr><th>Secteur</th><th>Responsable</th><th>Codes postaux</th><th></th></tr>'+C.secteurs.map((x,i)=>'<tr><td><input type="text" aria-label="Nom du secteur" value="'+esc(x.nom)+'" oninput="C.secteurs['+i+'].nom=this.value;touche()"></td><td><select aria-label="Responsable" onchange="C.secteurs['+i+'].resp=this.value;touche()">'+optM(x.resp,'Non attribué')+'</select></td><td>'+x.cps.map((c,j)=>'<span class="cp">'+c+(T.communes[c]?' '+esc(T.communes[c]):'')+'<button aria-label="Retirer '+c+'" onclick="C.secteurs['+i+'].cps.splice('+j+',1);modif=true;dessiner()">✕</button></span>').join('')+' <input type="text" list="cps" style="width:150px" placeholder="Ajouter un code" aria-label="Ajouter un code postal" onchange="ajCp('+i+',this)"></td><td><button class="b" onclick="supSec('+i+')">Supprimer</button></td></tr>').join('')+'</table></div><datalist id="cps">'+lib.map(c=>'<option value="'+c+'">'+esc(T.communes[c])+'</option>').join('')+'</datalist><button class="b" style="margin-top:12px" onclick="C.secteurs.push({id:\'S\'+Date.now(),nom:\'Nouveau secteur\',cps:[],resp:\'\'});modif=true;dessiner()">Ajouter un secteur</button></div><div class="carte"><h3>Communes hors secteurs</h3><p class="sous">Communes des Bouches-du-Rhône que vous n’avez rattachées à aucun secteur.</p>'+(lib.map(c=>'<span class="cp">'+c+' '+esc(T.communes[c])+'</span>').join('')||'Aucune.')+'</div>'}
+function ajCp(i,el){const c=el.value.replace(/\D/g,'').slice(0,5);if(c.length!==5)return msg('Un code postal comporte 5 chiffres.',false);const d=C.secteurs.find(x=>x.cps.includes(c));if(d)return msg(c+' est déjà dans « '+d.nom+' ».',false);C.secteurs[i].cps.push(c);modif=true;dessiner()}
+let supS=-1;function supSec(i){if(supS!==i){supS=i;msg('Cliquez de nouveau sur Supprimer pour confirmer « '+C.secteurs[i].nom+' ».',false);setTimeout(()=>supS=-1,6000);return}supS=-1;C.secteurs.splice(i,1);modif=true;dessiner()}
+function rRegles(){const st=['En recherche','Non su','','En Initial'],ch=(l,x,a)=>'<div class="ch"><label>'+l+'</label>'+x+(a?'<p class="sous" style="margin:4px 0 0">'+a+'</p>':'')+'</div>';
+  return'<div class="carte"><h3>Règles de suivi</h3>'+ch('Début du suivi','<input type="date" value="'+C.debut+'" onchange="C.debut=this.value;touche()">','Nouveaux étudiants et contacts d’entreprises sont comptés à partir de cette date.')
+  +ch('Délai maximum sans échange (jours)','<input type="number" min="1" value="'+C.delaiSuivi+'" oninput="C.delaiSuivi=+this.value;touche()">','Au-delà, un étudiant sans alternance déclenche une alerte.')
+  +ch('Statuts considérés comme « sans alternance »',st.map((x,i)=>'<label style="font-weight:400;font-size:14px;color:inherit;margin:4px 0"><input type="checkbox" '+(C.statutsSans.includes(x)?'checked':'')+' onchange="stat('+i+',this.checked)"> '+(x||'Statut vide')+'</label>').join(''))
+  +ch('Fiche de positionnement','<select onchange="C.ficheMode=this.value;touche()"><option value="validee"'+(C.ficheMode==='validee'?' selected':'')+'>Comptée quand le responsable la valide dans le dossier</option><option value="auto"'+(C.ficheMode==='auto'?' selected':'')+'>Comptée dès qu’elle existe</option></select>','Le CRM génère déjà des fiches automatiquement : la seconde option afficherait un avancement sans travail du responsable.')
+  +ch('Questionnaire noté sur','<input type="number" min="1" value="'+C.noteSur+'" oninput="C.noteSur=+this.value;touche()">')
+  +ch('Visites en entreprise comptées depuis le','<input type="date" value="'+C.visitesDepuis+'" onchange="C.visitesDepuis=this.value;touche()">')
+  +ch('Prospects','<label style="font-weight:400;font-size:14px;color:inherit;margin:0"><input type="checkbox" '+(C.prospects?'checked':'')+' onchange="C.prospects=this.checked;touche()"> Suivre aussi l’admission des prospects</label>','Par défaut, seuls les préinscrits et les inscrits sont suivis.')+'</div>'}
+function stat(i,on){const x=['En recherche','Non su','','En Initial'][i];C.statutsSans=C.statutsSans.filter(y=>y!==x);if(on)C.statutsSans.push(x);touche()}
+const TM={membre:'Avancement des responsables',cv:'CV manquants',alternance:'Alternance gagnée ou perdue',rapport:'Votre rapport hebdomadaire'};
+function rMails(){const k=V.mel,m=C.mails[k],ch=(l,x)=>'<div class="ch"><label>'+l+'</label>'+x+'</div>',J=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+  let h='<div class="barre puces">'+Object.keys(TM).map(x=>'<button class="'+(x===k?'on':'')+'" onclick="V.mel=\''+x+'\';V.mail=null;dessiner()">'+TM[x]+'</button>').join('')+'</div><div class="deux"><div class="carte"><h3>'+TM[k]+'</h3><p class="sous">'+({membre:'Un mail synthétique par responsable suivi.',cv:'Un seul mail par responsable, avec la liste des étudiants concernés.',alternance:'Envoyé au responsable dès que le changement est relevé (15 minutes environ).',rapport:'Envoyé à vous seul : contacts ajoutés par secteur sur la semaine écoulée et avancement global.'})[k]+(k!=='rapport'&&!T.actif?' <b>Suspendu pendant la bêta.</b>':'')+'</p><label><input type="checkbox" '+(m.actif?'checked':'')+' onchange="mm(\'actif\',this.checked)"> Activé</label>';
+  if(k==='alternance')h+=ch('Objet, alternance gagnée','<input type="text" style="width:100%" value="'+esc(m.objetGain)+'" oninput="mm(\'objetGain\',this.value)">')+ch('Objet, alternance perdue','<input type="text" style="width:100%" value="'+esc(m.objetPerte)+'" oninput="mm(\'objetPerte\',this.value)">')+'<p class="sous">{etudiant} est remplacé par le nom de l’étudiant.</p>';
+  else{h+=ch('Fréquence','<select onchange="mm(\'freq\',this.value);dessiner()">'+[['quotidien','Chaque jour ouvré'],['hebdo','Chaque semaine'],['quinzaine','Toutes les deux semaines'],['mensuel','Chaque mois (première semaine)']].filter(x=>k!=='rapport'||x[0]==='hebdo').map(x=>'<option value="'+x[0]+'"'+(x[0]===m.freq?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>')+(m.freq==='quotidien'?'':ch('Jour','<select onchange="mm(\'jour\',+this.value)">'+J.map((j,i)=>'<option value="'+(i+1)+'"'+(i+1==m.jour?' selected':'')+'>'+j+'</option>').join('')+'</select>'))+ch('Heure','<select onchange="mm(\'heure\',+this.value)">'+Array.from({length:14},(_,i)=>i+6).map(x=>'<option value="'+x+'"'+(x==m.heure?' selected':'')+'>'+x+' h</option>').join('')+'</select>');
+    if(k!=='rapport')h+=ch('Objet','<input type="text" style="width:100%" value="'+esc(m.objet)+'" oninput="mm(\'objet\',this.value)">')+ch('Phrase d’introduction','<textarea rows="3" style="width:100%" oninput="mm(\'intro\',this.value)">'+esc(m.intro)+'</textarea>');
+    if(k==='membre')h+=ch('Contenu',[['admission','Admissions'],['suivi','Suivi des étudiants sans alternance'],['visites','Visites en entreprise'],['entreprises','Contacts d’entreprises'],['lycees','Lycées']].map(x=>'<label style="font-weight:400;font-size:14px;color:inherit;margin:4px 0"><input type="checkbox" '+(m.blocs[x[0]]?'checked':'')+' onchange="C.mails.membre.blocs.'+x[0]+'=this.checked;touche()"> '+x[1]+'</label>').join(''))}
+  const ty=k==='alternance'?[['gain','Gagnée'],['perte','Perdue']]:null;
+  h+='</div><div class="carte"><h3>Aperçu</h3><div class="barre">'+(k==='rapport'?'':'<select id="apR" aria-label="Destinataire">'+suivis().filter(r=>NOM[r]).map(r=>'<option value="'+esc(r)+'">'+esc(nom(r))+'</option>').join('')+'</select>')+(ty?'<select id="apT" aria-label="Type">'+ty.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select>':'')+'<button class="b" onclick="apercu(this)">Afficher</button><button class="b" onclick="tester(this)">M’envoyer un exemple</button></div><p class="sous">L’aperçu utilise vos réglages enregistrés et les chiffres du moment.</p>'+(V.mail?'<p><b>Objet : '+esc(V.mail.objet)+'</b></p><iframe title="Aperçu du mail" sandbox="" style="width:100%;height:560px;border:1px solid #e2e8f0;border-radius:8px;background:#fff" srcdoc="'+esc('<meta charset=utf-8><body style="margin:18px">'+V.mail.html)+'"></iframe>':'')+'</div></div>';return h}
+function mm(k,v){C.mails[V.mel][k]=v;touche()}
+const quel=()=>({type:$('apT')?$('apT').value:V.mel,ref:$('apR')?$('apR').value:''});
+async function apercu(b){if(modif)return msg('Enregistrez d’abord vos modifications.',false);b.disabled=true;b.textContent='Préparation…';const r=await api('getInde',Object.assign({op:'apercu'},quel()));if(!r.success){b.disabled=false;b.textContent='Afficher';return msg(r.message,false)}V.mail=r;dessiner()}
+async function tester(b){if(modif)return msg('Enregistrez d’abord vos modifications.',false);b.disabled=true;b.textContent='Envoi…';const r=await api('inde',Object.assign({op:'testMail'},quel()));b.disabled=false;b.textContent='M’envoyer un exemple';msg(r.success?'Exemple envoyé à votre adresse.':r.message,r.success)}
+window.addEventListener('beforeunload',e=>{if(modif){e.preventDefault();e.returnValue=''}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fermer()});
+if(!U.sessionToken)location.href='index.html';else if(String(U.email||'').toLowerCase()!=='m.mokhtari@hecg.fr')$('refus').style.display='block';
+else{$('app').style.display='block';charger();setInterval(()=>{if(document.visibilityState==='visible'&&!modif&&!$('vol').innerHTML&&!(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))charger(true)},120000)}
+</script>
+</body>
+</html>

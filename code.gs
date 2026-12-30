@@ -204,7 +204,7 @@ function fixStatutDataValidation_() {
 // ==========================================
 // Point d'entrée : exécute l'action puis, si c'est une écriture, invalide tout le cache de
 // lecture (version globale des données). Les lectures restent servies depuis le cache.
-var READ_ACTION_RE = /^(get|check|list|preview|ged(List|Get|Scan)|login|search|export|count)/;
+var READ_ACTION_RE = /^(get|check|list|preview|ged(List|Get|Scan)|login|search|export|count|inde$)/;
 function doPost(e) {
   var action = "", _pT = {}, _t0T = Date.now();
   try { _pT = JSON.parse(e.postData.contents); action = String(_pT.action || ""); } catch (eA) {}
@@ -292,6 +292,8 @@ function doPostInner_(e) {
       case "login": return handleLogin_(params, ss);
       case "formPublicGet": return handleFormPublicGet_(params, ss);
       case "formPublicSubmit": return handleFormPublicSubmit_(params, ss);
+      case "getInde": return handleGetInde_(params, ss);   // tableau de pilotage (inde.gs)
+      case "inde": return handleInde_(params, ss);
       case "getDashboardData": return handleDashboardData_(params, ss);
       case "getStats": return handleGetStats_(params, ss);
       // --- TABLEAUX DE SUIVI (Vie scolaire, voir tableaux_suivi.gs) ---
@@ -5532,6 +5534,7 @@ function handleGetOffreNotes_(p, ss) {
 // --- CRÉATION D'UNE ENTREPRISE ET D'UN CONTACT ---
 function handleAddPartner_(p, ss) {
   try {
+    const refusInde = _indeRefusEntreprise_(p); if (refusInde) return createJsonResponse_({ success: false, message: refusInde });   // inde.gs (inactif en bêta)
     // 1. On cible l'unique onglet qui gère les entreprises et les contacts
     const sheetPart = getSheetSafe_(ss, "PARTENARIAT"); 
 

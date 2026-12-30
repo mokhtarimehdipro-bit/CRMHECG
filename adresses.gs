@@ -922,6 +922,7 @@ function auditAdressesTick() {
   try { if (typeof _fpAuto_ === 'function') _fpAuto_(t0); } catch (eP) { console.error('fiches de positionnement : ' + eP); }   // positionnement.gs
   try { var bB = 200000 - (Date.now() - t0); if (typeof fp2BachRefaireTick_ === 'function' && bB > 90000) fp2BachRefaireTick_(bB); } catch (eB) { console.error('fiches Bachelor 2026-2027 : ' + eB); }   // fp2_bachelor.gs
   try { var bFp2 = 200000 - (Date.now() - t0); if (typeof fp2Tick_ === 'function' && bFp2 > 60000) fp2Tick_(bFp2); } catch (eF2) { console.error('fiches de positionnement (refonte) : ' + eF2); }   // fp2.gs
+  try { if (Date.now() - t0 < 200000) _indeAuto_(); } catch (eI) { console.error('tableau de pilotage : ' + eI); }   // relevé toutes les 15 min (inde.gs)
   _ADR_LIMITE_ = t0 + 320000;
   var etat = _adrEtat_();
   var h = Number(Utilities.formatDate(new Date(), "Europe/Paris", "H"));
