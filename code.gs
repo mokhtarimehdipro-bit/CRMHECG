@@ -7725,12 +7725,14 @@ function handleAspirerOffresGmail_(p, ss) {
   }
 }
 
+// Classes ouvertes avant l'arrivée de leurs premiers étudiants (une classe n'existe sinon que par ses étudiants)
+var CLASSES_OUVERTES = ["BTS2GPME", "AIX_BTS2GPME"];
 function handleGetClassesList_(ss) {
   // Mise en cache 20s : ETUDIANTS a de nombreux écrivains dispersés, un TTL court
   // suffit plutôt qu'une invalidation ciblée (même logique que stats_v1).
   return getCachedJsonResponse_('classes_list_v1', 20, function() {
   const d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
-  const classes = [];
+  const classes = CLASSES_OUVERTES.slice();
   for (let i = 1; i < d.length; i++) {
     let c = String(d[i][14] || "").trim(); // Colonne O (Index 14)
     if (c && !classes.includes(c)) classes.push(c);

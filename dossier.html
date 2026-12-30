@@ -271,12 +271,13 @@
                         <input id="carteFiltreCp" oninput="carteEntFiltrer()" type="search" inputmode="numeric" placeholder="Code postal (ex. 13008 ou 130)" class="border border-gray-200 rounded-xl px-3 py-2 text-sm">
                         <label class="flex items-center gap-2 text-sm font-semibold text-gray-600 px-2"><input id="carteFiltreAlt" type="checkbox" onchange="carteEntFiltrer()" class="w-4 h-4"> Avec alternants HECG</label>
                     </div>
+                    <div id="carteAnnuaire" class="mb-3 no-da"></div>
                     <p id="carteEntCompteur" class="text-xs font-bold text-gray-500 mb-2"></p>
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                         <div id="carteEntMap" class="lg:col-span-2 rounded-2xl border border-gray-200 z-0" style="height:480px"></div>
                         <div id="carteEntListe" class="custom-scrollbar overflow-y-auto space-y-2 pr-1" style="max-height:480px"></div>
                     </div>
-                    <p class="text-[10px] text-gray-400 mt-2">● plein : adresse vérifiée · ○ pointillé : position approximative (commune) · orange = au moins un alternant HECG en cours</p>
+                    <p class="text-[10px] text-gray-400 mt-2">● plein : adresse vérifiée · ○ pointillé : position approximative (commune) · orange = au moins un alternant HECG en cours · jaune = autre entreprise du secteur avec au moins un salarié, sans lien avec HECG (source : INSEE, base SIRENE)</p>
 
                     <!-- Itinéraire de démarchage des cabinets comptables -->
                     <div class="mt-5 p-4 rounded-2xl border border-green-200 bg-green-50/60">
@@ -1539,7 +1540,7 @@
         }
 
         // ═══ CARTE DES ENTREPRISES PARTENAIRES ═══
-        let _carteEnts = [], _carteMap = null, _carteCalque = null, _carteMarq = [];
+        let _annuaire = null, _carteEnts = [], _carteMap = null, _carteCalque = null, _carteMarq = [];
         function _carteEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
         function _carteNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
         function _carteLeaflet() {
@@ -1549,13 +1550,27 @@
                 const js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.onload = ok; js.onerror = ko; document.head.appendChild(js);
             });
         }
+        function _carteAnnuaireJs() {
+            if (window.HecgAnnuaire) return Promise.resolve();
+            return new Promise((ok, ko) => { const j = document.createElement('script'); j.src = 'annuaire.js?v=1'; j.onload = ok; j.onerror = ko; document.head.appendChild(j); });
+        }
+        // Points jaunes : entreprises des secteurs hors base HECG, affichées seulement si l'étudiant le souhaite
+        function _carteAnnuaireBrancher() {
+            if (!window.HecgAnnuaire) return;
+            const connues = {}, etudiant = !currentUser || currentUser.role === 'Etudiant';
+            _carteEnts.forEach(e => { if (e.siret) connues[e.siret] = 1; if (e.cp) connues[HecgAnnuaire.norm(e.nom) + '|' + e.cp] = 1; });
+            const actions = [['Suivre ma candidature', e => { openTsuiviModal(); document.getElementById('tsSociete').value = e.nom; document.getElementById('tsActivite').value = e.activite; document.getElementById('tsCoordonnees').value = [e.adresse, e.cp + ' ' + e.ville].filter(Boolean).join(', '); tsVerifDoublon(); }]];
+            if (!etudiant) actions.push(['Ajouter à la base HECG', e => window.open('partenaires.html?siret=' + e.siret, '_blank')]);
+            _annuaire = HecgAnnuaire.brancher(_carteMap, { zone: document.getElementById('carteAnnuaire'), connues, actions,
+                filtre: () => ({ texte: document.getElementById('carteFiltreTexte').value, cp: String(document.getElementById('carteFiltreCp').value || '').replace(/\D/g, '') }) });
+        }
         async function carteEntOuvrir() {
             const btn = document.getElementById('btnCarteEnt');
             const zone = document.getElementById('carteEntZone');
             if (_carteMap) { zone.classList.toggle('hidden'); btn.innerText = zone.classList.contains('hidden') ? 'Afficher la carte' : 'Masquer la carte'; if (!zone.classList.contains('hidden')) _carteMap.invalidateSize(); return; }
             btn.disabled = true; btn.innerText = '⏳ Chargement…';
             try {
-                const [res] = await Promise.all([apiPost({ action: 'getCarteEntreprises', targetId: studentId }), _carteLeaflet()]);
+                const [res] = await Promise.all([apiPost({ action: 'getCarteEntreprises', targetId: studentId }), _carteLeaflet(), _carteAnnuaireJs().catch(() => {})]);
                 if (!res || !res.success) throw new Error((res && res.message) || 'Erreur serveur');
                 _carteEnts = res.data || [];
                 zone.classList.remove('hidden');
@@ -1572,6 +1587,7 @@
                 });
                 btn.innerText = 'Masquer la carte';
                 carteEntFiltrer(true);
+                _carteAnnuaireBrancher();
             } catch (e) {
                 alert('Impossible de charger la carte : ' + e.message);
                 btn.innerText = 'Afficher la carte';
@@ -1591,6 +1607,7 @@
         }
         function carteEntFiltrer(ajuster) {
             if (!_carteMap) return;
+            if (_annuaire) _annuaire.rafraichir();
             const t = _carteNorm(document.getElementById('carteFiltreTexte').value);
             const cp = String(document.getElementById('carteFiltreCp').value || '').replace(/\D/g, '');
             const avecAlt = document.getElementById('carteFiltreAlt').checked;

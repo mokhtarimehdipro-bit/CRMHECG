@@ -77,3 +77,9 @@ details.carte summary{cursor:pointer;font-weight:700;font-size:14px;color:#33415
 .pl2.un{grid-template-columns:1fr}.pse{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 20px;align-content:start}.pse h4{grid-column:1/-1;margin:0}.ps span{color:#5c6b7f;font-size:13px}.ps small{display:block;color:#5c6b7f;font-size:12px;overflow-wrap:anywhere}
 .pd{border-top:1px solid #e8edf3;margin-top:14px;padding-top:10px}.pd p{margin:4px 0;font-size:13.5px;color:#334155}
 @media(max-width:760px){.pl2{grid-template-columns:1fr}}
+/* Saisie guidée */
+.gt{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.gt .b{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;text-align:left;height:auto;white-space:normal}.gt .b b{font-size:22px;line-height:1.1}.gt .b span{font-weight:600;font-size:13px}.gt .b[disabled]{opacity:.55}
+.gp{height:6px;border-radius:3px;background:#e2e8f0;margin:12px 0;overflow:hidden}.gp i{display:block;height:100%;width:var(--p);background:#1A4E8A}
+.gk{display:block;margin:10px 0;font-weight:400;font-size:14px;color:inherit}.gb{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0}
+.ecart td{background:#fffbeb}.rh{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.ls{margin-top:6px}.ls summary,.rfh summary{cursor:pointer;font-size:13px;font-weight:600;color:#475569}.ls>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 0;border-top:1px solid #eef2f7}.ls>div>span{min-width:110px;font-weight:600;font-size:13px}.rfh{margin-top:16px}.cp .su,.ps .su{display:block;color:#64748b;font-weight:400}

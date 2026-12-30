@@ -232,6 +232,7 @@ function handleCampagneFiltresOptions_(p, ss) {
   try {
     var dE = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues();
     var classes = {}, refs = {}, campus = {}, evts = {}, colEvts = _campColEvenements_(dE[0]);
+    CLASSES_OUVERTES.forEach(function (x) { classes[x] = true; });
     for (var i = 1; i < dE.length; i++) {
       var typo = String(dE[i][20] || "").toLowerCase();
       var c = String(dE[i][14] || "").trim(); if (c) classes[c] = true;

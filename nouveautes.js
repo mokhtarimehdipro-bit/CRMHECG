@@ -3,6 +3,14 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-3', date: '30/12/2026', titre: 'Entreprises autour de l\'étudiant, saisie guidée et suppléances',
+    points: [
+      'Carte du dossier étudiant : cochez « Afficher les autres entreprises du secteur » pour afficher en jaune les entreprises des secteurs HECG, avec leur activité et leur SIRET. L\'étudiant dispose de la même case. Zoomez pour les voir, et ajoutez-en une à la base HECG en un clic.',
+      'Objectifs › « Saisie guidée » : les fiches à traiter défilent une par une (étudiants, entreprises, lycées, visites) et le dossier correspondant se met à jour. La carte apparaît dès que la direction ouvre les saisies.',
+      'Nouvel indicateur : la part des entreprises de votre secteur contactées ou relancées depuis moins d\'un mois.',
+      'Les suppléances se font maintenant par classe ou par secteur : retrouvez les vôtres sous « Mes suppléances ».',
+      'Deux nouvelles classes : BTS2GPME et AIX_BTS2GPME.'],
+    guides: ['prise-en-main'] },
   { id: '2026-12-30-2', date: '30/12/2026', titre: 'Objectifs : votre périmètre et les suppléances',
     points: [
       'L\'onglet « Objectifs » rappelle votre périmètre : vos classes, vos secteurs, le nombre d\'étudiants, d\'entreprises et de lycées.',

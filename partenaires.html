@@ -446,7 +446,10 @@
             if(userName) document.getElementById('userNameDisplay').innerText = userName;
             // Arrivée depuis un lien (ex. nom d'entreprise dans la liste étudiants du dashboard) : recherche pré-remplie
             try { const q = new URLSearchParams(window.location.search).get('q'); if (q) document.getElementById('searchInput').value = q; } catch(eQ) {}
-            loadPartners();
+            const chargement = loadPartners();
+            // Depuis la carte du dossier étudiant (point jaune) : création préremplie par le SIRET, une fois la base chargée pour repérer les doublons
+            const sr = (new URLSearchParams(window.location.search).get('siret') || '').replace(/\D/g, '');
+            if (sr.length === 14) Promise.resolve(chargement).catch(() => {}).then(() => { openAddContact(null, true); document.getElementById('addContSiret').value = sr; recupererSiret(); history.replaceState(null, '', location.pathname); });
         };
 
         // --- 1. CHARGEMENT & AFFICHAGE (cache local + rafraîchissement silencieux) ---

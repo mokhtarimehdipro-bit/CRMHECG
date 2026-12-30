@@ -553,7 +553,8 @@ async function apiPost(payload) {
 
         // --- 2. GESTION DES MENUS ---
         function setupSelectors() {
-            const classes = [...new Set(fullData.map(e => e.classe).filter(Boolean))].sort();
+            // BTS GPME 2 : classes ouvertes avant l'arrivée de leurs premiers étudiants (voir CLASSES_OUVERTES dans code.gs)
+            const classes = [...new Set(fullData.map(e => e.classe).concat('BTS2GPME', 'AIX_BTS2GPME').filter(Boolean))].sort();
 
             // Préserve les filtres actifs : cette fonction est aussi appelée lors des
             // rafraîchissements silencieux en arrière-plan (cache, interval périodique),
@@ -1335,7 +1336,10 @@ async function envoyerSaveEtu(finalCvUrl) {
   function maj() {
     var sel = document.getElementById('formReferent'); if (!sel) return;
     var nv = document.getElementById('formNewClasse'), cl = (nv && nv.value.trim()) || (document.getElementById('formClasse') || {}).value;
-    var r = refPourClasse(cl, (document.getElementById('formCampus') || {}).value);
+    // Référent de la majorité des étudiants de la classe (affectations validées dans le pilotage), sinon règle d'origine
+    var ca = (document.getElementById('formCampus') || {}).value === 'HECG_AIX', nb = {};
+    try { fullData.forEach(function (e) { if (cl && e.classe === cl && (e.campus === 'HECG_AIX') === ca && e.refPerso && !/SORTI|REFUS/i.test(e.typo || '')) nb[e.refPerso] = (nb[e.refPerso] || 0) + 1; }); } catch (err) {}
+    var r = Object.keys(nb).sort(function (a, b) { return nb[b] - nb[a]; })[0] || refPourClasse(cl, (document.getElementById('formCampus') || {}).value);
     if (r && [].some.call(sel.options, function (o) { return o.value === r; })) sel.value = r;
   }
   document.addEventListener('change', function (e) { if (e.target && /^(formClasse|formCampus)$/.test(e.target.id)) maj(); });
