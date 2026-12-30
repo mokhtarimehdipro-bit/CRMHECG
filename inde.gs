@@ -322,7 +322,7 @@ function _indeTableau_(ss) {
   var lycees = _indeLycees_(cfg, sect);
   var classes = {}; CLASSES_OUVERTES.forEach(function (c) { classes[c + (c.indexOf("AIX") === 0 ? "|HECG_AIX" : "|HECG")] = 0; }); tous.forEach(function (e) { if (e.classe && e.actif) { var k = _indeCleClasse_(e.classe, e.campus); classes[k] = (classes[k] || 0) + 1; } });
   var pr = PropertiesService.getScriptProperties();
-  return { success: true, actif: INDE_ACTIF, secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, cps: s.cps, resp: s.resp || "" }; }), auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, ents: ents, demarches: KO.dem, anneeRdv: RV.annee, histo: _indeLire_("HISTO").slice(-120).map(function (h) { return { d: _indeJour_(h[0]), m: _indeJson_(h[1], {}) }; }), creations: creations, placements: placements,
+  return { success: true, actif: INDE_ACTIF, secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, cps: s.cps, resp: s.resp || "" }; }), auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, refs: _indeJson_(pr.getProperty("INDE_REFS") || "", {}) || {}, communes: INDE_COMMUNES, etus: etus, ents: ents, demarches: KO.dem, anneeRdv: RV.annee, histo: _indeLire_("HISTO").slice(-120).map(function (h) { return { d: _indeJour_(h[0]), m: _indeJson_(h[1], {}) }; }), creations: creations, placements: placements,
     mvts: mvts.filter(function (m) { return m.date >= _indePlus_(auj, -90); }), lycees: lycees, releve: pr.getProperty("INDE_RELEVE") || "", bascule: pr.getProperty("INDE_BASCULE_PRE") || "", erreur: pr.getProperty("INDE_ERREUR") || "" };
 }
 
@@ -578,6 +578,7 @@ function _indePerim_(T, ref, su) {
   var montrer = T.cfg.ouvert.suppleants !== false;   // réglage « Suppléants » de la vue d'ensemble
   var qui = function (sup, resp) { return su ? (resp && nom[resp] ? [nom[resp]] : []) : (montrer && sup || []).map(function (r) { return nom[r] || r; }); };
   var E = T.etus.filter(function (e) { return su ? su.c.indexOf(_indeCleClasse_(e.classe, e.campus)) !== -1 : e.resp === ref; }); if (su) su.c.forEach(function (k) { cl[k] = 0; });
+  else Object.keys(T.cfg.classes).forEach(function (k) { if (T.cfg.classes[k] === ref && T.classes[k] !== undefined) cl[k] = 0; });   // classe confiée, encore sans étudiant
   E.forEach(function (e) { var k = _indeCleClasse_(e.classe, e.campus); cl[k] = (cl[k] || 0) + 1; });
   var Z = T.secteurs.filter(function (s) { return su ? su.s.indexOf(s.id) !== -1 : s.resp === ref; }), P = T.ents.filter(function (e) { return Z.some(function (s) { return s.id === e[4]; }); }), L = T.lycees.filter(function (l) { return su ? su.s.indexOf(l.sect) !== -1 : l.resp === ref; }), o = {};
   if (!su || su.c.length) {
@@ -741,9 +742,14 @@ function _indeRefPlan_(ss, cfg) {
   }
   return o;
 }
+// Classes sans étudiant dont le référent choisi n'est pas encore validé : [classe, référent validé, référent choisi]
+function _indeRefVides_(cfg, act) {
+  var R = _indeJson_(PropertiesService.getScriptProperties().getProperty("INDE_REFS") || "", {}) || {};
+  return Object.keys(cfg.classes).sort().filter(function (k) { return cfg.classes[k] && !act[k] && R[k] !== cfg.classes[k]; }).map(function (k) { return [k, R[k] || "", cfg.classes[k]]; });
+}
 function _indeRefApercu_(ss) {
-  var P = _indeRefPlan_(ss, _indeCfg_()), g = {}; P.ch.forEach(function (c) { var q = c.k + "§" + c.av + "§" + c.ap; g[q] = (g[q] || 0) + 1; });
-  return { success: true, n: P.ch.length, total: P.suivis, exc: P.exc, auj: _indeAuj_(), l: Object.keys(g).sort().map(function (q) { return q.split("§").concat(g[q]); }) };
+  var cfg = _indeCfg_(), P = _indeRefPlan_(ss, cfg), g = {}; P.ch.forEach(function (c) { var q = c.k + "§" + c.av + "§" + c.ap; g[q] = (g[q] || 0) + 1; });
+  return { success: true, n: P.ch.length, total: P.suivis, exc: P.exc, vides: _indeRefVides_(cfg, P.act), auj: _indeAuj_(), l: Object.keys(g).sort().map(function (q) { return q.split("§").concat(g[q]); }) };
 }
 // Journal par étudiant : une ligne par période. Toute modification du référent est relevée, même faite dans une fiche.
 function _indeRefJournal_(etus, date, origine) {
@@ -764,6 +770,7 @@ function _indeRefValider_(p, par, ss) {
   return _indeVerrou_(function () {
     var cfg = _indeCfg_(), P = _indeRefPlan_(ss, cfg), ws = getSheetSafe_(ss, "ETUDIANTS"), par2 = {}, nbK = {}; if (!Object.keys(cfg.classes).length) throw new Error("Aucune classe n'a de responsable.");
     _indeRefJournal_(_indeEtus_(ss, cfg), auj, "Modification dans le CRM");   // situation de départ, avant toute écriture
+    var vides = _indeRefVides_(cfg, P.act).length;
     P.ch.forEach(function (c) { (par2[c.ap] = par2[c.ap] || []).push("H" + c.l); nbK[c.k] = (nbK[c.k] || 0) + 1; });
     Object.keys(par2).forEach(function (r) { ws.getRangeList(par2[r]).setValue(r); }); SpreadsheetApp.flush();
     var V = {}; Object.keys(cfg.classes).forEach(function (k) { if (cfg.classes[k]) V[k] = cfg.classes[k]; });
@@ -782,7 +789,7 @@ function _indeRefValider_(p, par, ss) {
     P.ch.forEach(function (c) { try { _invalidateStudentDetailsCache_(c.id); } catch (e) {} }); try { bumpDataVersion_(); } catch (e) {}
     logAction_(par, "Administrateur", "Modification", "Étudiants — référents pédagogiques", "ETUDIANTS", "Affectations par classe validées à compter du " + _indeFr_(date) + " : " + P.ch.length + " étudiant(s) changent de référent, " + Object.keys(V).length + " classe(s)");
     _indeJournal_(par, "Référents validés", P.ch.length + " étudiant(s), à compter du " + _indeFr_(date));
-    return { n: P.ch.length, total: P.suivis };
+    return { n: P.ch.length, total: P.suivis, vides: vides };
   });
 }
 function _indeRefHisto_() {

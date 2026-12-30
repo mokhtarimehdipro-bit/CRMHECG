@@ -7738,7 +7738,7 @@ function handleGetClassesList_(ss) {
     let c = String(d[i][14] || "").trim(); // Colonne O (Index 14)
     if (c && !classes.includes(c)) classes.push(c);
   }
-  return createJsonResponse_({ success: true, data: classes.sort() });
+  return createJsonResponse_({ success: true, data: classes.sort(), referents: _indeJson_(PropertiesService.getScriptProperties().getProperty("INDE_REFS") || "", {}) || {} });
   });
 }
 

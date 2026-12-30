@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-5', date: '30/12/2026', titre: 'Objectifs : le potentiel de vos secteurs',
+    points: [
+      'Pour chaque secteur : les entreprises déjà dans la base HECG, celles que recense l’INSEE, la part référencée et ce qu’il reste à chercher.',
+      '« Voir la liste » ouvre les entreprises de vos codes postaux qui n’ont pas encore de fiche HECG.'],
+    guides: ['entreprises'] },
   { id: '2026-12-30-4', date: '30/12/2026', titre: 'Page Entreprises : toutes les entreprises des secteurs',
     points: [
       'Nouvel onglet « Toutes les entreprises des secteurs » : 57 428 établissements employeurs avec leur SIRET, leur adresse, leur code postal, leur ville, leur activité et leur effectif (source : INSEE).',

@@ -33,9 +33,9 @@
   // Fiches HECG existantes, par SIRET ou par nom et code postal
   function connues() { var o = {}; (allPartners || []).forEach(function (p) { var s = String(p.siret || '').replace(/\D/g, ''); if (s) o[s] = p.id; if (p.cp) o[norm(p.nom) + '|' + p.cp] = p.id; }); return o; }
   function filtrer() {
-    if (!D) return; var K = connues(), q = norm($('inQ').value).split(' ').filter(Boolean), sr = $('inQ').value.replace(/\s/g, ''), c = $('inCp').value.trim(), cv = norm(c), fam = (A.familles.find(function (x) { return x[0] === $('inFam').value; }) || [])[2], ef = $('inEf').value, b = $('inB').value;
+    if (!D) return; var K = connues(), q = norm($('inQ').value).split(' ').filter(Boolean), sr = $('inQ').value.replace(/\s/g, ''), c = $('inCp').value.trim(), lc = /^[\d\s,;]+$/.test(c) && /[,;\s]/.test(c) ? c.split(/[,;\s]+/).filter(Boolean) : null, cv = norm(c), fam = (A.familles.find(function (x) { return x[0] === $('inFam').value; }) || [])[2], ef = $('inEf').value, b = $('inB').value;
     if (/^\d{9,14}$/.test(sr)) q = [sr]; if (/^\d+$/.test(c)) cv = '';
-    V = D.filter(function (e) { e.id = K[e[0]] || K[norm(e[1]) + '|' + e.cp] || ''; return q.every(function (m) { return e.n.indexOf(m) !== -1; }) && (!c || (cv ? e.v.indexOf(cv) !== -1 : e.cp.indexOf(c) === 0)) && (!fam || fam.test(e[6])) && (!ef || e[7] >= ef) && (!b || (b === 'o') === !!e.id); });
+    V = D.filter(function (e) { e.id = K[e[0]] || K[norm(e[1]) + '|' + e.cp] || ''; return q.every(function (m) { return e.n.indexOf(m) !== -1; }) && (!c || (lc ? lc.indexOf(e.cp) !== -1 : cv ? e.v.indexOf(cv) !== -1 : e.cp.indexOf(c) === 0)) && (!fam || fam.test(e[6])) && (!ef || e[7] >= ef) && (!b || (b === 'o') === !!e.id); });
     nb = 100; dessiner();
   }
   function dessiner() {
@@ -75,5 +75,6 @@
   $('inL').addEventListener('change', function (ev) { var s = ev.target.dataset.s; if (!s) return; if (ev.target.checked) choix[s] = 1; else delete choix[s]; compter(); });
   $('inL').addEventListener('click', function (ev) { var b = ev.target.closest('[data-c]'); if (b) creer([b.dataset.c], b, true); });
   var avant = window.filterPartners; window.filterPartners = function () { avant.apply(this, arguments); suggerer(); };
+  var cps = (new URLSearchParams(location.search).get('cps') || '').match(/\d{5}/g); if (cps) { $('inCp').value = cps.join(', '); $('inB').value = 'n'; }   // lien « Voir la liste » d'un secteur
   onglet(location.hash === '#insee'); lire('annuaire/index.json?v=1').then(function (i) { idx = i; titres(); }).catch(function () {});
 })();

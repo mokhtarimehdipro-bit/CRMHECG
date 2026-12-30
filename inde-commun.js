@@ -10,6 +10,14 @@ let T=null,NOM={},SEC={};
 function msg(t,ok=true){const m=$('msg');m.textContent=t;m.style.background=ok?'#166534':'#b91c1c';m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',ok?3500:8000)}
 async function api(action,d){try{const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action},d))});const j=await r.json();if(j.sessionExpired){location.href='index.html'}return j}catch(e){return{success:false,message:'Connexion impossible. Réessayez.'}}}
 const nom=r=>NOM[r]||r||'Sans responsable',sec=i=>i&&SEC[i]?SEC[i].nom:'Hors secteurs';
+// ── Potentiel des secteurs : entreprises de la base HECG rapportées aux établissements employeurs recensés par l'INSEE (annuaire/potentiel.json) ──
+let POT=null;const potPret=fetch('annuaire/potentiel.json?v=1').then(r=>r.ok?r.json():null).then(j=>{POT=j&&j.cp}).catch(()=>{});
+const nf=n=>n.toLocaleString('fr-FR'),potDe=cps=>cps.reduce((a,c)=>{const x=POT[c]||[0,0];return[a[0]+x[0],a[1]+x[1]]},[0,0]);
+// L : [{ n: libellé, st: sous-titre, cps, ents, clic }], tot : libellé de la ligne d'ensemble
+function cartePot(L,titre,col,tot){
+  if(!POT||!L.length)return'';if(tot&&L.length>1)L=[{n:tot,cps:L.flatMap(x=>x.cps),ents:L.reduce((a,x)=>a+x.ents,0),t:1}].concat(L);
+  return'<div class="carte pot"><h3>'+esc(titre)+'</h3><p class="sous">Repère indicatif. Potentielles : établissements ouverts avec au moins un salarié, d’après l’INSEE. Prioritaires : 6 salariés et plus, ou cabinet comptable.</p><div class="def"><table class="t"><tr><th>'+col+'</th><th>Référencées HECG</th><th>Potentielles</th><th>Part référencée</th><th>Restent à chercher</th><th>Prioritaires</th><th></th></tr>'
+   +L.map(x=>{const p=potDe(x.cps),t=p[0]?Math.min(100,100*x.ents/p[0]):0,v=t&&t<.1?'< 0,1':String(+t.toFixed(t<10?1:0)).replace('.',',');return'<tr'+(x.t?' class="pt"':'')+'><td><b>'+esc(x.n)+'</b>'+(x.st?'<br><small class="gris">'+esc(x.st)+'</small>':'')+'</td><td>'+nf(x.ents)+'</td><td><b>'+nf(p[0])+'</b></td><td>'+(p[0]?'<div class="j"><i style="--p:'+t+'%;--c:#1A4E8A"></i><b>'+v+' %</b></div>':'—')+'</td><td>'+nf(Math.max(0,p[0]-x.ents))+'</td><td>'+nf(p[1])+'</td><td>'+(p[0]?'<a href="partenaires.html?cps='+x.cps.join(',')+'#insee">Voir la liste</a>':'')+'</td></tr>'}).join('')+'</table></div></div>'}
 function jauge(a,b){const p=pc(a,b);if(p===null)return'<span class="gris">—</span>';const c=p>=80?'#15803d':p>=50?'#d97706':'#dc2626';return'<div class="j"><i style="--p:'+Math.min(100,p)+'%;--c:'+c+'"></i><b>'+p+' %</b><small>'+a+'/'+b+'</small></div>'}
 const contacte=l=>l.s.etat&&l.s.etat!=='À contacter';
 // Tiroirs empilés : on revient au détail précédent sans perdre sa place

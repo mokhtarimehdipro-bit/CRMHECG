@@ -1339,8 +1339,10 @@ async function envoyerSaveEtu(finalCvUrl) {
     // Référent de la majorité des étudiants de la classe (affectations validées dans le pilotage), sinon règle d'origine
     var ca = (document.getElementById('formCampus') || {}).value === 'HECG_AIX', nb = {};
     try { fullData.forEach(function (e) { if (cl && e.classe === cl && (e.campus === 'HECG_AIX') === ca && e.refPerso && !/SORTI|REFUS/i.test(e.typo || '')) nb[e.refPerso] = (nb[e.refPerso] || 0) + 1; }); } catch (err) {}
-    var r = Object.keys(nb).sort(function (a, b) { return nb[b] - nb[a]; })[0] || refPourClasse(cl, (document.getElementById('formCampus') || {}).value);
-    if (r && [].some.call(sel.options, function (o) { return o.value === r; })) sel.value = r;
+    var poser = function (r) { if (r && [].some.call(sel.options, function (o) { return o.value === r; })) sel.value = r; };
+    var r = Object.keys(nb).sort(function (a, b) { return nb[b] - nb[a]; })[0]; poser(r || refPourClasse(cl, (document.getElementById('formCampus') || {}).value));
+    // Classe encore sans étudiant : référent validé dans le tableau de pilotage
+    if (!r && cl) { var tour = maj.tour = (maj.tour || 0) + 1; (maj.refs = maj.refs || apiPost({ action: 'getClassesList' }).then(function (x) { return x.referents || {}; })).then(function (R) { if (tour === maj.tour) poser(R[cl + '|' + (ca ? 'HECG_AIX' : 'HECG')]); }).catch(function () { maj.refs = null; }); } else maj.tour = (maj.tour || 0) + 1;
   }
   document.addEventListener('change', function (e) { if (e.target && /^(formClasse|formCampus)$/.test(e.target.id)) maj(); });
   document.addEventListener('input', function (e) { if (e.target && e.target.id === 'formNewClasse') maj(); });
