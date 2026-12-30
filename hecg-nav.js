@@ -7,6 +7,7 @@
   var ITEMS = [
     { href: 'dashboard.html',    label: 'Étudiants',    match: ['dashboard', 'dossier'], mod: 'etudiants' },
     { href: 'partenaires.html',  label: 'Entreprises',  match: ['partenaires', 'dossier_partenaire', 'prospects'], mod: 'entreprises' },
+    { href: 'lycees.html',       label: 'Lycées',       match: ['lycees'], id: 'navLycees', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
     { href: 'alertes.html',      label: 'Alertes',      match: ['alertes'], mod: 'alertes' },
     { href: 'offres.html',       label: 'Offres',       match: ['offres'], mod: 'offres' },
     { href: 'statistiques.html', label: 'Statistiques', match: ['statistiques'], mod: 'statistiques' },

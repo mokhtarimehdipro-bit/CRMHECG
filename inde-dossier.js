@@ -14,17 +14,17 @@
   function carnet() {
     var z = $('zoneSaisieNote'); if (!z || $('indeType')) return;
     var b = document.createElement('div'); b.className = 'flex flex-wrap gap-2 items-center px-2 pt-1';
-    b.innerHTML = '<select id="indeType" aria-label="Type de note" class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold bg-white"><option value="">Note simple</option><option value="📞 Rendez-vous de suivi">Rendez-vous de suivi</option><option value="🏢 Visite en entreprise">Visite en entreprise</option></select><input id="indeTypeDate" type="date" aria-label="Date" class="hidden border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">';
+    b.innerHTML = '<select id="indeType" aria-label="Type de note" class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold bg-white"><option value="">Note simple</option><option value="📞 Rendez-vous de suivi">Rendez-vous de suivi</option><option value="🏢 Visite en entreprise">Visite en entreprise</option></select><input id="indeTypeDate" type="date" aria-label="Date" class="hidden border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white"><span id="indeVisA" class="hidden text-xs text-slate-600">Pour être comptée, la visite doit aussi être « Honorée » dans Vie scolaire › Suivi des RDV.</span>';
     z.insertBefore(b, z.firstChild);
     var d = $('indeTypeDate'); d.max = auj(); d.value = auj();
-    $('indeType').onchange = function () { d.classList.toggle('hidden', !this.value); };
+    $('indeType').onchange = function () { d.classList.toggle('hidden', !this.value); $('indeVisA').classList.toggle('hidden', !/Visite/.test(this.value)); };
     var origine = window.addNote;
     window.addNote = function () {
       var t = $('indeType').value, n = $('noteTexte');
       if (!t) return origine.apply(this, arguments);
       if (!d.value || d.value > auj()) { alert('Indiquez la date du rendez-vous (aujourd’hui au plus tard).'); return; }
       n.value = t + ' du ' + fr(d.value) + (n.value.trim() ? ' — ' + n.value.trim() : '');
-      $('indeType').value = ''; d.classList.add('hidden');
+      $('indeType').value = ''; d.classList.add('hidden'); $('indeVisA').classList.add('hidden');
       return origine.apply(this, arguments);
     };
   }
@@ -41,15 +41,16 @@
     var ok = function (v, t) { return '<span class="inline-block px-2 py-1 rounded-lg text-xs font-bold ' + (v ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600') + '">' + (v ? '✓ ' : '') + t + '</span>'; };
     var cv = function (v, t) { return '<span class="font-bold ' + (v ? 'text-green-700' : 'text-red-700') + '">' + t + ' : ' + (v ? 'présent' : 'manquant') + '</span>'; };
     $('indeCarte').innerHTML = '<div class="flex flex-wrap justify-between items-center gap-3 mb-4 border-b pb-3"><h3 class="text-xl font-black text-gray-800">Admission et suivi</h3><span class="text-xs font-bold bg-orange-100 text-orange-800 px-2 py-1 rounded-lg">Bêta — visible par vous seul</span></div>'
-      + '<div class="flex flex-wrap gap-2 mb-5">' + ok(f.length, 'Questionnaire passé') + ok(s.note !== undefined && s.note !== '', 'Corrigé et noté') + ok(s.fiche && s.fiche.etat === 'faite', 'Fiche de positionnement') + ok(s.entretien, 'Entretien physique') + '</div>'
+      + '<div class="flex flex-wrap gap-2 mb-5">' + ok(f.length, 'Questionnaire passé') + ok(s.note !== undefined && s.note !== '', 'Corrigé et noté') + ok(s.fiche && s.fiche.etat === 'faite', 'Fiche de positionnement') + ok(s.entretien, 'Rendez-vous physique') + '</div>'
       + '<div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div><p ' + L + '>Questionnaire d’admission</p>'
       + (f.map(function (x, i) { return '<div class="flex items-center justify-between gap-2 border-b border-slate-100 py-2 text-sm"><button type="button" data-ouvrir="' + i + '" class="text-left font-bold text-[#1A4E8A] hover:underline break-all">' + esc(x.nom) + '</button><span class="flex items-center gap-2 shrink-0 text-xs text-slate-500">' + fr(x.le) + '<button type="button" data-suppr="' + i + '" class="text-red-700 font-bold">Retirer</button></span></div>'; }).join('') || '<p class="text-sm text-slate-500 py-2">Aucun fichier déposé.</p>')
       + '<label class="inline-block mt-3 px-4 py-2 rounded-lg border border-[#1A4E8A] text-[#1A4E8A] text-sm font-bold cursor-pointer hover:bg-blue-50"><span id="indeUpT">Ajouter des fichiers</span><input id="indeUp" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" class="hidden"></label>'
       + '<div class="grid grid-cols-2 gap-3 mt-5"><div><label ' + L + ' for="indeNote">Note obtenue</label><input id="indeNote" inputmode="decimal" ' + I + ' value="' + esc(s.note === undefined ? '' : String(s.note).replace('.', ',')) + '"></div><div><label ' + L + ' for="indeSur">Sur</label><input id="indeSur" type="number" min="1" ' + I + ' value="' + esc(s.sur || D.noteSur) + '"></div></div>'
       + (s.notePar && s.note !== '' ? '<p class="text-xs text-slate-500 mt-1">Saisie par ' + esc(s.notePar) + ' le ' + fr(s.noteLe) + '</p>' : '') + '</div>'
-      + '<div><div class="grid grid-cols-2 gap-3"><div><label ' + L + ' for="indeEnt">Entretien physique réalisé le</label><input id="indeEnt" type="date" max="' + auj() + '" ' + I + ' value="' + esc(s.entretien || '') + '"></div><div><label ' + L + ' for="indeEntPar">Réalisé par</label><select id="indeEntPar" ' + I + '><option value="">Moi</option>' + D.equipe.map(function (m) { return '<option' + (m.nom === s.entretienPar ? ' selected' : '') + '>' + esc(m.nom) + '</option>'; }).join('') + '</select></div></div>'
+      + '<div><div class="grid grid-cols-2 gap-3"><div><label ' + L + ' for="indeEnt">Rendez-vous physique réalisé le</label><input id="indeEnt" type="date" max="' + auj() + '" ' + I + ' value="' + esc(s.entretien || '') + '"></div><div><label ' + L + ' for="indeEntPar">Réalisé par</label><select id="indeEntPar" ' + I + '><option value="">Moi</option>' + D.equipe.map(function (m) { return '<option' + (m.nom === s.entretienPar ? ' selected' : '') + '>' + esc(m.nom) + '</option>'; }).join('') + '</select></div></div>'
       + '<label ' + L + ' style="margin-top:14px" for="indeFiche">Fiche de positionnement' + (/^https:/.test(D.ficheUrl) ? ' — <a class="text-[#1A4E8A] underline" target="_blank" href="' + esc(D.ficheUrl) + '">ouvrir</a>' : '') + '</label><select id="indeFiche" ' + I + '><option value="">Selon le réglage général</option><option value="faite"' + (s.fiche && s.fiche.etat === 'faite' ? ' selected' : '') + '>Faite et validée</option><option value="afaire"' + (s.fiche && s.fiche.etat === 'afaire' ? ' selected' : '') + '>À faire</option></select>'
       + '<label ' + L + ' style="margin-top:14px" for="indeResp">Responsable</label><select id="indeResp" ' + I + '><option value="">Selon la classe (' + esc(noms[D.respAuto] || D.respAuto || 'aucun') + ')</option>' + D.equipe.map(function (m) { return '<option value="' + esc(m.ref) + '"' + (m.ref === s.resp ? ' selected' : '') + '>' + esc(m.nom) + '</option>'; }).join('') + '</select>'
+      + '<label ' + L + ' style="margin-top:14px" for="indePres">Présentation du CRM faite le</label><input id="indePres" type="date" max="' + auj() + '" ' + I + ' value="' + esc(s.presCrm || '') + '">'
       + '<p class="text-sm mt-4">CV ' + cv(D.cvCrm, 'CRM') + ' · ' + cv(D.cvSite, 'CVthèque') + (D.cvVieux ? ' (à actualiser)' : '') + '</p>'
       + '<label class="flex items-center gap-2 text-sm mt-4"><input id="indeDisp" type="checkbox"' + (s.dispense ? ' checked' : '') + '> Ne pas compter cet étudiant dans le pilotage</label><input id="indeMotif" aria-label="Motif" placeholder="Motif" ' + I + ' style="margin-top:8px;' + (s.dispense ? '' : 'display:none') + '" value="' + esc(s.motifDispense || '') + '"></div></div>'
       + '<div class="flex items-center gap-4 mt-6"><button type="button" id="indeSave" class="bg-[#1A4E8A] text-white px-6 py-2 rounded-xl font-black text-sm">Enregistrer</button><span id="indeMsg" role="status" class="text-sm font-bold"></span></div>';
@@ -59,11 +60,11 @@
   }
   function dire(t, ok) { var m = $('indeMsg'); if (m) { m.textContent = t; m.style.color = ok ? '#166534' : '#b91c1c'; } }
   // Garde les saisies non enregistrées quand la carte est redessinée après un dépôt de fichier
-  function champs() { var o = {}; ['indeNote', 'indeSur', 'indeEnt', 'indeEntPar', 'indeFiche', 'indeResp', 'indeMotif'].forEach(function (k) { o[k] = $(k).value; }); o.d = $('indeDisp').checked; return o; }
+  function champs() { var o = {}; ['indeNote', 'indeSur', 'indeEnt', 'indeEntPar', 'indeFiche', 'indeResp', 'indePres', 'indeMotif'].forEach(function (k) { o[k] = $(k).value; }); o.d = $('indeDisp').checked; return o; }
   function remettre(o) { Object.keys(o).forEach(function (k) { if (k !== 'd') $(k).value = o[k]; }); $('indeDisp').checked = o.d; $('indeMotif').style.display = o.d ? '' : 'none'; }
   function sauver() {
     var b = $('indeSave'); b.disabled = true; dire('Enregistrement…', true);
-    api('inde', { op: 'dossierSauver', donnees: JSON.stringify({ note: $('indeNote').value.trim(), sur: $('indeSur').value, entretien: $('indeEnt').value, entretienPar: $('indeEntPar').value, fiche: $('indeFiche').value, resp: $('indeResp').value, dispense: $('indeDisp').checked, motifDispense: $('indeMotif').value }) })
+    api('inde', { op: 'dossierSauver', donnees: JSON.stringify({ note: $('indeNote').value.trim(), sur: $('indeSur').value, entretien: $('indeEnt').value, entretienPar: $('indeEntPar').value, fiche: $('indeFiche').value, resp: $('indeResp').value, presCrm: $('indePres').value, dispense: $('indeDisp').checked, motifDispense: $('indeMotif').value }) })
       .then(function (r) { b.disabled = false; if (!r.success) return dire(r.message, false); D.s = r.s; rendre(); dire('Enregistré.', true); });
   }
   function deposer() {

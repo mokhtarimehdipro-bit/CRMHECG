@@ -19,6 +19,7 @@ var INDE_FEUILLES = {
   MOUVEMENTS: ["Date", "ID étudiant", "Étudiant", "Classe", "Type", "Avant", "Après", "ID entreprise", "Responsable", "Mail"],
   CREATIONS: ["ID contact", "ID entreprise", "Nouvelle entreprise", "Date", "Réf auteur", "Auteur"],
   LYCEES: ["UAI", "Fiche", "Suivi", "Mis à jour le", "Par"],
+  HISTO: ["Date", "Mesures"],
   JOURNAL: ["Date", "Par", "Opération", "Détail"]
 };
 var INDE_COMMUNES = {"13080":"Aix-en-Provence","13090":"Aix-en-Provence","13100":"Aix-en-Provence, Le Tholonet, Saint-Marc-Jaumegarde, Beaurecueil, Saint-Antonin-sur-Bayon","13103":"Saint-Étienne-du-Grès, Mas-Blanc-des-Alpilles","13104":"Arles","13105":"Mimet","13109":"Simiane-Collongue","13110":"Port-de-Bouc","13111":"Coudoux","13112":"La Destrousse","13113":"Lamanon","13114":"Puyloubier","13115":"Saint-Paul-lès-Durance","13116":"Vernègues","13117":"Martigues","13118":"Istres","13119":"Saint-Savournin","13120":"Gardanne","13121":"Aurons","13122":"Ventabren","13123":"Arles","13124":"Peypin","13126":"Vauvenargues","13127":"Vitrolles","13129":"Arles","13130":"Berre-l'Étang","13140":"Miramas","13150":"Tarascon, Boulbon, Saint-Pierre-de-Mézoargues","13160":"Châteaurenard","13170":"Les Pennes-Mirabeau","13180":"Gignac-la-Nerthe","13190":"Allauch","13200":"Arles","13210":"Saint-Rémy-de-Provence","13220":"Châteauneuf-les-Martigues","13230":"Port-Saint-Louis-du-Rhône","13240":"Septèmes-les-Vallons","13250":"Saint-Chamas, Cornillon-Confoux","13260":"Cassis","13270":"Fos-sur-Mer","13280":"Arles","13290":"Aix-en-Provence","13300":"Salon-de-Provence","13310":"Saint-Martin-de-Crau","13320":"Bouc-Bel-Air","13330":"Pélissanne, La Barben","13340":"Rognac","13350":"Charleval","13360":"Roquevaire","13370":"Mallemort","13380":"Plan-de-Cuques","13390":"Auriol","13400":"Aubagne","13410":"Lambesc","13420":"Gémenos","13430":"Eyguières","13440":"Cabannes","13450":"Grans","13460":"Saintes-Maries-de-la-Mer","13470":"Carnoux-en-Provence","13480":"Cabriès","13490":"Jouques","13500":"Martigues","13510":"Éguilles","13520":"Maussane-les-Alpilles, Paradou, Les Baux-de-Provence","13530":"Trets","13540":"Aix-en-Provence","13550":"Noves","13560":"Sénas","13570":"Barbentane","13580":"La Fare-les-Oliviers","13590":"Meyreuil","13600":"La Ciotat, Ceyreste","13610":"Le Puy-Sainte-Réparade, Saint-Estève-Janson","13620":"Carry-le-Rouet","13630":"Eyragues","13640":"La Roque-d'Anthéron","13650":"Meyrargues","13660":"Orgon","13670":"Saint-Andiol, Verquières","13680":"Lançon-Provence","13690":"Graveson","13700":"Marignane","13710":"Fuveau","13720":"La Bouilladisse, Belcodène","13730":"Saint-Victoret","13740":"Le Rove","13750":"Plan-d'Orgon","13760":"Saint-Cannat","13770":"Venelles","13780":"Cuges-les-Pins","13790":"Rousset, Peynier, Châteauneuf-le-Rouge","13800":"Istres","13810":"Eygalières","13820":"Ensuès-la-Redonne","13821":"La Penne-sur-Huveaune","13830":"Roquefort-la-Bédoule","13840":"Rognes","13850":"Gréasque","13860":"Peyrolles-en-Provence","13870":"Rognonas","13880":"Velaux","13890":"Mouriès","13910":"Maillane","13920":"Saint-Mitre-les-Remparts","13930":"Aureille","13940":"Mollégès","13950":"Cadolive","13960":"Sausset-les-Pins","13980":"Alleins","13990":"Fontvieille","84120":"Pertuis, Mirabeau, Beaumont-de-Pertuis","84160":"Cadenet","84240":"La Tour-d'Aigues, La Bastide-des-Jourdans, Grambois, Ansouis","84360":"Lauris","84530":"Villelaure"};
@@ -87,12 +88,12 @@ function _indeDefaut_() {
   sect.push({ id: "AIXN", nom: "Aix Nord", resp: "", cps: ["13770", "13650", "13860", "13610", "13840", "13490", "13115", "13760", "13410", "13640", "84120", "84240", "84530", "84160"] });
   sect.push({ id: "OUEST", nom: "Salon – Istres – Arles", resp: "", cps: INDE_OUEST.slice() });
   return {
-    debut: "2027-01-04", visitesDepuis: "2026-09-01", delaiSuivi: 30, noteSur: 20, ficheMode: "validee", prospects: false,
+    debut: "2027-01-04", delaiSuivi: 30, noteSur: 20, ficheMode: "validee",
     statutsSans: ["En recherche", "Non su", ""],
     membres: [], classes: {}, secteurs: sect, zoneOuest: true,
     mails: {
       membre: { actif: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
-        blocs: { admission: true, suivi: true, visites: true, entreprises: true, lycees: true } },
+        blocs: { admission: true, suivi: true, visites: true, ateliers: true, entreprises: true, lycees: true } },
       cv: { actif: true, freq: "hebdo", jour: 2, heure: 8, objet: "CV manquants de vos étudiants", intro: "Il manque les CV des étudiants sans alternance ci-dessous. Merci de les récupérer et de les ajouter." },
       alternance: { actif: true, objetGain: "Bonne nouvelle : {etudiant} a une alternance", objetPerte: "{etudiant} n'a plus d'alternance" },
       rapport: { actif: true, freq: "hebdo", jour: 1, heure: 8 }
@@ -108,6 +109,7 @@ function _indeCfg_() {
   }
   Object.keys(def).forEach(function (k) { if (c[k] === undefined) c[k] = def[k]; });
   Object.keys(def.mails).forEach(function (k) { var m = c.mails[k] = c.mails[k] || {}; Object.keys(def.mails[k]).forEach(function (q) { if (m[q] === undefined) m[q] = def.mails[k][q]; }); });
+  if (c.mails.membre.blocs.ateliers === undefined) c.mails.membre.blocs.ateliers = true;
   return c;
 }
 function _indeSauverCfg_(c, par) {
@@ -160,10 +162,10 @@ function _indeEtus_(ss, cfg) {
   var d = getSheetSafe_(ss, "ETUDIANTS").getDataRange().getValues(), H = d[0].map(function (h) { return _indeN_(h); });
   var cC = H.indexOf("date creation"), out = [];
   for (var i = 1; i < d.length; i++) {
-    var r = d[i], id = String(r[0] || "").trim(); if (!id) continue;
-    var typo = _indeN_(r[20]), sorti = /sorti|refus|alumni/.test(typo) || !!String(r[18] || "").trim(), statut = String(r[13] || "").trim();
+    var r = d[i], id = String(r[0] || "").trim(); if (!id || id.toUpperCase() === "ETU000X") continue;
+    var typo = _indeN_(r[20]).replace(/ /g, ""), statut = String(r[13] || "").trim();
     out.push({ id: id, nom: String(r[2] || "").trim(), prenom: String(r[3] || "").trim(), classe: String(r[14] || "").trim(), campus: String(r[22] || "").trim() || "HECG",
-      typo: String(r[20] || "").trim(), actif: !sorti && /inscrit/.test(typo), prospect: !sorti && typo === "prospect",
+      typo: String(r[20] || "").trim(), actif: typo === "inscrit" || typo === "preinscrit", pre: typo === "preinscrit", cvAt: _indeN_(r[15]) === "oui", liAt: _indeN_(r[16]) === "oui",
       statut: statut, sit: _indeSituation_(statut, cfg), idEnt: String(r[11] || "").trim(), ent: String(r[21] || "").trim(), ref: String(r[7] || "").trim(),
       crea: cC >= 0 ? _indeJour_(r[cC]) : "", cvCrm: /^http/i.test(String(r[6] || "").trim()), cvSite: /^oui|actualiser/.test(_indeN_(r[24])), cvVieux: /actualiser/.test(_indeN_(r[24])) });
   }
@@ -184,27 +186,40 @@ function _indeEnts_(ss) {
   });
   return { ents: ents, conts: conts };
 }
-// Dernier échange de l'équipe et dernière visite en entreprise, par étudiant (carnet + module RDV)
-function _indeCarnet_(ss, eq, depuis) {
-  var d = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues(), o = {};
-  function g(id) { return o[id] || (o[id] = { ech: "", par: "", nb: 0, vis: "", visPar: "", nbVis: 0 }); }
+// Dernier échange de l'équipe par étudiant (carnet de route)
+function _indeCarnet_(ss, eq) {
+  var d = getSheetSafe_(ss, "Carnet_route").getDataRange().getValues(), o = {}, auj = _indeAuj_();
   for (var i = 1; i < d.length; i++) {
-    var id = String(d[i][0] || "").trim(); if (!id) continue;
-    var ref = eq.ref(d[i][1]); if (!ref) continue;   // seules les notes d'un membre de l'équipe comptent (ni étudiant, ni automate)
-    var j = _indeJour_(d[i][2]), x = g(id), m = String(d[i][3] || "").match(/^🏢 Visite en entreprise du (\d{2}\/\d{2}\/\d{4})/);
+    var id = String(d[i][0] || "").trim(), ref = id ? eq.ref(d[i][1]) : ""; if (!ref) continue;   // seules les notes d'un membre de l'équipe comptent (ni étudiant, ni automate)
+    var j = _indeJour_(d[i][2]), x = o[id] || (o[id] = { ech: "", par: "", visC: "" }), m = String(d[i][3] || "").match(/^🏢 Visite en entreprise du (\d{2}\/\d{2}\/\d{4})/);
     if (j > x.ech) { x.ech = j; x.par = ref; }
-    if (j >= depuis) x.nb++;
-    if (m) { var v = _indeJour_(m[1]); if (v >= depuis && v <= _indeAuj_()) x.nbVis++; if (v > x.vis && v <= _indeAuj_()) { x.vis = v; x.visPar = ref; } }
+    if (m) { var v = _indeJour_(m[1]); if (v > x.visC && v <= auj) x.visC = v; }
   }
-  var wr = ss.getSheetByName("RDV_VISITES");
-  if (wr && wr.getLastRow() > 1) wr.getDataRange().getValues().slice(1).forEach(function (r) {
-    if (String(r[12]) !== "Honoré" || String(r[19] || "").trim()) return;
-    var j = _indeJour_(r[11]) || _indeJour_(r[10]), x = g(String(r[2] || "").trim());
-    if (!j) return;
-    if (j >= depuis) x.nbVis++;
-    if (j > x.vis) { x.vis = j; x.visPar = eq.ref(r[8]) || String(r[8] || ""); }
-  });
   return o;
+}
+// Visites : LECTURE SEULE de l'onglet « Suivi des RDV » de Vie scolaire (vs_suivi.gs), avec ses règles :
+// alternant = _vsuAlternant_, visité = au moins un RDV « Honoré » dans l'année scolaire, responsable = RDV_REFERENTS.
+function _indeVisites_(ss, eq) {
+  var an = _ckAnneeCourante_(), refs = _rdvReferents_(ss, an), o = {}, auj = _indeAuj_();
+  Object.keys(refs).forEach(function (id) { if (refs[id].nom || refs[id].email) o[id] = { ref: eq.ref(refs[id].email) || eq.ref(refs[id].nom), nom: refs[id].nom, vis: "", plan: "", l: [] }; });
+  _rdvLire_(ss).forEach(function (v) {
+    if (v.annee !== an) return;
+    var x = o[v.etuId] || (o[v.etuId] = { ref: "", nom: "", vis: "", plan: "", l: [] }), j = v.date || v.datePris;
+    x.l.push({ d: j, s: v.statut, v: v.visiteur, e: v.entreprise, c: v.commentaire });
+    if (v.statut === "Honoré") { x.ok = 1; if (j > x.vis) { x.vis = j; x.par = v.visiteur; } }
+    else if ((v.statut === "Planifié" || v.statut === "Reporté") && j >= auj && (!x.plan || j < x.plan)) x.plan = j;
+  });
+  return { annee: an, o: o };
+}
+// Démarches typées du carnet d'échange des entreprises
+function _indeDemarches_(ss, eq, debut) {
+  var ws = ss.getSheetByName("SUIVI_PARTENARIAT") || ss.getSheetByName("Suivi_partenariat"), out = []; if (!ws || ws.getLastRow() < 2) return out;
+  ws.getDataRange().getValues().slice(1).forEach(function (r) {
+    var m = String(r[3] || "").match(/^.{0,4}Démarche (physique|mail|téléphone) du (\d{2}\/\d{2}\/\d{4})(?: — ([\s\S]*))?/); if (!m) return;
+    var j = _indeJour_(m[2]); if (j < debut) return;
+    out.push({ ent: String(r[0] || "").trim().toUpperCase(), d: j, c: m[1] === "téléphone" ? "tel" : m[1], ref: eq.ref(r[1]), a: String(r[1] || ""), t: String(m[3] || "").slice(0, 200) });
+  });
+  return out;
 }
 function _indeFiches_(ss) {
   var o = {}, w1 = ss.getSheetByName("FICHES_POSITIONNEMENT"), w2 = ss.getSheetByName("FP2_ETUDIANTS");
@@ -214,25 +229,49 @@ function _indeFiches_(ss) {
 }
 function _indeSuivis_() { var o = {}; _indeLire_("SUIVI").forEach(function (r) { o[String(r[0])] = _indeJson_(r[1], {}); }); return o; }
 
+function _indeLycees_(cfg, sect) {
+  return _indeLire_("LYCEES").map(function (r) {
+    var f = _indeJson_(r[1], {}), s = _indeJson_(r[2], {}), sc = sect(f.cpGeo || f.cp, f.ville);
+    f.uai = String(r[0]); f.s = s; f.sect = sc ? sc.id : ""; f.resp = s.resp || (sc ? sc.resp : "") || "";
+    return f;
+  });
+}
+function _indePageLycees_(ss) {   // page « Lycées » : mêmes fiches que le tableau de pilotage
+  var cfg = _indeCfg_(), eq = _indeEquipe_(ss);
+  return { success: true, actif: INDE_ACTIF, auj: _indeAuj_(), lycees: _indeLycees_(cfg, _indeSecteurs_(cfg)), equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), secteurs: cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp }; }) };
+}
+// Fiche détaillée ouverte depuis le tableau : carnet d'échange + RDV
+function _indeNotes_(ss, type, id) {
+  var k = String(id).trim().toUpperCase(), ent = type === "ent", ws = ent ? (ss.getSheetByName("SUIVI_PARTENARIAT") || ss.getSheetByName("Suivi_partenariat")) : getSheetSafe_(ss, "Carnet_route");
+  var l = !ws || ws.getLastRow() < 2 ? [] : ws.getDataRange().getValues().slice(1).filter(function (r) { return String(r[0]).trim().toUpperCase() === k; }).map(function (r) { return { d: _indeJour_(r[2]), a: String(r[1] || ""), t: String(r[3] || "") }; });
+  var o = { success: true, notes: l.reverse().slice(0, 60) };
+  if (ent) o.contacts = _indeEnts_(ss).conts.filter(function (c) { return c.ent === k; }).map(function (c) { return { nom: c.nom, mail: c.mail, crea: c.crea }; });
+  else { var v = _indeVisites_(ss, _indeEquipe_(ss)).o[String(id).trim()]; o.rdv = v ? v.l : []; o.fichiers = (_indeSuivis_()[String(id).trim()] || {}).fichiers || []; }
+  return o;
+}
+
 // ── Calcul du tableau ───────────────────────────────────────────────────────
 function _indeResp_(e, s, cfg) { return (s && s.resp) || cfg.classes[_indeCleClasse_(e.classe, e.campus)] || e.ref || ""; }
 function _indeTableau_(ss) {
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss), auj = _indeAuj_(), sect = _indeSecteurs_(cfg), suivis = _indeSuivis_(), fiches = _indeFiches_(ss);
-  var carnet = _indeCarnet_(ss, eq, cfg.visitesDepuis), P = _indeEnts_(ss), tous = _indeEtus_(ss, cfg), etat = {}, limite = _indePlus_(auj, -cfg.delaiSuivi);
+  var carnet = _indeCarnet_(ss, eq), RV = _indeVisites_(ss, eq), P = _indeEnts_(ss), tous = _indeEtus_(ss, cfg), etat = {}, limite = _indePlus_(auj, -cfg.delaiSuivi);
   _indeLire_("ETAT").forEach(function (r) { etat[String(r[0])] = r; });
 
-  var etus = tous.filter(function (e) { return e.actif || (cfg.prospects && e.prospect); }).map(function (e) {
-    var s = suivis[e.id] || {}, c = carnet[e.id] || {}, t = etat[e.id], entree = t ? _indeJour_(t[5]) : "", E = P.ents[e.idEnt.toUpperCase()], sc = E ? sect(E.cp, E.ville) : null;
+  var etus = tous.filter(function (e) { return e.actif; }).map(function (e) {
+    var s = suivis[e.id] || {}, c = carnet[e.id] || {}, t = etat[e.id], E = P.ents[e.idEnt.toUpperCase()], sc = E ? sect(E.cp, E.ville) : null;
+    var rv = RV.o[e.id] || {}, resp = _indeResp_(e, s, cfg), alterne = _vsuAlternant_({ statut: e.statut, idEnt: e.idEnt });
     var fiche = s.fiche && s.fiche.etat ? s.fiche.etat === "faite" : cfg.ficheMode === "auto" && !!fiches[e.id];
     var depuis = t ? _indeJour_(t[6]) : "", sansDepuis = depuis || e.crea;   // inconnu = plus ancien que le module
     var suiviOk = !!c.ech && c.ech >= limite;
-    return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, campus: e.campus, typo: e.typo, statut: e.statut, sit: e.sit, resp: _indeResp_(e, s, cfg), refCrm: e.ref,
-      ent: E ? E.nom : e.ent, idEnt: E ? E.id : "", sect: sc ? sc.id : "", crea: e.crea, nouveau: !s.dispense && ((e.crea && e.crea >= cfg.debut) || (entree && entree >= cfg.debut)) ? 1 : 0,
+    return { id: e.id, nom: e.nom, prenom: e.prenom, classe: e.classe, campus: e.campus, typo: e.typo, statut: e.statut, sit: e.sit, resp: resp, refCrm: e.ref,
+      ent: E ? E.nom : e.ent, idEnt: E ? E.id : "", sect: sc ? sc.id : "", crea: e.crea, pre: e.pre ? 1 : 0, adm: e.pre && !s.dispense ? 1 : 0,
       dispense: s.dispense ? (s.motifDispense || "Sans motif") : "",
       q: (s.fichiers || []).length, note: s.note === undefined || s.note === "" ? "" : +s.note, sur: s.sur || cfg.noteSur, entr: s.entretien || "", entrPar: s.entretienPar || "",
-      fiche: fiche ? 1 : 0, ficheUrl: fiches[e.id] || "", ech: c.ech || "", echPar: c.par || "", nbEch: c.nb || 0, vis: c.vis && c.vis >= cfg.visitesDepuis ? c.vis : "", visPar: c.visPar || "", nbVis: c.nbVis || 0,
+      fiche: fiche ? 1 : 0, ficheUrl: fiches[e.id] || "", ech: c.ech || "", echPar: c.par || "",
+      aVis: alterne ? 1 : 0, visOk: rv.ok ? 1 : 0, vis: rv.vis || "", visPar: rv.par || "", visPlan: rv.plan || "", visC: !rv.ok && c.visC ? c.visC : "", rv: rv.ref || (rv.nom ? "" : resp), rvNom: rv.nom || "", rvAuto: rv.nom || rv.ref ? 0 : 1,
+      cvAt: e.cvAt ? 1 : 0, liAt: e.liAt ? 1 : 0, crmAt: s.presCrm || "", contra: (e.sit === "sans" && e.idEnt) || (e.sit === "alt" && !e.idEnt && !e.ent) ? 1 : 0,
       sansDepuis: e.sit === "sans" ? sansDepuis : "", suiviOk: suiviOk ? 1 : 0, alerteSuivi: e.sit === "sans" && !s.dispense && !suiviOk && (!sansDepuis || sansDepuis <= limite) ? 1 : 0,
-      cvDu: !s.dispense && !e.prospect && (e.sit === "sans" || (e.sit === "alt" && /^\s*HECG\s*$/i.test((E || {}).nom || e.ent))) ? 1 : 0, cvCrm: e.cvCrm ? 1 : 0, cvSite: e.cvSite ? 1 : 0, cvVieux: e.cvVieux ? 1 : 0 };
+      cvDu: !s.dispense && (e.sit === "sans" || (e.sit === "alt" && /^\s*HECG\s*$/i.test((E || {}).nom || e.ent))) ? 1 : 0, cvCrm: e.cvCrm ? 1 : 0, cvSite: e.cvSite ? 1 : 0, cvVieux: e.cvVieux ? 1 : 0 };
   });
 
   // Entreprises et contacts ajoutés depuis le début du suivi
@@ -264,14 +303,11 @@ function _indeTableau_(ss) {
     return { id: e.id, etu: (e.prenom + " " + e.nom).trim(), classe: e.classe, ent: e.ent, idEnt: e.idEnt, sect: e.sect, ref: c.ref, hors: c.hors ? 1 : 0, date: gain[e.id + "|" + e.idEnt.toUpperCase()] || "", creee: c.date };
   });
 
-  var lycees = _indeLire_("LYCEES").map(function (r) {
-    var f = _indeJson_(r[1], {}), s = _indeJson_(r[2], {}), sc = sect(f.cpGeo || f.cp, f.ville);
-    f.uai = String(r[0]); f.s = s; f.sect = sc ? sc.id : ""; f.resp = s.resp || (sc ? sc.resp : "") || "";
-    return f;
-  });
+  var ents = Object.keys(P.ents).map(function (k) { var E = P.ents[k], sc = sect(E.cp, E.ville); return [E.id, E.nom, E.cp, E.ville, sc ? sc.id : "", E.siret ? 1 : 0]; });
+  var lycees = _indeLycees_(cfg, sect);
   var classes = {}; tous.forEach(function (e) { if (e.classe && e.actif) { var k = _indeCleClasse_(e.classe, e.campus); classes[k] = (classes[k] || 0) + 1; } });
   var pr = PropertiesService.getScriptProperties();
-  return { success: true, actif: INDE_ACTIF, auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, creations: creations, placements: placements,
+  return { success: true, actif: INDE_ACTIF, auj: auj, cfg: cfg, equipe: eq.liste, classes: classes, communes: INDE_COMMUNES, etus: etus, ents: ents, demarches: _indeDemarches_(ss, eq, cfg.debut), anneeRdv: RV.annee, histo: _indeLire_("HISTO").slice(-120).map(function (h) { return { d: _indeJour_(h[0]), m: _indeJson_(h[1], {}) }; }), creations: creations, placements: placements,
     mvts: mvts.filter(function (m) { return m.date >= _indePlus_(auj, -90); }), lycees: lycees, releve: pr.getProperty("INDE_RELEVE") || "", bascule: pr.getProperty("INDE_BASCULE_PRE") || "", erreur: pr.getProperty("INDE_ERREUR") || "" };
 }
 
@@ -284,9 +320,17 @@ function _indeAuto_() {
   try {
     _indeReleve_(SpreadsheetApp.openById(INDE_CRM));
     if (!pr.getProperty("INDE_LYC_IMPORT")) { _indeImportLycees_("Import initial"); }
+    _indeHisto_(SpreadsheetApp.openById(INDE_CRM));
     _indeMailsAuto_(SpreadsheetApp.openById(INDE_CRM));
     pr.deleteProperty("INDE_ERREUR");
   } catch (e) { pr.setProperty("INDE_ERREUR", _indeAuj_() + " : " + String(e).slice(0, 300)); throw e; }
+}
+// Une photo par jour des avancements, pour afficher leur évolution
+function _indeHisto_(ss) {
+  var auj = _indeAuj_(), pr = PropertiesService.getScriptProperties(); if (pr.getProperty("INDE_HISTO_JOUR") === auj) return;
+  var T = _indeTableau_(ss), m = {}, refs = { "": 1 }; T.etus.forEach(function (e) { if (e.resp) refs[e.resp] = 1; if (e.rv) refs[e.rv] = 1; });
+  Object.keys(refs).forEach(function (k) { var B = _indeBilan_(T, k); m[k] = { a: [B.admis, B.nouveaux.length], v: [B.visites, B.aVisiter.length], w: [B.formes, B.sans.length] }; });
+  _indePoser_("HISTO", auj, [auj, JSON.stringify(m)]); pr.setProperty("INDE_HISTO_JOUR", auj);
 }
 function _indeReleve_(ss) {
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss), auj = _indeAuj_(), etus = _indeEtus_(ss, cfg), d = _indeLire_("ETAT"), av = {}, premier = !d.length, mv = [], change = premier, suivis = _indeSuivis_();
@@ -386,18 +430,21 @@ function _indeLigne_(lib, a, b) {
 }
 function _indeNoms_(l) { return l.map(function (e) { return _indeH_((e.prenom + " " + e.nom).trim()) + (e.classe ? " (" + _indeH_(e.classe) + ")" : ""); }).join(", "); }
 function _indeLundi_(iso) { var d = new Date(iso + "T12:00:00Z"), j = (d.getUTCDay() + 6) % 7; return _indePlus_(iso, -j); }
+function _indeQOk_(e) { return !!e.q && e.note !== ""; }
 function _indeBilan_(T, ref) {
-  var E = T.etus.filter(function (e) { return !ref || e.resp === ref; }), N = E.filter(function (e) { return e.nouveau; }), S = E.filter(function (e) { return e.sit === "sans" && !e.dispense; }), A = E.filter(function (e) { return e.sit === "alt" && !e.dispense; }), C = E.filter(function (e) { return e.cvDu; });
+  var E = T.etus.filter(function (e) { return !ref || e.resp === ref; }), N = E.filter(function (e) { return e.adm; }), S = E.filter(function (e) { return e.sit === "sans" && !e.dispense; }), C = E.filter(function (e) { return e.cvDu; });
+  var A = T.etus.filter(function (e) { return e.aVis && (!ref || e.rv === ref); });
   var K = T.creations.filter(function (c) { return !ref || c.ref === ref; }), Y = T.lycees.filter(function (l) { return !ref || l.resp === ref; }), f = function (l, t) { return l.filter(t).length; };
-  return { nouveaux: N, q: f(N, function (e) { return e.q; }), note: f(N, function (e) { return e.note !== ""; }), fiche: f(N, function (e) { return e.fiche; }), entr: f(N, function (e) { return e.entr; }),
-    sans: S, suivis: f(S, function (e) { return e.suiviOk; }), relancer: E.filter(function (e) { return e.alerteSuivi; }), alt: A, visites: f(A, function (e) { return e.vis; }), cvDus: C, cvManque: C.filter(function (e) { return !e.cvCrm || !e.cvSite; }),
+  return { nouveaux: N, q: f(N, _indeQOk_), fiche: f(N, function (e) { return e.fiche; }), entr: f(N, function (e) { return e.entr; }), admis: f(N, function (e) { return _indeQOk_(e) && e.fiche && e.entr; }),
+    sans: S, suivis: f(S, function (e) { return e.suiviOk; }), relancer: E.filter(function (e) { return e.alerteSuivi; }), aVisiter: A, visites: f(A, function (e) { return e.visOk; }), formes: f(S, function (e) { return e.cvAt && e.liAt && e.crmAt; }), cvDus: C, cvManque: C.filter(function (e) { return !e.cvCrm || !e.cvSite; }),
     creations: K, lycees: Y, lycContact: f(Y, function (l) { return l.s.etat && l.s.etat !== "À contacter"; }), lycOk: f(Y, function (l) { return l.s.etat === "Présentation obtenue"; }) };
 }
 function _indeMailMembre_(T, m) {
   var B = _indeBilan_(T, m.ref), c = T.cfg.mails.membre, b = c.blocs, h = "<p>Bonjour " + _indeH_(m.nom.split(" ")[0]) + ",</p><p>" + _indeH_(c.intro) + '</p><table style="width:100%;border-collapse:collapse;font-size:14px">', n = B.nouveaux.length, lundi = _indeLundi_(_indePlus_(T.auj, -1));
-  if (b.admission) h += _indeLigne_("Questionnaires d'admission passés", B.q, n) + _indeLigne_("Questionnaires corrigés et notés", B.note, n) + _indeLigne_("Fiches de positionnement", B.fiche, n) + _indeLigne_("Entretiens physiques", B.entr, n);
+  if (b.admission) h += _indeLigne_("Préinscrits admis (dossier complet)", B.admis, n) + _indeLigne_("Questionnaires passés et notés", B.q, n) + _indeLigne_("Fiches de positionnement", B.fiche, n) + _indeLigne_("Rendez-vous physiques", B.entr, n);
   if (b.suivi) h += _indeLigne_("Étudiants sans alternance suivis ce mois-ci", B.suivis, B.sans.length);
-  if (b.visites) h += _indeLigne_("Alternants visités en entreprise", B.visites, B.alt.length);
+  if (b.visites) h += _indeLigne_("Alternants visités en entreprise", B.visites, B.aVisiter.length);
+  if (b.ateliers) h += _indeLigne_("Étudiants sans alternance formés (ateliers)", B.formes, B.sans.length);
   if (b.entreprises && m.objectif) h += _indeLigne_("Contacts d'entreprises ajoutés sur la semaine", B.creations.filter(function (x) { return x.ok && x.date >= lundi; }).length, m.objectif);
   if (b.lycees && B.lycees.length) h += _indeLigne_("Lycées contactés", B.lycContact, B.lycees.length);
   h += "</table>";
@@ -427,8 +474,8 @@ function _indeMailRapport_(T) {
   var fin = _indePlus_(_indeLundi_(T.auj), -1), deb = _indePlus_(fin, -6), S = T.creations.filter(function (c) { return c.date >= deb && c.date <= fin; }), noms = {}, B = _indeBilan_(T, "");
   T.equipe.forEach(function (m) { noms[m.ref] = m.nom; });
   var cell = 'style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left"', h = "<p>Semaine du " + _indeFr_(deb) + " au " + _indeFr_(fin) + ".</p>";
-  h += '<table style="width:100%;border-collapse:collapse;font-size:14px">' + _indeLigne_("Questionnaires d'admission passés", B.q, B.nouveaux.length) + _indeLigne_("Questionnaires corrigés et notés", B.note, B.nouveaux.length) + _indeLigne_("Fiches de positionnement", B.fiche, B.nouveaux.length) + _indeLigne_("Entretiens physiques", B.entr, B.nouveaux.length)
-    + _indeLigne_("Sans alternance suivis ce mois-ci", B.suivis, B.sans.length) + _indeLigne_("Alternants visités", B.visites, B.alt.length) + _indeLigne_("CV présents (CRM et CVthèque)", B.cvDus.length - B.cvManque.length, B.cvDus.length) + _indeLigne_("Lycées contactés", B.lycContact, B.lycees.length) + "</table>";
+  h += '<table style="width:100%;border-collapse:collapse;font-size:14px">' + _indeLigne_("Préinscrits admis (dossier complet)", B.admis, B.nouveaux.length) + _indeLigne_("Questionnaires passés et notés", B.q, B.nouveaux.length) + _indeLigne_("Fiches de positionnement", B.fiche, B.nouveaux.length) + _indeLigne_("Rendez-vous physiques", B.entr, B.nouveaux.length) + _indeLigne_("Étudiants sans alternance formés (ateliers)", B.formes, B.sans.length)
+    + _indeLigne_("Sans alternance suivis ce mois-ci", B.suivis, B.sans.length) + _indeLigne_("Alternants visités", B.visites, B.aVisiter.length) + _indeLigne_("CV présents (CRM et CVthèque)", B.cvDus.length - B.cvManque.length, B.cvDus.length) + _indeLigne_("Lycées contactés", B.lycContact, B.lycees.length) + "</table>";
   h += '<h3 style="color:#1A4E8A;font-size:16px;margin:22px 0 6px">Contacts d\'entreprises ajoutés par secteur</h3>';
   var g = {}; S.filter(function (c) { return c.ok; }).forEach(function (c) { (g[c.sect || "?"] = g[c.sect || "?"] || []).push(c); });
   var ordre = T.cfg.secteurs.filter(function (s) { return g[s.id]; }); if (g["?"]) ordre.push({ id: "?", nom: "Hors des secteurs définis" });
@@ -479,7 +526,7 @@ function _indeApercu_(T, type, ref) {
 function _indeDossier_(ss, id) {
   var cfg = _indeCfg_(), eq = _indeEquipe_(ss), e = _indeEtus_(ss, cfg).filter(function (x) { return x.id === id; })[0]; if (!e) throw new Error("Étudiant introuvable.");
   var s = _indeSuivis_()[id] || {}, auto = cfg.classes[_indeCleClasse_(e.classe, e.campus)] || e.ref;
-  return { success: true, s: s, respAuto: auto, ficheUrl: _indeFiches_(ss)[id] || "", noteSur: cfg.noteSur, cvCrm: e.cvCrm, cvSite: e.cvSite, cvVieux: e.cvVieux, sit: e.sit, debut: cfg.debut, crea: e.crea,
+  return { success: true, s: s, respAuto: auto, ficheUrl: _indeFiches_(ss)[id] || "", noteSur: cfg.noteSur, cvCrm: e.cvCrm, cvSite: e.cvSite, cvVieux: e.cvVieux, sit: e.sit, cvAt: e.cvAt, liAt: e.liAt, pre: e.pre, debut: cfg.debut, crea: e.crea,
     equipe: eq.liste.map(function (m) { return { ref: m.ref, nom: m.nom }; }), moi: "" };
 }
 function _indeDossierDrive_() {
@@ -494,13 +541,15 @@ function _indeMajSuivi_(id, par, f) {
 // ── Points d'entrée ─────────────────────────────────────────────────────────
 function _indeAcces_(p, op) {
   if (String(p.emailAuteur || "").trim().toLowerCase() === INDE_MAITRE) return true;
-  return INDE_ACTIF && String(p.roleAuteurValide || "") !== "" && p.roleAuteurValide !== "Etudiant" && /^(dossier|fichier|dossierSauver|upload|fichierSuppr)$/.test(op);
+  return INDE_ACTIF && String(p.roleAuteurValide || "") !== "" && p.roleAuteurValide !== "Etudiant" && /^(dossier|fichier|dossierSauver|upload|fichierSuppr|presCrm|lycees|lycee|lycAjout)$/.test(op);
 }
 function handleGetInde_(p, ss) {
   var op = String(p.op || "");
   if (!_indeAcces_(p, op)) return createJsonResponse_({ success: false, message: "Accès refusé." });
   try {
     if (op === "tableau") return createJsonResponse_(_indeTableau_(ss));
+    if (op === "lycees") return createJsonResponse_(_indePageLycees_(ss));
+    if (op === "notes") return createJsonResponse_(_indeNotes_(ss, String(p.type || ""), String(p.id || "")));
     if (op === "dossier") return createJsonResponse_(_indeDossier_(ss, String(p.idEtu || "")));
     if (op === "apercu") { var M = _indeApercu_(_indeTableau_(ss), String(p.type || ""), String(p.ref || "")); return createJsonResponse_({ success: true, objet: M.objet, html: M.html }); }
     if (op === "fichier") {
@@ -524,12 +573,27 @@ function handleInde_(p, ss) {
       var uai = String(p.uai || ""), s = _indeJson_(p.suivi, null); if (!s) throw new Error("Données manquantes.");
       _indeVerrou_(function () {
         var l = _indeLire_("LYCEES").filter(function (r) { return String(r[0]) === uai; })[0]; if (!l) throw new Error("Lycée introuvable.");
-        if (s.note) { s.notes = (_indeJson_(l[2], {}).notes || []).concat([{ d: _indeAuj_(), a: par, t: String(s.note).slice(0, 2000) }]); delete s.note; } else s.notes = _indeJson_(l[2], {}).notes || [];
+        s.notes = _indeJson_(l[2], {}).notes || [];
+        var canal = /^(physique|mail|tel)$/.test(s.noteCanal) ? s.noteCanal : "", jn = _indeJour_(s.noteDate) || _indeAuj_(); if (jn > _indeAuj_()) throw new Error("La date de l'échange est dans le futur.");
+        if (String(s.note || "").trim() || canal) s.notes.push({ d: jn, a: par, r: String(p.refAuteur || ""), t: String(s.note || "").trim().slice(0, 2000), c: canal });
+        delete s.note; delete s.noteCanal; delete s.noteDate;
+        if (canal && (!s.etat || s.etat === "À contacter")) s.etat = "Contacté";
+        if (s.etat === "Présentation obtenue") { if (!_indeJour_(s.datePres)) throw new Error("Indiquez la date de la présentation."); if (!/^(physique|mail|tel)$/.test(s.canal)) throw new Error("Indiquez comment la présentation a été obtenue."); } else { s.datePres = ""; s.canal = ""; }
         _indePoser_("LYCEES", uai, [uai, l[1], JSON.stringify(s), _indeAuj_(), par]);
       });
       _indeJournal_(par, "Lycées", uai + " : " + (s.etat || "")); return createJsonResponse_({ success: true, suivi: s });
     }
+    if (op === "lycAjout") {
+      var nl = _indeJson_(p.lycee, {}), cpl = String(nl.cp || "").replace(/\D/g, ""); if (!String(nl.nom || "").trim() || cpl.length !== 5 || !String(nl.ville || "").trim()) throw new Error("Nom, code postal et ville sont obligatoires.");
+      var fl = { cpGeo: "", siret: "", manuel: 1 }; ["nom", "type", "adresse", "ville", "tel", "mail", "web", "voies"].forEach(function (k) { fl[k] = String(nl[k] || "").trim().slice(0, 200); }); fl.cp = cpl;
+      var cle = _indeVerrou_(function () {
+        if (_indeLire_("LYCEES").some(function (r) { var g = _indeJson_(r[1], {}); return _indeN_(g.nom) === _indeN_(fl.nom) && (g.cp === cpl || g.cpGeo === cpl); })) throw new Error("Ce lycée existe déjà.");
+        var c = "LYC" + Date.now(); _indePoser_("LYCEES", c, [c, JSON.stringify(fl), "{}", _indeAuj_(), par]); return c;
+      });
+      _indeJournal_(par, "Lycées", "Ajout : " + fl.nom); return createJsonResponse_({ success: true, uai: cle });
+    }
     if (!id) throw new Error("Étudiant manquant.");
+    if (op === "presCrm") { var pc = _indeMajSuivi_(id, par, function (s) { s.presCrm = String(p.fait) === "1" ? (_indeJour_(p.date) || _indeAuj_()) : ""; s.presCrmPar = s.presCrm ? par : ""; }); _indeJournal_(par, "Présentation du CRM", id); return createJsonResponse_({ success: true, date: pc.presCrm }); }
     if (op === "dossierSauver") {
       var x = _indeJson_(p.donnees, {}), n = x.note === "" || x.note == null ? "" : Number(String(x.note).replace(",", ".")), sur = Math.max(1, +x.sur || 20);
       if (n !== "" && !(n >= 0 && n <= sur)) throw new Error("La note doit être comprise entre 0 et " + sur + ".");
@@ -538,6 +602,7 @@ function handleInde_(p, ss) {
         if (n !== s.note) { s.noteLe = _indeAuj_(); s.notePar = par; }
         s.note = n; s.sur = sur; s.entretien = _indeJour_(x.entretien); s.entretienPar = s.entretien ? String(x.entretienPar || par) : "";
         s.fiche = { etat: /^(faite|afaire)$/.test(x.fiche) ? x.fiche : "", le: _indeAuj_(), par: par };
+        if (x.presCrm !== undefined) { s.presCrm = _indeJour_(x.presCrm); s.presCrmPar = s.presCrm ? par : ""; }
         s.resp = String(x.resp || ""); s.dispense = !!x.dispense; s.motifDispense = String(x.motifDispense || "").slice(0, 300);
       });
       _indeJournal_(par, "Dossier étudiant", id); return createJsonResponse_({ success: true, s: r });
