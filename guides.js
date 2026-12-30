@@ -5,7 +5,7 @@
 window.HECG_GUIDES = [
 {
   id: 'prise-en-main', titre: 'Prise en main du CRM', public: 'Toute l\'équipe', page: 'dashboard.html',
-  version: '1.0', date: '18/12/2026',
+  version: '1.1', date: '30/12/2026',
   resume: 'Se connecter, se repérer dans le menu et utiliser les outils présents sur toutes les pages.',
   sections: [
     { t: 'À quoi sert le CRM', p: [
@@ -17,6 +17,8 @@ window.HECG_GUIDES = [
       'Mot de passe oublié : demandez à m.mokhtari@hecg.fr de le réinitialiser (Paramètres).'] },
     { t: 'Le menu', l: [
       'Le même menu est présent sur toutes les pages : Étudiants, Entreprises, Alertes, Offres, Statistiques, Communication, Tâches, CV, Vie scolaire, puis les rubriques réservées (Pilotage Workspace, Historique, Paramètres) selon vos droits, Trophées et Guides.',
+      'Nouvelle présentation : le menu est à gauche. En bas du menu, « Ancienne présentation » revient au menu du haut et aux thèmes d\'apparence ; le bouton « Nouvelle présentation » fait le chemin inverse. Le choix est gardé sur l\'ordinateur.',
+      'Objectifs : vos chiffres par catégorie (admission, suivi, visites, ateliers, entreprises, lycées). Survolez une ligne ou cliquez sur « ? » pour lire ce qui est attendu, cliquez sur un chiffre pour voir la liste.',
       'La rubrique où vous êtes est surlignée. Si une rubrique n\'apparaît pas, c\'est qu\'elle ne fait pas partie de vos accès.',
       'Un bandeau jaune « lecture seule » signifie que vous pouvez consulter la rubrique sans la modifier.'] },
     { t: 'Les outils présents partout', l: [
@@ -28,7 +30,7 @@ window.HECG_GUIDES = [
       'Après chaque appel ou rendez-vous : notez l\'échange dans le carnet de route de l\'étudiant ou l\'historique de l\'entreprise.',
       'Une question rapide (« qui est sans alternance en DCG 1 ? ») : posez-la à l\'Assistant IA.'] }
   ],
-  historique: [{ version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
+  historique: [{ version: '1.1', date: '30/12/2026', changements: ['Nouvelle présentation au choix et onglet Objectifs.'] }, { version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
 },
 {
   id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',

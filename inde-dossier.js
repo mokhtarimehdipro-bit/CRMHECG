@@ -2,7 +2,8 @@
    du carnet d'échange. Réservé au compte maître tant que le module est en bêta (contrôle aussi côté serveur, inde.gs). */
 (function () {
   var u = {}; try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
-  if (String(u.email || '').toLowerCase() !== 'm.mokhtari@hecg.fr') return;
+  var ouv = {}; try { ouv = JSON.parse(localStorage.getItem('hecg_inde') || '{}') || {}; } catch (e) {}
+  if (String(u.email || '').toLowerCase() !== 'm.mokhtari@hecg.fr' && !(ouv.saisie && ouv.m === u.email)) return;
   var id = new URLSearchParams(location.search).get('id'); if (!id) return;
   var D = null, esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fr = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; }, $ = function (i) { return document.getElementById(i); };

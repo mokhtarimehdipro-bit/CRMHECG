@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<script src="auth-fetch.js?v=2"></script><script src="hecg-skins.js?v=9"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>HECG - Objectifs</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
+<link rel="stylesheet" href="inde.css?v=2">
+<script src="hecg-nav.js?v=17"></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+  <div class="flex items-center gap-4"><img src="https://hecg.fr/wp-content/uploads/2025/03/LOGO-FORMAT-PNG-1-1.png" alt="Logo HECG" class="h-10 cursor-pointer" onclick="location.href='dashboard.html'"></div>
+</nav>
+<main class="max-w-7xl mx-auto px-4 py-6">
+  <div id="refus" class="carte vide" style="display:none">Cette page n'est pas accessible avec votre compte.</div>
+  <div id="app" style="display:none"></div>
+</main>
+<div id="vol"></div><div id="msg" role="status"></div>
+<script src="inde-commun.js?v=1"></script><script src="inde-mesures.js?v=1"></script>
+<script>
+const V={resp:'',classe:'',q:''};
+async function charger(){
+  if(!T)$('app').innerHTML='<div class="carte vide">Chargement de vos objectifs…</div>';
+  const r=await api('getInde',{op:'objectifs'});
+  if(!r.success){if(!T)$('app').innerHTML='<div class="carte vide">'+(r.message==='Accès refusé.'?'Vos objectifs ne sont pas encore ouverts. Contactez la direction.':esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button>')+'</div>';else msg(r.message,false);return}
+  T=r;T.saisie=T.saisie||String(U.email||'').toLowerCase()==='m.mokhtari@hecg.fr';
+  T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5]}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);T.cfg.secteurs.forEach(x=>SEC[x.id]=x);dessiner();
+}
+function dessiner(){
+  $('app').innerHTML='<div class="barre" style="justify-content:space-between;margin-bottom:14px"><div><h2>Mes objectifs</h2><p class="sous" style="margin:0">Survolez une ligne, ou cliquez sur « ? », pour voir ce qui est attendu. Cliquez sur un chiffre pour voir la liste.</p></div><button class="b" onclick="this.disabled=true;charger()">Actualiser</button></div>'
+   +(T.saisie?'':'<p class="sous">La saisie des étapes d’admission, des présentations du CRM, des démarches et des lycées ouvrira prochainement.</p>')+fiche(T.moi);
+}
+// Tant que la saisie n'est pas ouverte, la fiche lycée se consulte seulement
+const volLyc0=volLycee;volLycee=function(){volLyc0();if(T.saisie)return;document.querySelectorAll('#vol input,#vol select,#vol textarea').forEach(x=>x.disabled=true);document.querySelectorAll('#vol button').forEach(b=>{if(!/fermer|retour/.test(b.getAttribute('onclick')||''))b.remove()})};
+if(!U.sessionToken)location.href='index.html';else if(!U.role||U.role==='Etudiant')$('refus').style.display='block';else{$('app').style.display='block';charger()}
+</script>
+</body>
+</html>

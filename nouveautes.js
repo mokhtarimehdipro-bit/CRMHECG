@@ -3,6 +3,12 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-1', date: '30/12/2026', titre: 'Nouvelle présentation du CRM et onglet « Objectifs »',
+    points: [
+      'Le menu est maintenant à gauche, classé par métier, avec des icônes plus sobres. Rien ne change dans les fonctions.',
+      'Vous préférez l\'ancienne présentation, ou votre thème d\'apparence ? Cliquez sur « Ancienne présentation » en bas du menu : votre choix est gardé sur cet ordinateur, et vous pouvez changer d\'avis à tout moment.',
+      'Nouvel onglet « Objectifs » : vos propres chiffres par catégorie. Survolez une ligne, ou cliquez sur « ? », pour lire ce qui est attendu ; cliquez sur un chiffre pour voir la liste.'],
+    guides: ['prise-en-main'] },
   { id: '2026-12-29-9g', date: '29/12/2026', titre: 'Simulations d\'examens : étiquettes simplifiées',
     points: ['Les étiquettes n\'affichent plus la date ni le nom de l\'épreuve : il reste la salle, la place, matin ou après-midi, le nom et la classe, écrite plus grand.'],
     guides: ['vie-scolaire'] },

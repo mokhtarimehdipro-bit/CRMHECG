@@ -4,15 +4,18 @@
    navTropheesBadge) sont conservés : les scripts des pages qui les manipulent continuent de fonctionner. */
 (function () {
   var MAITRES_PILOTAGE = ['m.mokhtari@hecg.fr', 'a.mhoudini@hecg.fr'];
+  // Accès « Objectifs » et saisies du pilotage (réglages du tableau de pilotage), mémorisés pour l'affichage ; le serveur contrôle toujours
+  function ouvert(u) { try { var o = JSON.parse(localStorage.getItem('hecg_inde') || '{}'); return o.m === u.email ? o : {}; } catch (e) { return {}; } }
   var ITEMS = [
     { href: 'dashboard.html',    label: 'Étudiants',    match: ['dashboard', 'dossier'], mod: 'etudiants' },
     { href: 'partenaires.html',  label: 'Entreprises',  match: ['partenaires', 'dossier_partenaire', 'prospects'], mod: 'entreprises' },
-    { href: 'lycees.html',       label: 'Lycées',       match: ['lycees'], id: 'navLycees', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
+    { href: 'lycees.html',       label: 'Lycées',       match: ['lycees'], id: 'navLycees', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr' || ouvert(u).saisie; } },
     { href: 'alertes.html',      label: 'Alertes',      match: ['alertes'], mod: 'alertes' },
     { href: 'offres.html',       label: 'Offres',       match: ['offres'], mod: 'offres' },
     { href: 'statistiques.html', label: 'Statistiques', match: ['statistiques'], mod: 'statistiques' },
     { href: 'campagnes.html',    label: 'Communication', match: ['campagnes', 'campagne', 'communication'], mod: 'communication' },
     { href: 'missions.html',     label: 'Tâches',       match: ['missions'], mod: 'taches' },
+    { href: 'objectifs.html',   label: 'Objectifs',    match: ['objectifs'], id: 'navObjectifs', si: function (u) { return !!ouvert(u).obj; } },
     { href: 'cv.html',           label: 'CV',           match: ['cv'], mod: 'cv' },
     { href: 'vie_scolaire.html', label: 'Vie scolaire', match: ['vie_scolaire'], mod: 'vie_scolaire', id: 'navVieScolaire', si: function (u) { return !!u.vieScRole; } },
     { href: 'tableau_pilotage.html', label: 'Tableau de pilotage', match: ['tableau_pilotage'], id: 'navTableauPilotage', si: function (u) { return String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr'; } },
@@ -24,9 +27,9 @@
   ];
 
   // Nouvelle présentation (hecg-da.js) : colonne latérale, liens groupés par métier
-  var GROUPES = [['Suivi', ['dashboard', 'vie_scolaire', 'missions', 'alertes']], ['Développement', ['partenaires', 'lycees', 'offres', 'cv', 'campagnes']],
+  var GROUPES = [['Suivi', ['dashboard', 'vie_scolaire', 'missions', 'alertes', 'objectifs']], ['Développement', ['partenaires', 'lycees', 'offres', 'cv', 'campagnes']],
     ['Direction', ['tableau_pilotage', 'statistiques', 'historique', 'pilotage', 'parametres']], ['Équipe', ['trophees', 'guide']]];
-  var ICONES = { dashboard: 'graduation-cap', vie_scolaire: 'school', missions: 'list-checks', alertes: 'bell', partenaires: 'building-2', lycees: 'library', offres: 'briefcase', cv: 'file-user', campagnes: 'megaphone',
+  var ICONES = { dashboard: 'graduation-cap', vie_scolaire: 'school', missions: 'list-checks', alertes: 'bell', objectifs: 'target', partenaires: 'building-2', lycees: 'library', offres: 'briefcase', cv: 'file-user', campagnes: 'megaphone',
     tableau_pilotage: 'gauge', statistiques: 'chart-column', historique: 'history', pilotage: 'cloud-cog', parametres: 'sliders-horizontal', trophees: 'trophy', guide: 'life-buoy' };
   function da() { return window.HECG_DA && window.HECG_DA.actif; }
   function css() {
@@ -83,7 +86,7 @@
     cible.removeAttribute('style');
     cible.innerHTML = html;
     nav.setAttribute('data-hecg-nav', '1');
-    if (da()) pied(nav, u);
+    if (da()) { pied(nav, u); var mob = document.createElement('a'); mob.href = '#'; mob.className = 'da-mob'; mob.textContent = 'Ancienne présentation'; mob.onclick = function (e) { e.preventDefault(); HECG_DA.basculer(false); }; cible.appendChild(mob); }
     else if (window.HECG_DA && HECG_DA.droit) { var essai = document.createElement('button'); essai.textContent = 'Nouvelle présentation'; essai.style.cssText = 'flex-shrink:0;margin-left:12px;font:600 12px system-ui;color:#1A4E8A;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;background:#fff'; essai.onclick = function () { HECG_DA.basculer(true); }; nav.insertBefore(essai, nav.children[1] || null); }
     // Les pages retirent « hidden » sur ces liens : on neutralise la classe Tailwind (on gère la visibilité ici)
   }
@@ -108,6 +111,11 @@
     communication: 'communication.posts', missions: 'taches', vie_scolaire: 'vie_scolaire', pilotage: 'pilotage', historique: 'historique', positionnement: 'vs.fp2', cv: 'cv' };
   function parent(m) { return m.indexOf('vs.') === 0 ? 'vie_scolaire' : (m.indexOf('.') > 0 ? m.split('.')[0] : ''); }
   function niveau(d, m) { if (!m) return ''; return d[m] || (parent(m) && d[parent(m)]) || ''; }
+  function appliquerInde(u, i) {
+    if (!i) return;
+    try { localStorage.setItem('hecg_inde', JSON.stringify({ m: u.email, obj: !!i.obj, saisie: !!i.saisie })); } catch (e) {}
+    ITEMS.forEach(function (it) { if (it.id !== 'navObjectifs' && it.id !== 'navLycees') return; var a = document.getElementById(it.id); if (a) a.classList.toggle('hecg-hidden', !it.si(u)); });
+  }
   function appliquerDroits(d) {
     window.HECG_DROITS = d || {};
     var page = pageCourante();
@@ -144,13 +152,13 @@
     var u = {};
     try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
     if (!u.sessionToken || !u.role || u.role === 'Etudiant') return;
-    var cle = 'hecg_droits_' + String(u.sessionToken).slice(-12);
+    var cle = 'hecg_droits2_' + String(u.sessionToken).slice(-12);
     var c = null;
     try { c = JSON.parse(sessionStorage.getItem(cle) || 'null'); } catch (e) {}
-    if (c && Date.now() - c.t < 10 * 60 * 1000) { appliquerDroits(c.d); return; }
+    if (c && Date.now() - c.t < 10 * 60 * 1000) { appliquerInde(u, c.i); appliquerDroits(c.d); return; }
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'getMesDroits', sessionToken: u.sessionToken }) })
       .then(function (r) { return r.json(); })
-      .then(function (r) { if (!r || !r.success) return; try { sessionStorage.setItem(cle, JSON.stringify({ t: Date.now(), d: r.droits || {} })); } catch (e) {} appliquerDroits(r.droits || {}); })
+      .then(function (r) { if (!r || !r.success) return; try { sessionStorage.setItem(cle, JSON.stringify({ t: Date.now(), d: r.droits || {}, i: r.inde })); } catch (e) {} appliquerInde(u, r.inde); appliquerDroits(r.droits || {}); })
       .catch(function () {});
   }
 

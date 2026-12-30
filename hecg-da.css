@@ -146,3 +146,5 @@ html[data-da="historique"] body:not(.no-theme) main>div:first-child button{margi
 html[data-da="historique"] body:not(.no-theme) main>div:first-child button:hover{border-color:var(--da-bleu);color:var(--da-bleu)}
 html[data-da="historique"] body:not(.no-theme) main>div:first-child button .da-i{color:var(--da-doux)}
 html[data-da="historique"] body:not(.no-theme) main .grid>:is([class*="bg-cyan-50"],[class*="bg-yellow-50"],[class*="bg-amber-50"]){background:#fff;border:1px solid var(--da-ligne)}
+html[data-da] .da-g:not(:has(a:not(.hecg-hidden))){display:none}
+@media(min-width:1024px){html[data-da] .hecg-nav a.da-mob{display:none!important}}

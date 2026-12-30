@@ -138,7 +138,7 @@ function _droitsLibelle_(mod) {
 // ── API ──
 function handleGetMesDroits_(p, ss) {
   var droits = _droitsDe_(ss, p.refAuteur);
-  return createJsonResponse_({ success: true, droits: droits, maitre: PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1 });
+  return createJsonResponse_({ success: true, droits: droits, maitre: PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1, inde: _droitsInde_(p) });
 }
 function handleGetDroitsConsole_(p, ss) {
   if (!_paramIsMaster_(ss, p)) return createJsonResponse_({ success: false, message: "Réservé au compte maître." });
@@ -190,3 +190,5 @@ function handleGetMdpMembre_(p, ss) {
   }
   return createJsonResponse_({ success: false, message: "Membre introuvable." });
 }
+// Onglet « Objectifs » et saisies du pilotage : ouverts ou non à ce membre (inde.gs)
+function _droitsInde_(p) { try { return p.roleAuteurValide === "Etudiant" ? { obj: false, saisie: false } : _indeOuvertPour_(p.refAuteur); } catch (e) { return { obj: false, saisie: false }; } }

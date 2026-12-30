@@ -1,13 +1,14 @@
 /* HECG — nouvelle présentation (décembre 2026) : navigation latérale et icônes Lucide.
-   En aperçu : compte maître seulement (DA_POUR_TOUS=false). Styles : hecg-da.css, actifs seulement sous <html data-da>.
+   Ouverte à toute l'équipe ; chacun peut garder l'ancienne (choix en cookie : il survit à la déconnexion, qui vide localStorage). Styles : hecg-da.css, actifs seulement sous <html data-da>.
    Icônes : Lucide 0.460 (licence ISC, © Lucide Contributors ; portions © Cole Bemis, MIT). */
 (function () {
-  var DA_POUR_TOUS = false;
+  var DA_POUR_TOUS = true;
   var u = {}; try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
-  var choix = null; try { choix = localStorage.getItem('hecg_da'); } catch (e) {}
+  var cle = 'hecg_da_' + String(u.email || '').toLowerCase().split('').reduce(function (a, c) { return (a * 31 + c.charCodeAt(0)) >>> 0; }, 7);
+  var choix = null; try { choix = (document.cookie.match(new RegExp('(?:^|; )' + cle + '=(\\w+)')) || [])[1] || localStorage.getItem('hecg_da'); } catch (e) {}
   var droit = !!u.role && u.role !== 'Etudiant' && (DA_POUR_TOUS || String(u.email || '').toLowerCase() === 'm.mokhtari@hecg.fr');
   var H = document.documentElement;
-  window.HECG_DA = { droit: droit, actif: droit && choix !== 'non', basculer: function (oui) { localStorage.setItem('hecg_da', oui ? 'oui' : 'non'); location.reload(); } };
+  window.HECG_DA = { droit: droit, actif: droit && choix !== 'non', basculer: function (oui) { localStorage.setItem('hecg_da', oui ? 'oui' : 'non'); document.cookie = cle + '=' + (oui ? 'oui' : 'non') + ';path=/;max-age=34560000;SameSite=Lax'; location.reload(); } };
   if (!window.HECG_DA.actif) return;
   var page = (location.pathname.split('/').pop() || 'dashboard.html').replace(/\.html?$/i, '').toLowerCase();
   H.setAttribute('data-da', page || 'dashboard'); H.removeAttribute('data-skin');

@@ -2,7 +2,8 @@
    Réservé au compte maître tant que le module est en bêta. */
 (function () {
   var u = {}; try { u = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch (e) {}
-  if (String(u.email || '').toLowerCase() !== 'm.mokhtari@hecg.fr') return;
+  var ouv = {}; try { ouv = JSON.parse(localStorage.getItem('hecg_inde') || '{}') || {}; } catch (e) {}
+  if (String(u.email || '').toLowerCase() !== 'm.mokhtari@hecg.fr' && !(ouv.saisie && ouv.m === u.email)) return;
   function lancer() {
     var n = document.getElementById('newNote') || document.getElementById('noteTexte'), origine = window.addNote;
     if (!n || !origine || document.getElementById('demType')) return;

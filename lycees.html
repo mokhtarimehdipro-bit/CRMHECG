@@ -7,9 +7,9 @@
 <meta name="robots" content="noindex">
 <title>HECG - Lycées</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=1"><script src="hecg-da.js?v=1"></script>
-<link rel="stylesheet" href="inde.css?v=1">
-<script src="hecg-nav.js?v=16"></script>
+<link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
+<link rel="stylesheet" href="inde.css?v=2">
+<script src="hecg-nav.js?v=17"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
 <nav class="bg-white shadow-md px-6 py-4 flex justify-between items-center sticky top-0 z-50">
@@ -42,7 +42,7 @@ function dessiner(){
 function volAjout(){const i=(k,l,r)=>'<label for="n_'+k+'">'+l+(r?' (obligatoire)':'')+'</label><input id="n_'+k+'" class="pl" type="text">';
   $('vol').innerHTML='<div class="voile" onclick="fermer()"></div><div class="vol" role="dialog" aria-label="Ajouter un lycée"><div style="display:flex;justify-content:space-between"><h2 style="font-size:18px;font-weight:800;color:#1A4E8A">Ajouter un lycée</h2>'+boutons()+'</div>'+i('nom','Nom de l’établissement',1)+'<label for="n_type">Statut</label><select id="n_type"><option>Public</option><option>Privé</option></select><label for="n_voies">Voies proposées</label><select id="n_voies"><option value="Général">Général</option><option value="Général, Techno">Général et technologique</option><option value="Pro">Professionnel</option><option value="Général, Techno, Pro">Polyvalent</option></select>'+i('adresse','Adresse')+i('cp','Code postal',1)+i('ville','Ville',1)+i('tel','Téléphone')+i('mail','Mail')+i('web','Site internet')+'<div style="margin-top:16px"><button class="b p" onclick="ajouter(this)">Ajouter</button></div></div>'}
 async function ajouter(b){const o={};['nom','type','voies','adresse','cp','ville','tel','mail','web'].forEach(k=>o[k]=$('n_'+k).value.trim());b.disabled=true;const r=await api('inde',{op:'lycAjout',lycee:JSON.stringify(o)});if(!r.success){b.disabled=false;return msg(r.message,false)}fermer();await charger();ficheLycee(r.uai);msg('Lycée ajouté.')}
-if(!U.sessionToken)location.href='index.html';else if(String(U.email||'').toLowerCase()!=='m.mokhtari@hecg.fr')$('refus').style.display='block';else{$('app').style.display='block';charger()}
+if(!U.sessionToken)location.href='index.html';else if(String(U.email||'').toLowerCase()!=='m.mokhtari@hecg.fr'&&!(O=>O.saisie&&O.m===U.email)(JSON.parse(localStorage.getItem('hecg_inde')||'{}')))$('refus').style.display='block';else{$('app').style.display='block';charger()}
 </script>
 </body>
 </html>

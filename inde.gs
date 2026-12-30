@@ -90,7 +90,7 @@ function _indeDefaut_() {
   return {
     debut: "2027-01-04", delaiSuivi: 30, noteSur: 20, ficheMode: "validee",
     statutsSans: ["En recherche", "Non su", ""],
-    membres: [], classes: {}, secteurs: sect, zoneOuest: true,
+    membres: [], classes: {}, secteurs: sect, zoneOuest: true, ouvert: { objectifs: true, saisie: false },
     mails: {
       membre: { actif: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
         blocs: { admission: true, suivi: true, visites: true, ateliers: true, entreprises: true, lycees: true } },
@@ -121,7 +121,8 @@ function _indeSauverCfg_(c, par) {
     s.cps.forEach(function (x) { if (vu[x]) throw new Error("Le code postal " + x + " est à la fois dans « " + vu[x] + " » et « " + s.nom + " »."); vu[x] = s.nom; });
   });
   c.delaiSuivi = Math.max(1, +c.delaiSuivi || 30); c.noteSur = Math.max(1, +c.noteSur || 20);
-  _indePoser_("CONFIG", "config", ["config", JSON.stringify(c), _indeAuj_(), par]);
+  c.ouvert = { objectifs: !!(c.ouvert || {}).objectifs, saisie: !!(c.ouvert || {}).saisie };
+  _indePoser_("CONFIG", "config", ["config", JSON.stringify(c), _indeAuj_(), par]); _indeOuvertMaj_(c);
 }
 function _indeCleClasse_(classe, campus) { return String(classe || "").trim() + "|" + (String(campus || "").toUpperCase() === "HECG_AIX" ? "HECG_AIX" : "HECG"); }
 
@@ -541,7 +542,43 @@ function _indeMajSuivi_(id, par, f) {
 // ── Points d'entrée ─────────────────────────────────────────────────────────
 function _indeAcces_(p, op) {
   if (String(p.emailAuteur || "").trim().toLowerCase() === INDE_MAITRE) return true;
-  return INDE_ACTIF && String(p.roleAuteurValide || "") !== "" && p.roleAuteurValide !== "Etudiant" && /^(dossier|fichier|dossierSauver|upload|fichierSuppr|presCrm|lycees|lycee|lycAjout)$/.test(op);
+  if (!String(p.roleAuteurValide || "") || p.roleAuteurValide === "Etudiant" || !String(p.refAuteur || "")) return false;
+  var O = _indeOuvertPour_(p.refAuteur);
+  if (op === "objectifs" || op === "notes") return O.obj;
+  return O.saisie && /^(dossier|fichier|dossierSauver|upload|fichierSuppr|presCrm|lycees|lycee|lycAjout)$/.test(op);
+}
+// Ce qui est ouvert à un membre de l'équipe (réglages du pilotage), gardé en propriété pour ne pas relire le classeur à chaque page
+function _indeOuvertPour_(ref) {
+  var pr = PropertiesService.getScriptProperties(), o = _indeJson_(pr.getProperty("INDE_OUVERT") || "", null);
+  if (!o) { o = _indeOuvertMaj_(_indeCfg_()); }
+  var membre = !!String(ref || "") && (!o.m.length || o.m.indexOf(String(ref)) !== -1);
+  return { obj: !!o.o && membre, saisie: INDE_ACTIF || !!o.s };
+}
+function _indeOuvertMaj_(c) {
+  var o = { o: c.ouvert.objectifs ? 1 : 0, s: c.ouvert.saisie ? 1 : 0, m: c.membres.map(function (m) { return String(m.ref); }) };
+  PropertiesService.getScriptProperties().setProperty("INDE_OUVERT", JSON.stringify(o)); return o;
+}
+// Portefeuille d'un seul membre : rien de ce qui concerne ses collègues n'est transmis
+function _indeFiltre_(T, ref) {
+  var sec = {}, ids = {}, ent = {}, mien = function (x) { return x.ref === ref; }; T.cfg.secteurs.forEach(function (s) { if (s.resp === ref) sec[s.id] = 1; });
+  var pl = T.placements.filter(mien), cr = T.creations.filter(mien), dem = T.demarches.filter(mien); pl.forEach(function (p) { ids[p.id] = 1; });
+  var etus = T.etus.filter(function (e) { return e.resp === ref || e.rv === ref || ids[e.id] || (e.sit === "alt" && sec[e.sect]); });
+  etus.forEach(function (e) { if (e.idEnt) ent[e.idEnt.toUpperCase()] = 1; }); cr.forEach(function (c) { ent[c.idEnt.toUpperCase()] = 1; }); dem.forEach(function (d) { ent[d.ent] = 1; });
+  var cl = {}; Object.keys(T.cfg.classes).forEach(function (k) { if (T.cfg.classes[k] === ref) cl[k] = ref; });
+  return { success: true, moi: ref, auj: T.auj, anneeRdv: T.anneeRdv, releve: T.releve, saisie: _indeOuvertPour_(ref).saisie,
+    cfg: { debut: T.cfg.debut, delaiSuivi: T.cfg.delaiSuivi, classes: cl, membres: T.cfg.membres.filter(mien), secteurs: T.cfg.secteurs.map(function (s) { return { id: s.id, nom: s.nom, resp: s.resp === ref ? ref : "" }; }) },
+    equipe: T.equipe.map(function (m) { return { ref: m.ref, nom: m.nom }; }), etus: etus, ents: T.ents.filter(function (e) { return sec[e[4]] || ent[String(e[0]).toUpperCase()]; }), demarches: dem, creations: cr, placements: pl,
+    mvts: T.mvts.filter(function (m) { return m.resp === ref; }), lycees: T.lycees.filter(function (l) { return l.resp === ref; }),
+    histo: T.histo.map(function (h) { var m = {}; if (h.m[ref]) m[ref] = h.m[ref]; return { d: h.d, m: m }; }) };
+}
+// Fiches consultables depuis « Objectifs » : seulement celles du portefeuille du membre (liste gardée 1 h)
+function _indePerimetre_(ss, ref, F) {
+  var ca = CacheService.getScriptCache(), k = "inde_perim_" + ref, v = F ? null : ca.get(k);
+  if (v) return v;
+  F = F || _indeFiltre_(_indeTableau_(ss), ref);
+  v = "|" + F.etus.map(function (e) { return e.id; }).concat(F.ents.map(function (e) { return e[0]; })).join("|").toUpperCase() + "|";
+  try { ca.put(k, v, 3600); } catch (e) {}
+  return v;
 }
 function handleGetInde_(p, ss) {
   var op = String(p.op || "");
@@ -549,6 +586,8 @@ function handleGetInde_(p, ss) {
   try {
     if (op === "tableau") return createJsonResponse_(_indeTableau_(ss));
     if (op === "lycees") return createJsonResponse_(_indePageLycees_(ss));
+    if (op === "objectifs") { var F = _indeFiltre_(_indeTableau_(ss), String(p.refAuteur || "")); _indePerimetre_(ss, F.moi, F); return createJsonResponse_(F); }
+    if (op === "notes" && String(p.emailAuteur || "").trim().toLowerCase() !== INDE_MAITRE && _indePerimetre_(ss, String(p.refAuteur || "")).indexOf("|" + String(p.id || "").trim().toUpperCase() + "|") === -1) throw new Error("Cette fiche n'est pas dans votre portefeuille.");
     if (op === "notes") return createJsonResponse_(_indeNotes_(ss, String(p.type || ""), String(p.id || "")));
     if (op === "dossier") return createJsonResponse_(_indeDossier_(ss, String(p.idEtu || "")));
     if (op === "apercu") { var M = _indeApercu_(_indeTableau_(ss), String(p.type || ""), String(p.ref || "")); return createJsonResponse_({ success: true, objet: M.objet, html: M.html }); }
