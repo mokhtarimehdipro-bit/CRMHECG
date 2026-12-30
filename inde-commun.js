@@ -37,7 +37,7 @@ function volLycee(){const l=T.lycees.find(x=>x.uai===LF.uai),x=LF.s;
 function lireLyc(){const x=LF.s;x.etat=$('lE').value;if($('lP')){x.datePres=$('lP').value;x.canal=$('lC').value}LF.canal=$('lK').value;LF.date=$('lD').value;x.resp=$('lR').value;x.alerte=$('lA').value;x.alerteMotif=$('lAm').value;LF.note=$('lN').value;document.querySelectorAll('#vol [data-c]').forEach(i=>x.contacts[+i.dataset.c][i.dataset.k]=i.value.trim())}
 async function sauverLyc(b){lireLyc();const x=JSON.parse(JSON.stringify(LF.s));if(x.etat==='Présentation obtenue'&&!x.datePres)return msg('Indiquez la date de la présentation.',false);if(x.etat==='Présentation obtenue'&&!x.canal)return msg('Indiquez si la présentation vient d’un déplacement, d’un mail ou d’un appel.',false);if(x.etat!=='Présentation obtenue'){x.datePres='';x.canal=''}x.noteCanal=LF.canal||'';x.noteDate=LF.date||T.auj;x.contacts=x.contacts.filter(c=>c.nom||c.tel||c.mail);if((LF.note||'').trim())x.note=LF.note.trim();
   b.disabled=true;b.textContent='Enregistrement…';const r=await api('inde',{op:'lycee',uai:LF.uai,suivi:JSON.stringify(x)});if(!r.success){b.disabled=false;b.textContent='Enregistrer';return msg(r.message,false)}
-  const l=T.lycees.find(y=>y.uai===LF.uai);if((l.s.resp||'')!==(r.suivi.resp||''))l.resp=l.base=r.suivi.resp||(SEC[l.sect]||{}).resp||'';l.s=r.suivi;dessiner();retour();msg('Fiche enregistrée.')}
+  const l=T.lycees.find(y=>y.uai===LF.uai);if((l.s.resp||'')!==(r.suivi.resp||''))l.resp=r.suivi.resp||(SEC[l.sect]||{}).resp||'';l.s=r.suivi;dessiner();retour();msg('Fiche enregistrée.')}
 
 
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pile.length)retour()});

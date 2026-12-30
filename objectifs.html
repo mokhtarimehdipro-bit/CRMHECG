@@ -8,7 +8,7 @@
 <title>HECG - Objectifs</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
-<link rel="stylesheet" href="inde.css?v=3">
+<link rel="stylesheet" href="inde.css?v=4">
 <script src="hecg-nav.js?v=17"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -20,7 +20,7 @@
   <div id="app" style="display:none"></div>
 </main>
 <div id="vol"></div><div id="msg" role="status"></div>
-<script src="inde-commun.js?v=2"></script><script src="inde-mesures.js?v=2"></script>
+<script src="inde-commun.js?v=3"></script><script src="inde-mesures.js?v=3"></script>
 <script>
 const V={resp:'',classe:'',q:'',pour:''};
 async function charger(){
@@ -29,12 +29,12 @@ async function charger(){
   if(!r.success){if(!T)$('app').innerHTML='<div class="carte vide">'+(r.message==='Accès refusé.'?'Les objectifs ne sont pas affichés pour le moment.':esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button>')+'</div>';else msg(r.message,false);return}
   T=r;T.saisie=T.saisie||String(U.email||'').toLowerCase()==='m.mokhtari@hecg.fr';
   T.perso=true;if(!T.voir.objectifs){dessiner();return}
-  T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5],resp:a[6],base:a[7]}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);T.cfg.secteurs.forEach(x=>SEC[x.id]=x);dessiner();
+  T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5],resp:a[6]}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);T.cfg.secteurs.forEach(x=>SEC[x.id]=x);dessiner();
 }
 const choisir=(b,r)=>{V.pour=r;b.disabled=true;b.textContent='Chargement…';charger()};
 function dessiner(){
   const ici=T.choix.find(c=>c.ref===T.moi)||{nom:''},vo=T.voir.objectifs;
-  $('app').innerHTML='<div class="barre" style="justify-content:space-between;margin-bottom:14px"><div><h2>'+(vo?(T.suppleance?'Objectifs de '+esc(ici.nom):'Mes objectifs'):(T.suppleance?'Périmètre de '+esc(ici.nom):'Mon périmètre'))+'</h2><p class="sous" style="margin:0">'+(vo?'Survolez une ligne, ou cliquez sur « ? », pour voir ce qui est attendu. Cliquez sur un chiffre pour voir la liste.':'Vos classes, vos secteurs et ce qui vous est confié.')+'</p></div><button class="b" onclick="this.disabled=true;charger()">Actualiser</button></div>'
+  $('app').innerHTML='<div class="barre" style="justify-content:space-between;margin-bottom:14px"><div><h2>'+(vo?(T.suppleance?'Objectifs de '+esc(ici.nom):'Mes objectifs'):(T.suppleance?'Périmètre de '+esc(ici.nom):'Mon périmètre'))+'</h2><p class="sous" style="margin:0">'+(vo?'Survolez une ligne, ou cliquez sur « ? », pour voir ce qui est attendu. Cliquez sur un chiffre pour voir la liste.':'Vos classes et vos secteurs.')+'</p></div><button class="b" onclick="this.disabled=true;charger()">Actualiser</button></div>'
    +(T.choix.length>1?'<div class="barre puces">'+T.choix.map(c=>'<button class="'+(c.ref===T.moi?'on':'')+'" onclick="choisir(this,\''+esc(c.ref)+'\')">'+(c.moi?'Mon portefeuille':'Suppléance : '+esc(c.nom))+'</button>').join('')+'</div>':'')
    +(T.perim?perimetre(T.perim,vo?(T.suppleance?'Périmètre du titulaire':'Mon périmètre'):'En résumé'):'')
    +(T.saisie||!vo?'':'<p class="sous">La saisie des étapes d’admission, des présentations du CRM, des démarches et des lycées ouvrira prochainement.</p>')+(vo?fiche(T.moi):'');
