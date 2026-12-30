@@ -1,7 +1,9 @@
 // =============================================================================
 // RAPPORTS DE PILOTAGE FIGÉS (PDF + Excel) — complète inde.gs
-//  Chaque semaine et chaque mois : fichiers fabriqués ici (sans service externe), envoyés au seul
-//  compte maître, puis archivés dans un dossier Drive privé et la feuille RAPPORTS. Jamais réécrits ensuite.
+//  Chaque semaine et chaque mois : fichiers fabriqués ici (sans service externe), archivés dans un dossier
+//  Drive privé et la feuille RAPPORTS, jamais réécrits ensuite. Trois portées (« qui ») :
+//   "" direction (complet, compte maître seul) ; "*" équipe (chiffres globaux, AUCUN nom) ; réf. d'un membre (son portefeuille).
+//  L'identifiant porte la portée : H2027-01-11, H2027-01-11~* , H2027-01-11~REF.
 //  _rapDonnees_ (chiffres) → _rapPdf_ / _rapXlsx_ (octets) → _rapCreer_ (archive) → _rapAuto_ (calendrier).
 // =============================================================================
 var RAP_IND = [["adm", "Préinscrits admis", "Admis", "dossier complet"], ["sui", "Étudiants sans alternance suivis", "Suivis", "échange récent"], ["vis", "Alternants visités en entreprise", "Visités", "depuis la rentrée"],
@@ -23,34 +25,37 @@ function _rapPeriode_(type, deb, fin) {
   return (type === "hebdo" ? "Semaine du " : "Du ") + (memeMois ? _rapLong_(deb).split(" ")[0] : _rapLong_(deb, deb.slice(0, 4) !== fin.slice(0, 4))) + " au " + _rapLong_(fin, true);
 }
 function _rapListe_() {
-  return _indeLire_("RAPPORTS").map(function (r) { return { id: String(r[0]), type: String(r[1]), deb: _indeJour_(r[2]), fin: _indeJour_(r[3]), le: String(r[4]), par: String(r[5]), pdf: String(r[6]), xlsx: String(r[7]), mail: String(r[8]), c: _indeJson_(r[9], {}) }; });
+  return _indeLire_("RAPPORTS").map(function (r) { return { id: String(r[0]), qui: String(r[0]).split("~")[1] || "", type: String(r[1]), deb: _indeJour_(r[2]), fin: _indeJour_(r[3]), le: String(r[4]), par: String(r[5]), pdf: String(r[6]), xlsx: String(r[7]), mail: String(r[8]), c: _indeJson_(r[9], {}) }; });
 }
 // Précédent rapport du même type (hors points d'étape), pour mesurer l'évolution
 function _rapAvant_(L, type, deb) { return L.filter(function (x) { return x.type === type && x.deb < deb; }).sort(function (a, b) { return a.deb < b.deb ? 1 : -1; })[0]; }
 
-function _rapDonnees_(ss, T, type, deb, fin) {
-  var eq = _indeEquipe_(ss), nom = {}, sec = {}, ent = {}, D = { type: type, deb: deb, fin: fin, periode: _rapPeriode_(type, deb, fin) }, L = _rapListe_(), av = type === "etape" ? L.filter(function (x) { return x.type !== "etape"; }).pop() : _rapAvant_(L, type, deb);
+function _rapDonnees_(ss, T, type, deb, fin, pour) {
+  pour = pour || ""; var moi = pour === "*" ? "" : pour, R = function (v) { return !moi || v === moi; }, eq = T._eq = T._eq || _indeEquipe_(ss), nom = {}, sec = {}, ent = {}, D = { type: type, deb: deb, fin: fin, periode: _rapPeriode_(type, deb, fin) }, L = _rapListe_().filter(function (x) { return !x.qui; }), av = type === "etape" ? L.filter(function (x) { return x.type !== "etape"; }).pop() : _rapAvant_(L, type, deb);
   var dans = function (j) { return !!j && j >= deb && j <= fin; }, qui = function (r, a) { return nom[r] || a || "Non renseigné"; };
   T.equipe.forEach(function (m) { nom[m.ref] = m.nom; }); T.cfg.secteurs.forEach(function (s) { sec[s.id] = s; }); T.ents.forEach(function (e) { ent[String(e[0]).toUpperCase()] = e; });
   D.titre = { hebdo: "Rapport hebdomadaire", mensuel: "Rapport mensuel", etape: "Point d'étape" }[type];
   D.arrete = Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy") + " à " + Utilities.formatDate(new Date(), "Europe/Paris", "HH:mm").replace(":", " h ");
-  D.avant = av ? _rapPeriode_(av.type, av.deb, av.fin) : "";
+  D.avant = av ? _rapPeriode_(av.type, av.deb, av.fin) : ""; D.pour = pour; D.nomQui = moi ? nom[moi] || moi : pour ? "Toute l'équipe" : ""; D.poste = moi ? (T.cfg.membres.filter(function (m) { return m.ref === moi; })[0] || {}).poste || "" : "";
   // Ce qui s'est passé pendant la période
-  var con = _indeContacts_(ss, eq), cp = con.tous.filter(function (c) { return dans(c.d) && ent[c.ent]; }), nE = function (l) { var o = {}; l.forEach(function (c) { o[c.ent] = 1; }); return Object.keys(o).length; };
-  var cr = T.creations.filter(function (c) { return dans(c.date); }), ok = cr.filter(function (c) { return c.ok; }), mv = T.mvts.filter(function (m) { return dans(m.date); }), vi = T.etus.filter(function (e) { return e.visOk && dans(e.vis); });
-  var lyc = T.lycees.filter(function (l) { return (l.s.notes || []).some(function (n) { return n.c && dans(_indeJour_(n.d)); }); }), pr = T.lycees.filter(function (l) { return l.s.etat === "Présentation obtenue" && dans(_indeJour_(l.s.datePres)); });
+  var con = T._con = T._con || _indeContacts_(ss, eq), cp = con.tous.filter(function (c) { return dans(c.d) && ent[c.ent] && R(c.ref); }), nE = function (l) { var o = {}; l.forEach(function (c) { o[c.ent] = 1; }); return Object.keys(o).length; };
+  var cr = T.creations.filter(function (c) { return dans(c.date) && R(c.ref); }), ok = cr.filter(function (c) { return c.ok; }), mv = T.mvts.filter(function (m) { return dans(m.date) && R(m.resp); }), vi = T.etus.filter(function (e) { return e.visOk && dans(e.vis) && R(e.rv); });
+  var lyc = T.lycees.filter(function (l) { return R(l.resp) && (l.s.notes || []).some(function (n) { return n.c && dans(_indeJour_(n.d)); }); }), pr = T.lycees.filter(function (l) { return R(l.resp) && l.s.etat === "Présentation obtenue" && dans(_indeJour_(l.s.datePres)); });
   var g = mv.filter(function (m) { return m.type === "Gain"; }).length, p = mv.filter(function (m) { return m.type === "Perte"; }).length;
-  D.act = [["Entreprises contactées", nE(cp)], ["Contacts d'entreprises ajoutés", ok.length], ["Étudiants visités", vi.length], ["Sans alternance contactés", T.etus.filter(function (e) { return e.sit === "sans" && dans(e.ech); }).length], ["Alternances gagnées", g], ["Alternances perdues", p], ["Lycées démarchés", lyc.length], ["Présentations en lycée", pr.length]];
+  D.act = [["Entreprises contactées", nE(cp)], ["Contacts d'entreprises ajoutés", ok.length], ["Étudiants visités", vi.length], ["Sans alternance contactés", T.etus.filter(function (e) { return e.sit === "sans" && R(e.resp) && dans(e.ech); }).length], ["Alternances gagnées", g], ["Alternances perdues", p], ["Lycées démarchés", lyc.length], ["Présentations en lycée", pr.length]];
   // Situation : équipe, membres, secteurs
-  var M0 = _rapMes_(T, ""); D.chiffres = { "": M0 };
-  D.ind = RAP_IND.map(function (i) { var a = av && av.c[""] && av.c[""][i[0]], q = _rapP_(M0[i[0]]), q0 = _rapP_(a); return { k: i[0], lib: i[1], prec: i[3], n: M0[i[0]][0], t: M0[i[0]][1], p: q, evo: q === null || q0 === null ? null : q - q0 }; });
+  var M0 = _rapMes_(T, moi); D.chiffres = { "": M0 };
+  D.ind = RAP_IND.map(function (i) { var a = av && av.c[moi] && av.c[moi][i[0]], q = _rapP_(M0[i[0]]), q0 = _rapP_(a); return { k: i[0], lib: i[1], prec: i[3], n: M0[i[0]][0], t: M0[i[0]][1], p: q, evo: q === null || q0 === null ? null : q - q0 }; });
   var jours = Math.round((new Date(fin + "T12:00:00Z") - new Date(deb + "T12:00:00Z")) / 864e5) + 1, refs = T.cfg.membres.map(function (m) { return m.ref; }).filter(function (r) { return nom[r]; });
-  D.membres = refs.map(function (r) {
+  var avA = av && av.c[moi] ? { lib: "le " + (av.type === "mensuel" ? "rapport de " + _rapPeriode_(av.type, av.deb, av.fin).toLowerCase() : "rapport arrêté au " + _indeFr_(av.fin)), v: av.c[moi] } : null, mo = T.cfg.membres.filter(function (m) { return m.ref === moi; })[0] || {}, quand = { hebdo: "sur la semaine", mensuel: "sur le mois", etape: "depuis le début de la période" }[type];
+  D.obj = moi ? [ok.length, Math.round((+mo.objectif || 0) * jours / 7), quand] : null; D.cats = _indeCats_(T, moi); D.an = _indeAnalyse_(T, moi, { noms: !!moi, av: avA, obj: D.obj });
+  if (!pour) { D.prio = refs.map(function (r) { return { nom: nom[r], axes: _indeAnalyse_(T, r, { noms: true }).axes, cats: _indeCats_(T, r) }; }); }
+  D.membres = pour ? [] : refs.map(function (r) {
     var c = T.cfg.membres.filter(function (m) { return m.ref === r; })[0], v = _rapMes_(T, r); D.chiffres[r] = v;
     return { nom: nom[r], poste: c.poste || "", v: v, etus: T.etus.filter(function (e) { return e.resp === r; }).length, crea: ok.filter(function (x) { return x.ref === r; }).length, obj: Math.round((+c.objectif || 0) * jours / 7), cont: nE(cp.filter(function (x) { return x.ref === r; })), vis: vi.filter(function (e) { return e.rv === r; }).length };
   });
   var lim = _indePlus_(T.auj, -30);
-  D.secteurs = T.cfg.secteurs.map(function (s) {
+  D.secteurs = pour === "*" ? [] : T.cfg.secteurs.filter(function (s) { return R(s.resp); }).map(function (s) {
     var E = T.ents.filter(function (e) { return e[4] === s.id; }), Y = T.lycees.filter(function (l) { return l.sect === s.id; });
     return { nom: s.nom, resp: nom[s.resp] || "Non attribué", n: E.filter(function (e) { return e[7] && e[7] >= lim; }).length, t: E.length, crea: ok.filter(function (c) { return c.sect === s.id; }).length, alt: T.etus.filter(function (e) { return e.sit === "alt" && e.sect === s.id; }).length, lc: Y.filter(function (l) { return l.s.etat && l.s.etat !== "À contacter"; }).length, lt: Y.length };
   });
@@ -60,13 +65,22 @@ function _rapDonnees_(ss, T, type, deb, fin) {
   D.crea = tri(ok.map(function (c) { return [c.date, c.ent, c.contact, (sec[c.sect] || {}).nom || "Hors secteur", qui(c.ref, c.auteur), c.hors ? "Oui" : ""]; }), 0);
   D.cont = tri(cp.map(function (c) { var e = ent[c.ent]; return [c.d, e[1], (sec[e[4]] || {}).nom || "Hors secteur", CA[c.c] || "Échange noté", qui(c.ref, c.a), c.t]; }), 0);
   D.visites = tri(vi.map(function (e) { return [e.vis, nE2(e), e.classe, e.ent, e.visPar || qui(e.rv, e.rvNom)]; }), 0);
-  D.relance = T.etus.filter(function (e) { return e.alerteSuivi; }).map(function (e) { return [qui(e.resp, "À affecter"), nE2(e), e.classe, e.ech || "", e.statut || "Non renseigné"]; }).sort(function (a, b) { return a[0].localeCompare(b[0]) || a[3].localeCompare(b[3]) || a[1].localeCompare(b[1]); });
-  D.froides = T.ents.filter(function (e) { return e[4] && !(e[7] && e[7] >= lim); }).map(function (e) { return [(sec[e[4]] || {}).nom, qui(e[6], "Non attribué"), e[1], (e[2] + " " + e[3]).trim(), e[7] || ""]; }).sort(function (a, b) { return a[0].localeCompare(b[0], "fr", { numeric: true }) || a[4].localeCompare(b[4]) || a[2].localeCompare(b[2]); });
+  D.relance = T.etus.filter(function (e) { return e.alerteSuivi && R(e.resp); }).map(function (e) { return [qui(e.resp, "À affecter"), nE2(e), e.classe, e.ech || "", e.statut || "Non renseigné"]; }).sort(function (a, b) { return a[0].localeCompare(b[0]) || a[3].localeCompare(b[3]) || a[1].localeCompare(b[1]); });
+  D.froides = T.ents.filter(function (e) { return e[4] && R(e[6]) && !(e[7] && e[7] >= lim); }).map(function (e) { return [(sec[e[4]] || {}).nom, qui(e[6], "Non attribué"), e[1], (e[2] + " " + e[3]).trim(), e[7] || ""]; }).sort(function (a, b) { return a[0].localeCompare(b[0], "fr", { numeric: true }) || a[4].localeCompare(b[4]) || a[2].localeCompare(b[2]); });
+  if (moi) {   // rapport personnel : ce qu'il reste à faire, nom par nom
+    var B = _indeBilan_(T, moi), li = function (l) { return l.filter(Boolean).join(", "); }, parNom = function (a, b) { return a[0].localeCompare(b[0]); };
+    D.admR = B.nouveaux.map(function (e) { return [nE2(e), e.classe, li([_indeQOk_(e) ? "" : "questionnaire", e.fiche ? "" : "fiche de positionnement", e.entr ? "" : "rendez-vous"])]; }).filter(function (x) { return x[2]; }).sort(parNom);
+    D.visR = B.aVisiter.filter(function (e) { return !e.visOk; }).map(function (e) { return [nE2(e), e.classe, e.ent, e.visPlan || ""]; }).sort(parNom);
+    D.ateR = B.sans.map(function (e) { return [nE2(e), e.classe, li([e.cvAt ? "" : "atelier CV", e.liAt ? "" : "atelier LinkedIn", e.crmAt ? "" : "présentation du CRM"])]; }).filter(function (x) { return x[2]; }).sort(parNom);
+    D.cvR = B.cvManque.map(function (e) { return [nE2(e), e.classe, li([e.cvCrm ? "" : "CRM", e.cvSite ? "" : "CVthèque"])]; }).sort(parNom);
+    D.lycR = B.lycees.filter(function (l) { return !l.s.etat || l.s.etat === "À contacter" || (_indeJour_(l.s.alerte) && _indeJour_(l.s.alerte) <= T.auj); }).map(function (l) { return [l.nom, l.ville, l.s.etat || "À contacter", _indeJour_(l.s.alerte), l.tel || ""]; }).sort(parNom);
+  }
+  if (pour === "*") ["mv", "crea", "cont", "visites", "relance", "froides"].forEach(function (k) { D[k] = []; });   // aucun nom dans le rapport de l'équipe
   // Rapport mensuel : semaine par semaine
   D.semaines = [];
   if (type === "mensuel") for (var d = _indeLundi_(deb); d <= fin; d = _indePlus_(d, 7)) (function (a, b) {
     var x = function (j) { return j >= a && j <= b; }, h = L.filter(function (r) { return r.type === "hebdo" && r.deb === d; })[0];
-    D.semaines.push({ lib: _indeFr_(a).slice(0, 5) + " au " + _indeFr_(b).slice(0, 5), cont: nE(cp.filter(function (c) { return x(c.d); })), crea: ok.filter(function (c) { return x(c.date); }).length, vis: vi.filter(function (e) { return x(e.vis); }).length, gain: mv.filter(function (m) { return m.type === "Gain" && x(m.date); }).length, perte: mv.filter(function (m) { return m.type === "Perte" && x(m.date); }).length, c: h ? h.c[""] : null });
+    D.semaines.push({ lib: _indeFr_(a).slice(0, 5) + " au " + _indeFr_(b).slice(0, 5), cont: nE(cp.filter(function (c) { return x(c.d); })), crea: ok.filter(function (c) { return x(c.date); }).length, vis: vi.filter(function (e) { return x(e.vis); }).length, gain: mv.filter(function (m) { return m.type === "Gain" && x(m.date); }).length, perte: mv.filter(function (m) { return m.type === "Perte" && x(m.date); }).length, c: h ? h.c[moi] || null : null });
   })(d < deb ? deb : d, _indePlus_(d, 6) > fin ? fin : _indePlus_(d, 6));
   return D;
 }
@@ -96,6 +110,8 @@ function _rapToile_(pied) {
     var w = _rapLarg_(s, t, o.g); if (o.a === "d") x -= w; if (o.a === "c") x -= w / 2;
     cur.push("BT /" + (o.g ? "G" : "L") + " " + t + " Tf " + _rapRgb_(o.c || "1F2937") + " rg " + x.toFixed(2) + " " + (K.H - y).toFixed(2) + " Td (" + s.split("").map(function (c) { return String.fromCharCode(RAP_WIN[c] || c.charCodeAt(0)); }).join("").replace(/([\\()])/g, "\\$1") + ") Tj ET"); return w;
   };
+  // Texte sur plusieurs lignes ; K.y est la dernière ligne de base écrite
+  K.para = function (x, w, s, t, o) { var l = ""; _rapTxt_(s).split(" ").concat([null]).forEach(function (m) { if (m !== null && (!l || _rapLarg_(l + " " + m, t, o && o.g) <= w)) { l = l ? l + " " + m : m; return; } K.place(t * 1.45); K.y += t * 1.45; K.txt(x, K.y, l, t, o); l = m; }); };
   K.logo = function (x, y, w) { var h = w * RAP_LOGO.h / RAP_LOGO.w; cur.push("q " + w + " 0 0 " + h.toFixed(2) + " " + x + " " + (K.H - y - h).toFixed(2) + " cm /Im Do Q"); };
   K.place = function (h) { if (K.y + h > K.H - 52) K.page(); };
   K.fin = function (titre) {
@@ -117,8 +133,9 @@ function _rapToile_(pied) {
 function _rapOctets_(s) { var a = new Array(s.length); for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i) & 255; a[i] = c > 127 ? c - 256 : c; } return a; }
 function _rapCoul_(p) { return p === null ? "64748B" : p >= 80 ? "15803D" : p >= 50 ? "B45309" : "B91C1C"; }
 
+var RAP_COURT = { adm: "Admission", sui: "Suivi", vis: "Visites", ate: "Ateliers", cv: "CV", ent: "Entreprises", lyc: "Lycées", crea: "Contacts" };
 function _rapPdf_(D) {
-  var VERT = "2F6F78", CLAIR = "86B1B7", FOND = "EEF5F6", GRIS = "64748B", K = _rapToile_("HECG, " + D.titre.toLowerCase() + ", " + D.periode.charAt(0).toLowerCase() + D.periode.slice(1) + ". Document interne."), M = K.M, W = K.W - 2 * M;
+  var VERT = "2F6F78", CLAIR = "86B1B7", FOND = "EEF5F6", GRIS = "64748B", K = _rapToile_("HECG, " + D.titre.toLowerCase() + (D.pour ? ", " + D.nomQui.replace(/^Toute l'/, "toute l'") : "") + ", " + D.periode.charAt(0).toLowerCase() + D.periode.slice(1) + ". Document interne."), M = K.M, W = K.W - 2 * M;
   function titre(t, s, h) { K.place(h || 90); K.y += 24; K.txt(M, K.y, t, 13, { g: 1, c: VERT }); if (s) { K.y += 13; K.txt(M, K.y, s, 8.5, { c: GRIS, max: W }); } K.y += 9; }
   // cols : [titre, largeur, alignement, type] ; type « p » = [fait, total] affiché en pourcentage avec barre
   function table(cols, rows, vide, max) {
@@ -131,8 +148,8 @@ function _rapPdf_(D) {
       if (r.tot) K.rect(M, K.y, W, 17, FOND);
       var x = M; cols.forEach(function (c, j) {
         var v = r[j], bx = c[2] ? x + c[1] - 6 : x + (j ? 0 : 4);
-        if (c[3] === "p") { var p = _rapP_(v); K.txt(bx, K.y + 10.5, p === null ? "–" : p + " %", 8.8, { g: 1, c: _rapCoul_(p), a: c[2] }); if (p !== null) { K.rect(x + 8, K.y + 13, c[1] - 14, 1.6, "E2E8F0"); K.rect(x + 8, K.y + 13, (c[1] - 14) * p / 100, 1.6, _rapCoul_(p)); } }
-        else K.txt(bx, K.y + 11.5, c[3] === "d" ? _indeFr_(v) || "Jamais" : v, 8.6, { a: c[2], g: !!r.tot || c[3] === "g", max: c[1] - 7, c: c[3] === "e" ? (v === "Gagnée" ? "15803D" : v === "Perdue" ? "B91C1C" : "1F2937") : "1F2937" });
+        if (c[3] === "p" || c[3] === "pn") { var p = _rapP_(v), co = c[3] === "pn" ? "334155" : _rapCoul_(p); K.txt(bx, K.y + 10.5, p === null ? (c[3] === "pn" ? "" : "–") : p + " %", 8.8, { g: 1, c: co, a: c[2] }); if (p !== null) { K.rect(x + 8, K.y + 13, c[1] - 14, 1.6, "E2E8F0"); K.rect(x + 8, K.y + 13, (c[1] - 14) * Math.min(100, p) / 100, 1.6, c[3] === "pn" ? CLAIR : co); } }
+        else K.txt(bx, K.y + 11.5, c[3] === "d" ? _indeFr_(v) || "Jamais" : c[3] === "dv" ? _indeFr_(v) || "–" : v, 8.6, { a: c[2], g: !!r.tot || c[3] === "g", max: c[1] - 7, c: c[3] === "e" ? (v === "Gagnée" ? "15803D" : v === "Perdue" ? "B91C1C" : "1F2937") : "1F2937" });
         x += c[1];
       });
       K.y += 17; K.rect(M, K.y, W, 0.4, "E2E8F0");
@@ -140,10 +157,17 @@ function _rapPdf_(D) {
     if (reste) { K.y += 13; K.txt(M + 4, K.y, "Et " + reste + " autre" + (reste > 1 ? "s" : "") + " : liste complète dans le fichier Excel.", 8.5, { c: GRIS }); }
   }
   // En-tête
-  K.logo(K.W - M - 62, 34, 62); K.y = 62; K.txt(M, K.y, D.titre, 25, { g: 1, c: VERT }); K.y += 21; K.txt(M, K.y, D.periode, 13); K.y += 15; K.txt(M, K.y, "Situation arrêtée le " + D.arrete + (D.avant ? ". Évolution par rapport à : " + D.avant.charAt(0).toLowerCase() + D.avant.slice(1) : ""), 8.5, { c: GRIS, max: W - 80 });
+  K.logo(K.W - M - 62, 34, 62); K.y = 62; K.txt(M, K.y, D.titre, 25, { g: 1, c: VERT }); if (D.pour) { K.y += 24; K.txt(M, K.y, D.nomQui, 16, { g: 1, max: W - 90 }); if (D.poste) { K.y += 14; K.txt(M, K.y, D.poste, 9.5, { c: GRIS, max: W - 90 }); } } K.y += 21; K.txt(M, K.y, D.periode, 13); K.y += 15; K.txt(M, K.y, "Situation arrêtée le " + D.arrete + (D.avant ? ". Évolution par rapport à : " + D.avant.charAt(0).toLowerCase() + D.avant.slice(1) : ""), 8.5, { c: GRIS, max: W - 80 });
   K.y += 14;
+  // Synthèse, points forts, axes et conseils
+  titre("Synthèse"); K.para(M, W, D.an.texte, 10);
+  if (D.an.forts.length) { titre("Points forts", "", 60); D.an.forts.forEach(function (x) { K.place(16); K.rect(M + 1, K.y + 6.5, 4, 4, "15803D"); K.para(M + 13, W - 13, x, 9.5); }); }
+  if (D.an.axes.length) {
+    titre("Axes de progression et conseils", "Du plus urgent au plus avancé.", 110);
+    D.an.axes.forEach(function (a, i) { K.place(58); if (i) K.rect(M, K.y + 7, W, 0.4, "E2E8F0"); K.y += i ? 22 : 12; K.txt(M, K.y, a.p + " %", 13, { g: 1, c: _rapCoul_(a.p) }); var w = K.txt(M + 46, K.y, a.t, 10.5, { g: 1 }); K.txt(M + 54 + w, K.y, a.r, 9.5, { c: _rapCoul_(a.p) }); K.y += 1; K.para(M + 46, W - 46, a.c, 9.2, { c: "475569" }); });
+  }
   // Où en est l'équipe
-  titre("Où en est l'équipe");
+  titre(D.pour && D.pour !== "*" ? "Avancement" : "Où en est l'équipe", "", 120);
   D.ind.forEach(function (i) {
     var fort = i.k === "ent"; if (fort) K.rect(M, K.y, W, 27, FOND);
     K.txt(M + 6, K.y + 12, i.lib, 10, { g: 1, max: 206 }); K.txt(M + 6, K.y + 22, i.prec, 7.8, { c: GRIS });
@@ -161,21 +185,44 @@ function _rapPdf_(D) {
     var av = D.semaines.filter(function (s) { return s.c; });
     if (av.length > 1) { titre("Avancement à la fin de chaque semaine", "D'après les rapports hebdomadaires archivés."); table([["Semaine", 105]].concat(RAP_IND.map(function (i) { return [i[2], 58, "d", "p"]; })), av.map(function (s) { return [s.lib].concat(RAP_IND.map(function (i) { return s.c[i[0]]; })); })); }
   }
+  // Tous les indicateurs, par catégorie
+  titre("Tous les indicateurs", "Les mêmes chiffres que dans " + (D.pour ? "l'onglet Objectifs." : "le tableau de pilotage."), 130);
+  D.cats.forEach(function (g, i) {
+    var l = g.l.concat(g.k === "entreprises" && D.obj && D.obj[1] ? [["Contacts ajoutés " + D.obj[2] + ", sur l'objectif", D.obj[0], D.obj[1]]] : []);
+    if (g.j && !g.j[1] && !l.some(function (x) { return x[1]; })) return; K.place(Math.min(34 + 17 * l.length, 200)); if (i) K.y += 10;
+    table([[g.t, 301], ["Nombre", 70, "d"], ["Sur", 60, "d"], ["Part", 80, "d", "pn"]], l.map(function (x) { return [x[0], String(x[1]), x[2] ? String(x[2]) : "", x[2] ? [x[1], x[2]] : null]; }));
+  });
+  if (D.pour === "*") return K.fin(D.titre + " de l'équipe, " + D.periode);
+  var perso = !!D.pour;
   // Membres
+  if (!perso) {
   titre("Où en est chacun", "Part du portefeuille à jour. Entreprises : contactées ou relancées depuis moins d'un mois, sur le total de leurs secteurs.", 120);
   table([["Membre", 105]].concat(RAP_IND.map(function (i) { return [i[2], 58, "d", "p"]; })), D.membres.map(function (m) { return [m.nom].concat(RAP_IND.map(function (i) { return m.v[i[0]]; })); }), "Aucun membre suivi : à désigner dans Réglages, Équipe.");
   titre("Activité de chacun", D.type === "hebdo" ? "Pendant la semaine." : "Pendant la période.");
   table([["Membre", 151], ["Étudiants", 80, "d"], ["Entreprises contactées", 95, "d"], ["Contacts ajoutés", 80, "d"], ["Objectif", 50, "d"], ["Visites", 55, "d"]], D.membres.map(function (m) { return [m.nom, m.etus, m.cont, m.crea, m.obj || "–", m.vis]; }), "Aucun membre suivi.");
+  titre("Priorités de chacun", "Le détail et les conseils sont dans le rapport personnel de chaque membre et dans le fichier Excel.", 120);
+  table([["Membre", 121], ["Première priorité", 195], ["Deuxième priorité", 195]], D.prio.map(function (m) { var a = function (i) { var x = m.axes[i]; return x ? RAP_COURT[x.k] + " " + x.p + " %, " + x.r : "–"; }; return [m.nom, a(0), a(1)]; }), "Aucun membre suivi.");
+  }
   // Secteurs
   var S = D.secteurs.filter(function (s) { return s.t || s.lt; }), so = function (k) { return S.reduce(function (n, s) { return n + s[k]; }, 0); }, tot = ["Ensemble des secteurs", "", so("n") + " sur " + so("t"), [so("n"), so("t")], so("crea"), so("alt"), so("lc") + " sur " + so("lt")]; tot.tot = 1;
-  titre("Entreprises et lycées par secteur", "Contactées : au moins un échange ou une démarche noté depuis moins d'un mois. Total : entreprises de la base HECG. Lycées : contactés sur total.", 120);
+  titre("Entreprises et lycées par secteur", "Contactées : échange noté depuis moins d'un mois, sur les entreprises de la base HECG. Lycées : contactés sur total.", 120);
   table([["Secteur", 116], ["Responsable", 100], ["Contactées", 70, "d"], ["Part", 55, "d", "p"], ["Ajoutés", 50, "d"], ["Alternants", 55, "d"], ["Lycées", 65, "d"]], S.map(function (s) { return [s.nom, s.resp, s.n + " sur " + s.t, [s.n, s.t], s.crea, s.alt, s.lc + " sur " + s.lt]; }).concat(S.length ? [tot] : []), "Aucune entreprise dans les secteurs.");
+  // Rapport personnel : ce qu'il reste à faire
+  if (perso) {
+    titre("Étudiants à contacter en priorité", "Sans alternance et sans échange récent dans leur carnet."); table([["Étudiant", 190, "", "g"], ["Classe", 110], ["Dernier échange", 96, "", "d"], ["Statut", 115]], D.relance.map(function (x) { return x.slice(1); }), "Aucun : tous les étudiants sans alternance sont suivis.", 60);
+    titre("Admissions à compléter"); table([["Préinscrit", 160, "", "g"], ["Classe", 91], ["Il manque", 260]], D.admR, "Aucune : tous les dossiers sont complets.", 60);
+    titre("Alternants à visiter"); table([["Étudiant", 160, "", "g"], ["Classe", 91], ["Entreprise", 170], ["Rendez-vous prévu", 90, "", "dv"]], D.visR, "Aucun : tous les alternants ont été visités.", 60);
+    titre("Ateliers à faire suivre"); table([["Étudiant", 160, "", "g"], ["Classe", 91], ["Il manque", 260]], D.ateR, "Aucun : tous les étudiants sont formés.", 60);
+    titre("CV à récupérer"); table([["Étudiant", 160, "", "g"], ["Classe", 91], ["Absent de", 260]], D.cvR, "Aucun CV manquant.", 40);
+    titre("Entreprises à relancer", "Aucun échange depuis un mois ou plus."); table([["Entreprise", 200, "", "g"], ["Secteur", 105], ["Ville", 125], ["Dernier échange", 81, "", "d"]], D.froides.map(function (x) { return [x[2], x[0], x[3], x[4]]; }), "Aucune : toutes ont été contactées.", 40);
+    titre("Lycées à contacter ou à rappeler"); table([["Lycée", 200, "", "g"], ["Ville", 90], ["État", 78], ["Rappel", 60, "", "dv"], ["Téléphone", 83]], D.lycR.map(function (x) { return x; }), "Aucun : tous les lycées ont été contactés.", 40);
+  }
   // Listes
   titre("Mouvements d'alternance"); table([["Date", 56, "", "d"], ["Étudiant", 130, "", "g"], ["Classe", 75], ["Alternance", 62, "", "e"], ["Entreprise", 108], ["Responsable", 80]], D.mv, "Aucun mouvement sur la période.", 60);
   titre("Contacts d'entreprises ajoutés"); table([["Date", 56, "", "d"], ["Entreprise", 150, "", "g"], ["Contact", 110], ["Secteur", 95], ["Ajouté par", 100]], D.crea, "Aucun contact validé sur la période.", 60);
   titre("Visites en entreprise"); table([["Date", 56, "", "d"], ["Étudiant", 140, "", "g"], ["Classe", 80], ["Entreprise", 135], ["Par", 100]], D.visites, "Aucune visite honorée sur la période.", 60);
-  titre("Étudiants à contacter en priorité", "Sans alternance et sans échange récent dans leur carnet."); table([["Responsable", 115], ["Étudiant", 150, "", "g"], ["Classe", 85], ["Dernier échange", 76, "", "d"], ["Statut", 85]], D.relance, "Aucun : tous les étudiants sans alternance sont suivis.", D.type === "mensuel" ? 120 : 60);
-  return K.fin(D.titre + " " + D.periode);
+  if (!perso) titre("Étudiants à contacter en priorité", "Sans alternance et sans échange récent dans leur carnet."); if (!perso) table([["Responsable", 115], ["Étudiant", 150, "", "g"], ["Classe", 85], ["Dernier échange", 76, "", "d"], ["Statut", 85]], D.relance, "Aucun : tous les étudiants sans alternance sont suivis.", D.type === "mensuel" ? 120 : 60);
+  return K.fin(D.titre + (perso ? ", " + D.nomQui + ", " : " ") + D.periode);
 }
 
 // ── Excel ───────────────────────────────────────────────────────────────────
@@ -192,19 +239,30 @@ function _rapXlsx_(D) {
   // cols : [titre, largeur, type]
   var F = [];
   function feuille(nom, sous, cols, rows) { F.push({ nom: nom, sous: sous, cols: cols, rows: rows }); }
-  var pc = function (a) { return a && a[1] ? a[0] / a[1] : null; };
+  var pc = function (a) { return a && a[1] ? a[0] / a[1] : null; }, axe = function (a) { return [a.t, a.r, a.n, a.tot, pc([a.n, a.tot]), a.c]; }, cle = function (t) { return t.replace(/ dans (son|les?) secteurs?.*/, " dans"); }, perso = D.pour && D.pour !== "*";
   feuille("Synthèse", "Situation arrêtée le " + D.arrete + (D.avant ? ". Évolution par rapport à : " + D.avant : ""), [["Indicateur", 44, "g"], ["Précision", 26, "t"], ["Fait", 10, "n"], ["Total", 10, "n"], ["Part", 12, "p"], ["Évolution (points)", 18, "n"]], D.ind.map(function (i) { return [i.lib, i.prec, i.n, i.t, pc([i.n, i.t]), i.evo]; }));
+  feuille("Priorités", "Axes de progression, du plus urgent au plus avancé, et conseils", (D.pour ? [] : [["Membre", 26, "g"]]).concat([["Axe de progression", 38, "g"], ["Reste à faire", 20, "t"], ["Fait", 9, "n"], ["Total", 9, "n"], ["Part", 11, "p"], ["Conseil", 95, "t"]]), D.pour ? D.an.axes.map(axe) : D.an.axes.map(function (a) { return ["Toute l'équipe"].concat(axe(a)); }).concat(D.prio.reduce(function (l, m) { return l.concat(m.axes.map(function (a) { return [m.nom].concat(axe(a)); })); }, [])));
+  feuille("Indicateurs", "Tous les indicateurs, par catégorie", [["Catégorie", 34, "t"], ["Indicateur", 46, "g"], [D.pour ? "Nombre" : "Équipe", 11, "n"], ["Sur", 11, "n"], ["Part", 12, "p"]].concat(D.pour ? [] : D.prio.map(function (m) { return [m.nom, 15, "n"]; })), D.cats.reduce(function (l, g) { return l.concat(g.l.map(function (x) { return [g.t, x[0], x[1], x[2], x[2] ? pc([x[1], x[2]]) : null].concat(D.pour ? [] : D.prio.map(function (m) { var c = m.cats.filter(function (y) { return y.k === g.k; })[0].l.filter(function (y) { return cle(y[0]) === cle(x[0]); })[0]; return c ? c[1] : 0; })); })); }, []));
   feuille("Activité", "Ce qui s'est passé pendant la période", [["Activité", 44, "g"], ["Nombre", 12, "n"]], D.act);
   var cm = [["Membre", 28, "g"], ["Poste", 34, "t"], ["Étudiants", 11, "n"]]; RAP_IND.forEach(function (i) { cm.push([i[2] + " : fait", 13, "n"], [i[2] + " : total", 13, "n"], [i[2] + " : part", 13, "p"]); }); cm.push(["Entreprises contactées sur la période", 20, "n"], ["Contacts ajoutés", 12, "n"], ["Objectif de contacts", 12, "n"], ["Visites sur la période", 13, "n"]);
-  feuille("Par membre", "Avancement du portefeuille et activité de chacun", cm, D.membres.map(function (m) { var l = [m.nom, m.poste, m.etus]; RAP_IND.forEach(function (i) { var v = m.v[i[0]]; l.push(v[0], v[1], pc(v)); }); return l.concat([m.cont, m.crea, m.obj || null, m.vis]); }));
-  feuille("Par secteur", "Contactées : échange ou démarche noté depuis moins d'un mois", [["Secteur", 26, "g"], ["Responsable", 26, "t"], ["Entreprises contactées", 14, "n"], ["Entreprises référencées", 14, "n"], ["Part", 12, "p"], ["Contacts ajoutés sur la période", 17, "n"], ["Alternants", 12, "n"], ["Lycées contactés", 12, "n"], ["Lycées", 10, "n"], ["Part", 12, "p"]], D.secteurs.map(function (s) { return [s.nom, s.resp, s.n, s.t, pc([s.n, s.t]), s.crea, s.alt, s.lc, s.lt, pc([s.lc, s.lt])]; }));
+  if (!D.pour) feuille("Par membre", "Avancement du portefeuille et activité de chacun", cm, D.membres.map(function (m) { var l = [m.nom, m.poste, m.etus]; RAP_IND.forEach(function (i) { var v = m.v[i[0]]; l.push(v[0], v[1], pc(v)); }); return l.concat([m.cont, m.crea, m.obj || null, m.vis]); }));
+  if (D.pour !== "*") feuille("Par secteur", "Contactées : échange ou démarche noté depuis moins d'un mois", [["Secteur", 26, "g"], ["Responsable", 26, "t"], ["Entreprises contactées", 14, "n"], ["Entreprises référencées", 14, "n"], ["Part", 12, "p"], ["Contacts ajoutés sur la période", 17, "n"], ["Alternants", 12, "n"], ["Lycées contactés", 12, "n"], ["Lycées", 10, "n"], ["Part", 12, "p"]], D.secteurs.map(function (s) { return [s.nom, s.resp, s.n, s.t, pc([s.n, s.t]), s.crea, s.alt, s.lc, s.lt, pc([s.lc, s.lt])]; }));
   if (D.semaines.length) feuille("Semaine par semaine", "Activité, puis avancement relevé dans chaque rapport hebdomadaire", [["Semaine", 20, "g"], ["Entreprises contactées", 14, "n"], ["Contacts ajoutés", 12, "n"], ["Visites", 10, "n"], ["Alternances gagnées", 13, "n"], ["Alternances perdues", 13, "n"]].concat(RAP_IND.map(function (i) { return [i[2], 13, "p"]; })), D.semaines.map(function (s) { return [s.lib, s.cont, s.crea, s.vis, s.gain, s.perte].concat(RAP_IND.map(function (i) { return s.c ? pc(s.c[i[0]]) : null; })); }));
+  if (D.pour !== "*") {
   feuille("Entreprises contactées", "Échanges et démarches notés pendant la période", [["Date", 12, "d"], ["Entreprise", 36, "g"], ["Secteur", 24, "t"], ["Moyen", 16, "t"], ["Par", 24, "t"], ["Compte rendu", 70, "t"]], D.cont);
   feuille("Entreprises à relancer", "Aucun échange depuis un mois ou plus", [["Secteur", 24, "t"], ["Responsable", 24, "t"], ["Entreprise", 40, "g"], ["Ville", 28, "t"], ["Dernier échange", 14, "d"]], D.froides);
   feuille("Contacts ajoutés", "Avec SIRET et code postal, sans doublon", [["Date", 12, "d"], ["Entreprise", 36, "g"], ["Contact", 28, "t"], ["Secteur", 24, "t"], ["Ajouté par", 24, "t"], ["Hors de son secteur", 14, "t"]], D.crea);
   feuille("Mouvements", "Alternances gagnées, perdues ou changées", [["Date", 12, "d"], ["Étudiant", 30, "g"], ["Classe", 16, "t"], ["Alternance", 14, "t"], ["Entreprise", 36, "t"], ["Responsable", 24, "t"]], D.mv);
   feuille("Visites", "Visites honorées pendant la période", [["Date", 12, "d"], ["Étudiant", 30, "g"], ["Classe", 16, "t"], ["Entreprise", 36, "t"], ["Par", 24, "t"]], D.visites);
   feuille("Étudiants à contacter", "Sans alternance et sans échange récent", [["Responsable", 24, "t"], ["Étudiant", 30, "g"], ["Classe", 16, "t"], ["Dernier échange", 14, "d"], ["Statut", 22, "t"]], D.relance);
+  }
+  if (perso) {
+    feuille("Admissions à compléter", "Préinscrits dont le dossier est incomplet", [["Préinscrit", 32, "g"], ["Classe", 16, "t"], ["Il manque", 60, "t"]], D.admR);
+    feuille("Alternants à visiter", "Aucune visite honorée cette année scolaire", [["Étudiant", 32, "g"], ["Classe", 16, "t"], ["Entreprise", 38, "t"], ["Rendez-vous prévu", 16, "d"]], D.visR);
+    feuille("Ateliers à faire suivre", "Étudiants sans alternance", [["Étudiant", 32, "g"], ["Classe", 16, "t"], ["Il manque", 60, "t"]], D.ateR);
+    feuille("CV à récupérer", "CV absents du CRM ou de la CVthèque", [["Étudiant", 32, "g"], ["Classe", 16, "t"], ["Absent de", 26, "t"]], D.cvR);
+    feuille("Lycées à contacter", "Jamais contactés, ou rappel arrivé à échéance", [["Lycée", 44, "g"], ["Ville", 24, "t"], ["État", 20, "t"], ["Rappel", 14, "d"], ["Téléphone", 18, "t"]], D.lycR);
+  }
   var xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   var txt = function (r, s, v) { return '<c r="' + r + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + X(v) + "</t></is></c>"; };
   var Z = [["[Content_Types].xml", xml + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + F.map(function (f, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>"],
@@ -214,7 +272,7 @@ function _rapXlsx_(D) {
     ["xl/styles.xml", xml + "<styleSheet " + ns + '><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="5"><font><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FF2F6F78"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF64748B"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F6F78"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE2E8F0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10">'
       + [[0, 0, 0, 0, ""], [0, 1, 0, 0, ""], [0, 2, 0, 0, ""], [0, 3, 2, 0, '<alignment vertical="center" wrapText="1"/>'], [0, 0, 0, 1, '<alignment vertical="top" wrapText="1"/>'], [3, 0, 0, 1, '<alignment vertical="top"/>'], [9, 4, 0, 1, '<alignment vertical="top"/>'], [164, 0, 0, 1, '<alignment horizontal="left" vertical="top"/>'], [0, 4, 0, 1, '<alignment vertical="top" wrapText="1"/>'], [0, 3, 2, 0, '<alignment horizontal="right" vertical="center" wrapText="1"/>']].map(function (s) { return '<xf numFmtId="' + s[0] + '" fontId="' + s[1] + '" fillId="' + s[2] + '" borderId="' + s[3] + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"' + (s[4] ? ' applyAlignment="1">' + s[4] + "</xf>" : "/>"); }).join("") + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']];
   F.forEach(function (f, i) {
-    var n = f.rows.length, L = ['<row r="1" ht="28" customHeight="1">' + txt("A1", 1, D.titre + ", " + D.periode.charAt(0).toLowerCase() + D.periode.slice(1)) + "</row>", '<row r="2">' + txt("A2", 2, f.sous) + "</row>", '<row r="4" ht="' + (f.cols.some(function (c) { return c[0].length > c[1]; }) ? 48 : 22) + '" customHeight="1">' + f.cols.map(function (c, j) { return txt(col(j) + "4", c[2] === "n" || c[2] === "p" ? 9 : 3, c[0]); }).join("") + "</row>"];
+    var n = f.rows.length, L = ['<row r="1" ht="28" customHeight="1">' + txt("A1", 1, D.titre + (D.pour ? ", " + D.nomQui : "") + ", " + D.periode.charAt(0).toLowerCase() + D.periode.slice(1)) + "</row>", '<row r="2">' + txt("A2", 2, f.sous) + "</row>", '<row r="4" ht="' + (f.cols.some(function (c) { return c[0].length > c[1]; }) ? 48 : 22) + '" customHeight="1">' + f.cols.map(function (c, j) { return txt(col(j) + "4", c[2] === "n" || c[2] === "p" ? 9 : 3, c[0]); }).join("") + "</row>"];
     f.rows.forEach(function (r, k) {
       L.push('<row r="' + (k + 5) + '">' + f.cols.map(function (c, j) {
         var v = r[j], a = col(j) + (k + 5), s = ST[c[2]];
@@ -233,7 +291,7 @@ function _rapXlsx_(D) {
 // ── Archive, envoi et calendrier ────────────────────────────────────────────
 var RAP_MIME = { pdf: "application/pdf", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 function _rapFichiers_(D) {
-  var n = "HECG " + D.titre + " " + (D.type === "mensuel" ? D.deb.slice(0, 7) : D.deb + " au " + D.fin);
+  var n = "HECG " + D.titre + (D.pour === "*" ? " Équipe" : D.pour ? " " + D.nomQui.replace(/[\\\/:*?"<>|]/g, "") : "") + " " + (D.type === "mensuel" ? D.deb.slice(0, 7) : D.deb + " au " + D.fin);
   return { pdf: Utilities.newBlob(_rapPdf_(D), RAP_MIME.pdf, n + ".pdf"), xlsx: Utilities.newBlob(_rapXlsx_(D), RAP_MIME.xlsx, n + ".xlsx") };
 }
 function _rapDossier_() {
@@ -241,32 +299,70 @@ function _rapDossier_() {
   if (id) try { return DriveApp.getFolderById(id); } catch (e) {}
   var f = DriveApp.createFolder("CRM HECG — Rapports de pilotage (privé)"); pr.setProperty("INDE_DRIVE_RAP", f.getId()); return f;
 }
-function _rapCreer_(ss, T, type, deb, fin, par) {
-  var id = (type === "hebdo" ? "H" : type === "mensuel" ? "M" : "E") + deb + (type === "etape" ? "_" + Date.now() : ""), x = _rapListe_().filter(function (r) { return r.id === id; })[0]; if (x) return x;   // figé : jamais refait
+function _rapId_(type, deb, qui) { return (type === "hebdo" ? "H" : type === "mensuel" ? "M" : "E") + deb + (type === "etape" ? "_" + Date.now() : "") + (qui ? "~" + qui : ""); }
+function _rapCreer_(ss, T, type, deb, fin, par, qui) {
+  qui = qui || ""; var id = _rapId_(type, deb, qui), x = type === "etape" ? null : _rapListe_().filter(function (r) { return r.id === id; })[0]; if (x) return x;   // figé : jamais refait
   T = T || _indeTableau_(ss);
-  var D = _rapDonnees_(ss, T, type, deb, fin), F = _rapFichiers_(D), dos = _rapDossier_(), a = dos.createFile(F.pdf).getId(), b = dos.createFile(F.xlsx).getId();
-  _indePoser_("RAPPORTS", id, [id, type, deb, fin, Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm"), par, a, b, type === "etape" ? "Non envoyé" : "", JSON.stringify(D.chiffres)]);
-  _indeJournal_(par, "Rapport archivé", D.titre + ", " + D.periode);
-  return { id: id, type: type, deb: deb, fin: fin, pdf: a, xlsx: b, mail: type === "etape" ? "Non envoyé" : "" };
+  var D = _rapDonnees_(ss, T, type, deb, fin, qui), F = _rapFichiers_(D), dos = _rapDossier_(), a = dos.createFile(F.pdf).getId(), b = dos.createFile(F.xlsx).getId(), c = T.cfg.mails.membre, m = T.cfg.membres.filter(function (y) { return y.ref === qui; })[0];
+  var st = type === "etape" || (qui && !(INDE_ACTIF && c.actif && c.rapports && (!m || m.mail !== false))) ? "Non envoyé" : "";
+  _indePoser_("RAPPORTS", id, [id, type, deb, fin, Utilities.formatDate(new Date(), "Europe/Paris", "dd/MM/yyyy HH:mm"), par, a, b, st, JSON.stringify(D.chiffres)]);
+  _indeJournal_(par, "Rapport archivé", D.titre + (qui ? ", " + D.nomQui : "") + ", " + D.periode);
+  return { id: id, qui: qui, type: type, deb: deb, fin: fin, pdf: a, xlsx: b, mail: st };
+}
+// Membres ayant un portefeuille : un rapport personnel chacun
+function _rapQui_(T) {
+  return T.cfg.membres.map(function (m) { return m.ref; }).filter(function (r) { return T.equipe.some(function (m) { return m.ref === r; }) && (T.secteurs.some(function (s) { return s.resp === r; }) || T.etus.some(function (e) { return e.resp === r || e.rv === r; }) || T.lycees.some(function (l) { return l.resp === r; })); });
+}
+// Crée les rapports manquants d'une période. null si le temps manque (limite Google : 6 min) : les rapports déjà faits sont gardés, la suite au relevé suivant.
+function _rapLot_(ss, T, type, B, quis, t0) {
+  var L = _rapListe_(), o = {};
+  for (var i = 0; i < quis.length; i++) {
+    var id = _rapId_(type, B[0], quis[i]), x = L.filter(function (r) { return r.id === id; })[0];
+    if (!x) { if (Date.now() - t0 > 180000) return null; x = _rapCreer_(ss, T, type, B[0], B[1], "Automatique", quis[i]); }
+    o[quis[i]] = x;
+  }
+  return o;
+}
+function _rapPieces_(ids) { return ids.map(function (i) { return DriveApp.getFileById(i).getBlob(); }); }
+// Pièces jointes d'un mail d'essai : fabriquées sur le moment, non archivées
+function _rapExemple_(ss, T, ref) {
+  var b = _rapBornes_("hebdo", T.auj), r = T.equipe.some(function (m) { return m.ref === ref; }) ? ref : (T.equipe[0] || {}).ref, a = _rapFichiers_(_rapDonnees_(ss, T, "hebdo", b[0], b[1], r)), e = _rapFichiers_(_rapDonnees_(ss, T, "hebdo", b[0], b[1], "*"));
+  return [a.pdf, a.xlsx, e.pdf];
 }
 function _rapMail_(T, type, deb, fin) {
-  var M = _rapMes_(T, ""), P = _rapPeriode_(type, deb, fin), t = type === "mensuel" ? "Rapport mensuel" : "Rapport hebdomadaire";
-  return { objet: t + ", " + P.charAt(0).toLowerCase() + P.slice(1), html: _indeCadre_(t, "<p>" + _indeH_(P) + '</p><table style="width:100%;border-collapse:collapse;font-size:14px">' + RAP_IND.map(function (i) { return _indeLigne_(i[1] + (i[0] === "ent" ? " depuis moins d'un mois" : ""), M[i[0]][0], M[i[0]][1]); }).join("") + '</table><p>Le détail par membre et par secteur est dans le PDF joint, les listes complètes dans le fichier Excel. Les deux sont archivés dans l\'onglet Rapports.</p><p><a href="' + INDE_URL + 'tableau_pilotage.html" style="color:#1A4E8A;font-weight:bold">Ouvrir le tableau de pilotage</a></p>') };
+  var P = _rapPeriode_(type, deb, fin), t = type === "mensuel" ? "Rapport mensuel" : "Rapport hebdomadaire", an = _indeAnalyse_(T, "", { av: _indeAvant_(T, "") }), nom = {}; T.equipe.forEach(function (m) { nom[m.ref] = m.nom; });
+  var ch = _rapQui_(T).map(function (r) { var A = _indeAnalyse_(T, r, {}).axes.slice(0, 2); return '<tr><td style="padding:7px 12px 7px 0;border-bottom:1px solid #e2e8f0;vertical-align:top"><b>' + _indeH_(nom[r]) + '</b></td><td style="padding:7px 0;border-bottom:1px solid #e2e8f0">' + (A.length ? A.map(function (a) { return _indeH_(RAP_COURT[a.k] + " " + a.p + " %, " + a.r); }).join("<br>") : "À jour") + "</td></tr>"; }).join("");
+  return { objet: t + ", " + P.charAt(0).toLowerCase() + P.slice(1), html: _indeCadre_(t, "<p>" + _indeH_(P) + "</p>" + _indeCorpsMail_(T, "", an, { max: 7, milieu: ch ? '<h3 style="font-size:16px;color:#1A4E8A;margin:26px 0 8px">Priorités de chacun</h3><table style="width:100%;border-collapse:collapse;font-size:14px">' + ch + "</table>" : "" })
+    + '<p>En pièces jointes : le rapport complet (PDF et Excel), le rapport de l\'équipe et celui de chaque membre (PDF). Tous sont archivés, avec leur version Excel, dans l\'onglet Rapports.</p><p><a href="' + INDE_URL + 'tableau_pilotage.html" style="color:#1A4E8A;font-weight:bold">Ouvrir le tableau de pilotage</a></p>') };
+}
+// Mail mensuel d'un membre (les rapports de la semaine partent avec le mail d'avancement, voir _indeMailsAuto_)
+function _rapMailMois_(T, m, B) {
+  var P = _rapPeriode_("mensuel", B[0], B[1]), an = _indeAnalyse_(T, m.ref, { noms: true, av: _indeAvant_(T, m.ref) });
+  return { objet: "Votre rapport mensuel, " + P.toLowerCase(), html: _indeCadre_("Votre rapport mensuel", "<p>Bonjour " + _indeH_(m.nom.split(" ")[0]) + ",</p><p>Voici votre bilan de " + _indeH_(P.toLowerCase()) + ".</p>" + _indeCorpsMail_(T, m.ref, an, { blocs: T.cfg.mails.membre.blocs })
+    + "<p>En pièces jointes : votre rapport détaillé du mois (PDF et Excel) et le rapport de l'équipe.</p><p><a href=\"" + INDE_URL + 'objectifs.html" style="color:#1A4E8A;font-weight:bold">Ouvrir mes objectifs</a></p>') };
 }
 // Dernière semaine et dernier mois terminés
 function _rapBornes_(type, auj) {
   if (type === "hebdo") { var f = _indePlus_(_indeLundi_(auj), -1); return [_indePlus_(f, -6), f]; }
   var g = _indePlus_(auj.slice(0, 8) + "01", -1); return [g.slice(0, 8) + "01", g];
 }
-function _rapAuto_(ss, cfg, now) {
-  var c = cfg.mails.rapport, auj = _indeJour_(now), h = +Utilities.formatDate(now, "Europe/Paris", "H"), T = null, L = null; if (!c.actif) return;
+// Renvoie false si le temps a manqué : rien n'est envoyé tant que tous les rapports de la période ne sont pas prêts
+function _rapAuto_(ss, cfg, now, t0) {
+  var c = cfg.mails.rapport, cm = cfg.mails.membre, auj = _indeJour_(now), h = +Utilities.formatDate(now, "Europe/Paris", "H"), T = null, fini = true; if (!c.actif) return true;
   ["hebdo", "mensuel"].forEach(function (type) {
-    var B = _rapBornes_(type, auj), le = type === "hebdo" ? _indePlus_(_indeLundi_(auj), (+c.jour || 1) - 1) : auj.slice(0, 8) + "01"; if (B[1] < cfg.debut || auj < le || (auj === le && h < +c.heure)) return;   // un rapport manqué part au relevé suivant
-    L = L || _rapListe_(); var x = L.filter(function (r) { return r.id === (type === "hebdo" ? "H" : "M") + B[0]; })[0]; if (x && x.mail) return;
-    T = T || _indeTableau_(ss); x = x || _rapCreer_(ss, T, type, B[0], B[1], "Automatique");
-    var m = _rapMail_(T, type, B[0], B[1]); _indeEnvoyer_(INDE_MAITRE, m.objet, m.html, [x.pdf, x.xlsx].map(function (i) { return DriveApp.getFileById(i).getBlob(); }));
-    _rapNoter_(x.id, "Envoyé le " + _indeFr_(auj));
+    var B = _rapBornes_(type, auj), le = type === "hebdo" ? _indePlus_(_indeLundi_(auj), (+c.jour || 1) - 1) : auj.slice(0, 8) + "01"; if (!fini || B[1] < cfg.debut || auj < le || (auj === le && h < +c.heure)) return;   // un rapport manqué part au relevé suivant
+    var id = _rapId_(type, B[0], ""), x = _rapListe_().filter(function (r) { return r.id === id; })[0]; if (x && x.mail) return;
+    T = T || _indeTableau_(ss); var quis = _rapQui_(T), J = _rapLot_(ss, T, type, B, ["", "*"].concat(quis), t0 || Date.now()); if (!J) { fini = false; return; }
+    var m = _rapMail_(T, type, B[0], B[1]), dit = "Envoyé le " + _indeFr_(auj);
+    _indeEnvoyer_(INDE_MAITRE, m.objet, m.html, _rapPieces_([J[""].pdf, J[""].xlsx, J["*"].pdf].concat(quis.map(function (r) { return J[r].pdf; })))); _rapNoter_(id, dit);
+    if (type !== "mensuel" || !INDE_ACTIF || !cm.actif || !cm.rapports) return;
+    var n = 0; T.cfg.membres.forEach(function (q) {
+      var y = T.equipe.filter(function (e) { return e.ref === q.ref; })[0]; if (!y || q.mail === false || !J[q.ref]) return;
+      try { var M = _rapMailMois_(T, y, B); _indeEnvoyer_(y.email, M.objet, M.html, _rapPieces_([J[q.ref].pdf, J[q.ref].xlsx, J["*"].pdf])); _rapNoter_(J[q.ref].id, dit); n++; } catch (e) { _indeJournal_("Automatique", "Mail non envoyé", y.nom + " : " + e); }
+    });
+    if (n) _rapNoter_(J["*"].id, dit);
   });
+  return fini;
 }
 function _rapNoter_(id, mail) { var d = _indeLire_("RAPPORTS"); for (var i = 0; i < d.length; i++) if (String(d[i][0]) === id) _indeWs_("RAPPORTS").getRange(i + 2, 9, 1, 1).setValues([[mail]]); }
 // Demandes de l'onglet Rapports (compte maître seulement, contrôlé par _indeAcces_)
@@ -276,8 +372,9 @@ function _rapApi_(op, p, ss) {
     var x = _rapListe_().filter(function (r) { return r.id === String(p.id || ""); })[0], f = p.f === "xlsx" ? "xlsx" : "pdf"; if (!x) throw new Error("Rapport introuvable.");
     var b = DriveApp.getFileById(x[f]).getBlob(); return { success: true, nom: b.getName(), type: RAP_MIME[f], b64: Utilities.base64Encode(b.getBytes()) };
   }
+  var qui = String(p.qui || ""); if (qui && qui !== "*" && !_indeEquipe_(ss).liste.some(function (m) { return m.ref === qui; })) throw new Error("Membre introuvable.");
   var auj = _indeAuj_(), deb = p.periode === "mois" ? auj.slice(0, 8) + "01" : _indeLundi_(auj);
-  return { success: true, id: _indeVerrou_(function () { return _rapCreer_(ss, null, "etape", deb, auj, String(p.nomAuteur || "Direction")).id; }) };
+  return { success: true, id: _indeVerrou_(function () { return _rapCreer_(ss, null, "etape", deb, auj, String(p.nomAuteur || "Direction"), qui).id; }) };
 }
 
 // Logo HECG (JPEG)

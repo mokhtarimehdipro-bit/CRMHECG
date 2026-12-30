@@ -93,10 +93,10 @@ function _indeDefaut_() {
   return {
     debut: "2027-01-04", delaiSuivi: 30, noteSur: 20, ficheMode: "validee",
     statutsSans: ["En recherche", "Non su", ""],
-    membres: [], classes: {}, secteurs: sect, zoneOuest: true, ouvert: { objectifs: true, perimetre: true, saisie: false }, suppleants: { v: 2, c: {}, s: {} },
+    membres: [], classes: {}, secteurs: sect, zoneOuest: true, ouvert: { objectifs: true, perimetre: true, suppleants: true, saisie: false }, suppleants: { v: 2, c: {}, s: {} },
     mails: {
-      membre: { actif: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
-        blocs: { admission: true, suivi: true, visites: true, ateliers: true, entreprises: true, lycees: true } },
+      membre: { actif: true, rapports: true, freq: "hebdo", jour: 1, heure: 8, objet: "Votre avancement de la semaine", intro: "Voici où en est votre portefeuille.",
+        blocs: { admission: true, suivi: true, visites: true, ateliers: true, entreprises: true, lycees: true, conseils: true } },
       cv: { actif: true, freq: "hebdo", jour: 2, heure: 8, objet: "CV manquants de vos étudiants", intro: "Il manque les CV des étudiants sans alternance ci-dessous. Merci de les récupérer et de les ajouter." },
       alternance: { actif: true, objetGain: "Bonne nouvelle : {etudiant} a une alternance", objetPerte: "{etudiant} n'a plus d'alternance" },
       rapport: { actif: true, freq: "hebdo", jour: 1, heure: 8 }
@@ -113,6 +113,7 @@ function _indeCfg_() {
   Object.keys(def).forEach(function (k) { if (c[k] === undefined) c[k] = def[k]; });
   Object.keys(def.mails).forEach(function (k) { var m = c.mails[k] = c.mails[k] || {}; Object.keys(def.mails[k]).forEach(function (q) { if (m[q] === undefined) m[q] = def.mails[k][q]; }); });
   if (c.ouvert.perimetre === undefined) c.ouvert.perimetre = true;
+  if (c.ouvert.suppleants === undefined) c.ouvert.suppleants = true;
   // Suppléants : c = { classe|campus: [réf] }, s = { secteur: [réf] }. Avant le 30/12/2026 ils étaient désignés par titulaire : repris sur chacune de ses classes et chacun de ses secteurs.
   if (c.suppleants.v !== 2) {
     var anc = c.suppleants, sp = c.suppleants = { v: 2, c: {}, s: {} }, de = function (r, q) { var l = anc[r]; return (Array.isArray(l) ? l : (l || {})[q]) || []; };
@@ -120,7 +121,7 @@ function _indeCfg_() {
     c.secteurs.forEach(function (x) { var l = de(x.resp, "s"); if (l.length) sp.s[x.id] = l.slice(); });
   }
   if (c.delegations) { if (c.delegations.length) c.delegationsRetirees = c.delegations; delete c.delegations; }   // fonction retirée le 30/12/2026
-  if (c.mails.membre.blocs.ateliers === undefined) c.mails.membre.blocs.ateliers = true;
+  ["ateliers", "conseils"].forEach(function (k) { if (c.mails.membre.blocs[k] === undefined) c.mails.membre.blocs[k] = true; });
   return c;
 }
 function _indeSauverCfg_(c, par) {
@@ -132,7 +133,7 @@ function _indeSauverCfg_(c, par) {
     s.cps.forEach(function (x) { if (vu[x]) throw new Error("Le code postal " + x + " est à la fois dans « " + vu[x] + " » et « " + s.nom + " »."); vu[x] = s.nom; });
   });
   c.delaiSuivi = Math.max(1, +c.delaiSuivi || 30); c.noteSur = Math.max(1, +c.noteSur || 20);
-  c.ouvert = { objectifs: !!(c.ouvert || {}).objectifs, perimetre: (c.ouvert || {}).perimetre !== false, saisie: !!(c.ouvert || {}).saisie };
+  c.ouvert = { objectifs: !!(c.ouvert || {}).objectifs, perimetre: (c.ouvert || {}).perimetre !== false, suppleants: (c.ouvert || {}).suppleants !== false, saisie: !!(c.ouvert || {}).saisie };
   _indePoser_("CONFIG", "config", ["config", JSON.stringify(c), _indeAuj_(), par]); _indeOuvertMaj_(c);
 }
 function _indeCleClasse_(classe, campus) { return String(classe || "").trim() + "|" + (String(campus || "").toUpperCase() === "HECG_AIX" ? "HECG_AIX" : "HECG"); }
@@ -342,8 +343,8 @@ function _indeAuto_() {
 // Une photo par jour des avancements, pour afficher leur évolution
 function _indeHisto_(ss) {
   var auj = _indeAuj_(), pr = PropertiesService.getScriptProperties(); if (pr.getProperty("INDE_HISTO_JOUR") === auj) return;
-  var T = _indeTableau_(ss), m = {}, refs = { "": 1 }; T.etus.forEach(function (e) { if (e.resp) refs[e.resp] = 1; if (e.rv) refs[e.rv] = 1; });
-  Object.keys(refs).forEach(function (k) { var B = _indeBilan_(T, k); m[k] = { a: [B.admis, B.nouveaux.length], v: [B.visites, B.aVisiter.length], w: [B.formes, B.sans.length] }; });
+  var T = _indeTableau_(ss), m = {}, refs = { "": 1 }; T.etus.forEach(function (e) { if (e.resp) refs[e.resp] = 1; if (e.rv) refs[e.rv] = 1; }); T.secteurs.forEach(function (s) { if (s.resp) refs[s.resp] = 1; });
+  Object.keys(refs).forEach(function (k) { var x = _rapMes_(T, k); m[k] = { a: x.adm, v: x.vis, w: x.ate, s: x.sui, e: x.ent, l: x.lyc, c: x.cv }; });
   _indePoser_("HISTO", auj, [auj, JSON.stringify(m)]); pr.setProperty("INDE_HISTO_JOUR", auj);
 }
 function _indeReleve_(ss) {
@@ -454,17 +455,12 @@ function _indeBilan_(T, ref) {
     sans: S, suivis: f(S, function (e) { return e.suiviOk; }), relancer: E.filter(function (e) { return e.alerteSuivi; }), aVisiter: A, visites: f(A, function (e) { return e.visOk; }), formes: f(S, function (e) { return e.cvAt && e.liAt && e.crmAt; }), cvDus: C, cvManque: C.filter(function (e) { return !e.cvCrm || !e.cvSite; }),
     creations: K, lycees: Y, lycContact: f(Y, function (l) { return l.s.etat && l.s.etat !== "À contacter"; }), lycOk: f(Y, function (l) { return l.s.etat === "Présentation obtenue"; }) };
 }
-function _indeMailMembre_(T, m) {
-  var B = _indeBilan_(T, m.ref), c = T.cfg.mails.membre, b = c.blocs, h = "<p>Bonjour " + _indeH_(m.nom.split(" ")[0]) + ",</p><p>" + _indeH_(c.intro) + '</p><table style="width:100%;border-collapse:collapse;font-size:14px">', n = B.nouveaux.length, lundi = _indeLundi_(_indePlus_(T.auj, -1));
-  if (b.admission) h += _indeLigne_("Préinscrits admis (dossier complet)", B.admis, n) + _indeLigne_("Questionnaires passés et notés", B.q, n) + _indeLigne_("Fiches de positionnement", B.fiche, n) + _indeLigne_("Rendez-vous physiques", B.entr, n);
-  if (b.suivi) h += _indeLigne_("Étudiants sans alternance suivis ce mois-ci", B.suivis, B.sans.length);
-  if (b.visites) h += _indeLigne_("Alternants visités en entreprise", B.visites, B.aVisiter.length);
-  if (b.ateliers) h += _indeLigne_("Étudiants sans alternance formés (ateliers)", B.formes, B.sans.length);
-  if (b.entreprises && m.objectif) h += _indeLigne_("Contacts d'entreprises ajoutés sur la semaine", B.creations.filter(function (x) { return x.ok && x.date >= lundi; }).length, m.objectif);
-  if (b.lycees && B.lycees.length) h += _indeLigne_("Lycées contactés", B.lycContact, B.lycees.length);
-  h += "</table>";
-  if (b.suivi && B.relancer.length) h += '<p style="margin-top:18px"><b>À contacter en priorité</b> (aucun échange depuis plus de ' + T.cfg.delaiSuivi + " jours) : " + _indeNoms_(B.relancer.slice(0, 25)) + (B.relancer.length > 25 ? " et " + (B.relancer.length - 25) + " autres" : "") + ".</p>";
-  return { objet: c.objet, html: _indeCadre_(c.objet, h) };
+function _indeMailMembre_(T, m, joints) {
+  var c = T.cfg.mails.membre, lundi = _indeLundi_(_indePlus_(T.auj, -1)), obj = [T.creations.filter(function (x) { return x.ok && x.ref === m.ref && x.date >= lundi; }).length, +m.objectif || 0, "sur la semaine"];
+  var an = _indeAnalyse_(T, m.ref, { noms: true, av: _indeAvant_(T, m.ref), obj: obj }), B = _indeBilan_(T, m.ref), h = "<p>Bonjour " + _indeH_(m.nom.split(" ")[0]) + ",</p><p>" + _indeH_(c.intro) + "</p>";
+  var pr = c.blocs.conseils === false && c.blocs.suivi !== false && B.relancer.length ? '<p style="margin-top:18px"><b>À contacter en priorité</b> (aucun échange depuis ' + T.cfg.delaiSuivi + " jours ou plus) : " + _indeNoms_(B.relancer.slice(0, 25)) + (B.relancer.length > 25 ? " et " + (B.relancer.length - 25) + " autres" : "") + ".</p>" : "";
+  h += _indeCorpsMail_(T, m.ref, an, { blocs: c.blocs, obj: obj, milieu: pr });
+  return { objet: c.objet, html: _indeCadre_(c.objet, h + (joints ? "<p>En pièces jointes : votre rapport détaillé de la semaine écoulée (PDF et Excel) et le rapport de l'équipe.</p>" : "") + '<p><a href="' + INDE_URL + 'objectifs.html" style="color:#1A4E8A;font-weight:bold">Ouvrir mes objectifs</a></p>') };
 }
 function _indeMailCv_(T, m) {
   var l = _indeBilan_(T, m.ref).cvManque, c = T.cfg.mails.cv; if (!l.length) return null;
@@ -497,17 +493,20 @@ function _indeEcheance_(c, cle, now) {
 function _indeMailsAuto_(ss) {
   var cfg = _indeCfg_(), now = new Date(), auj = _indeAuj_(), pr = PropertiesService.getScriptProperties(), T = null;
   if (auj <= cfg.debut) return;   // premier envoi : la semaine qui suit le début du suivi
-  _rapAuto_(ss, cfg, now);   // rapports hebdomadaire et mensuel (inde_rapports.gs)
+  var t0 = Date.now(); if (_rapAuto_(ss, cfg, now, t0) === false) return;   // rapports (inde_rapports.gs) ; false : pas assez de temps, la suite au prochain relevé
   if (!INDE_ACTIF) return;
   ["membre", "cv"].forEach(function (k) {
     if (!_indeEcheance_(cfg.mails[k], k, now)) return;
+    var B = _rapBornes_("hebdo", auj), J = null;
+    if (k === "membre" && cfg.mails.membre.rapports && B[1] >= cfg.debut) { T = T || _indeTableau_(ss); J = _rapLot_(ss, T, "hebdo", B, ["*"].concat(_rapQui_(T)), t0); if (!J) return; }
     pr.setProperty("INDE_ENVOI_" + k, auj);   // posé avant l'envoi : jamais deux fois
-    T = T || _indeTableau_(ss);
+    T = T || _indeTableau_(ss); var envoye = false;
     cfg.membres.forEach(function (m) {
       var x = T.equipe.filter(function (q) { return q.ref === m.ref; })[0]; if (!x || m.mail === false) return;
-      var M = k === "membre" ? _indeMailMembre_(T, { ref: m.ref, nom: x.nom, objectif: m.objectif }) : _indeMailCv_(T, { ref: m.ref, nom: x.nom });
-      if (M) try { _indeEnvoyer_(x.email, M.objet, M.html); } catch (e) { _indeJournal_("Automatique", "Mail non envoyé", x.nom + " : " + e); }
+      var pj = J && J[m.ref] && !/^Envoyé/.test(J[m.ref].mail) ? _rapPieces_([J[m.ref].pdf, J[m.ref].xlsx, J["*"].pdf]) : null, M = k === "membre" ? _indeMailMembre_(T, { ref: m.ref, nom: x.nom, objectif: m.objectif }, !!pj) : _indeMailCv_(T, { ref: m.ref, nom: x.nom });
+      if (M) try { _indeEnvoyer_(x.email, M.objet, M.html, pj); if (pj) { _rapNoter_(J[m.ref].id, "Envoyé le " + _indeFr_(auj)); envoye = true; } } catch (e) { _indeJournal_("Automatique", "Mail non envoyé", x.nom + " : " + e); }
     });
+    if (envoye) _rapNoter_(J["*"].id, "Envoyé le " + _indeFr_(auj));
   });
 }
 function _indeApercu_(T, type, ref) {
@@ -515,7 +514,7 @@ function _indeApercu_(T, type, ref) {
   if (type === "rapport") { var b = _rapBornes_("hebdo", T.auj); return _rapMail_(T, "hebdo", b[0], b[1]); }
   if (type === "cv") return _indeMailCv_(T, M) || { objet: "(aucun envoi)", html: "<p>Aucun CV manquant pour " + _indeH_(x.nom) + " : ce mail ne partirait pas.</p>" };
   if (type === "gain" || type === "perte") return _indeMailAltContenu_(T.cfg, M, "Prénom NOM", "Classe", "", type === "perte" ? "Perte" : "Gain", "Entreprise exemple", "Entreprise exemple");
-  return _indeMailMembre_(T, M);
+  return _indeMailMembre_(T, M, T.cfg.mails.membre.rapports);
 }
 
 // ── Dossier étudiant ────────────────────────────────────────────────────────
@@ -576,7 +575,8 @@ function _indeFiltre_(T, ref, su) {
 function _indePerim_(T, ref, su) {
   var cl = {}, nom = {}, S = T.cfg.suppleants; T.equipe.forEach(function (m) { nom[m.ref] = m.nom; });
   // Pour le titulaire : ses suppléants ; pour un suppléant : le titulaire
-  var qui = function (sup, resp) { return su ? (resp && nom[resp] ? [nom[resp]] : []) : (sup || []).map(function (r) { return nom[r] || r; }); };
+  var montrer = T.cfg.ouvert.suppleants !== false;   // réglage « Suppléants » de la vue d'ensemble
+  var qui = function (sup, resp) { return su ? (resp && nom[resp] ? [nom[resp]] : []) : (montrer && sup || []).map(function (r) { return nom[r] || r; }); };
   var E = T.etus.filter(function (e) { return su ? su.c.indexOf(_indeCleClasse_(e.classe, e.campus)) !== -1 : e.resp === ref; }); if (su) su.c.forEach(function (k) { cl[k] = 0; });
   E.forEach(function (e) { var k = _indeCleClasse_(e.classe, e.campus); cl[k] = (cl[k] || 0) + 1; });
   var Z = T.secteurs.filter(function (s) { return su ? su.s.indexOf(s.id) !== -1 : s.resp === ref; }), P = T.ents.filter(function (e) { return Z.some(function (s) { return s.id === e[4]; }); }), L = T.lycees.filter(function (l) { return su ? su.s.indexOf(l.sect) !== -1 : l.resp === ref; }), o = {};
@@ -619,7 +619,7 @@ function _indeFichePermise_(ss, moi, id) {
 function _indeEquipeCfg_(p, op, par, ss) {
   var c = _indeCfg_(), eq = _indeEquipe_(ss), existe = function (r) { return eq.liste.some(function (m) { return m.ref === r; }); }, note = "";
   if (op === "ouvrir") {
-    if (!/^(objectifs|perimetre|saisie)$/.test(String(p.cle))) throw new Error("Réglage inconnu.");
+    if (!/^(objectifs|perimetre|suppleants|saisie)$/.test(String(p.cle))) throw new Error("Réglage inconnu.");
     c.ouvert[p.cle] = String(p.val) === "1"; note = p.cle + " : " + (c.ouvert[p.cle] ? "affiché" : "masqué");
   } else if (op === "suppleants") {
     var pt = String(p.part), k = String(p.cle || ""), l = _indeJson_(p.liste, []); if (pt !== "c" && pt !== "s") throw new Error("Choix inconnu.");
@@ -662,7 +662,7 @@ function handleInde_(p, ss) {
     if (op === "lycImport") { var L = _indeImportLycees_(par); _indeJournal_(par, "Lycées", "Import : " + L.nouveaux + " nouveau(x)"); return createJsonResponse_({ success: true, r: L }); }
     if (op === "refValider") return createJsonResponse_({ success: true, r: _indeRefValider_(p, par, ss) });
     if (op === "rapportEtape") return createJsonResponse_(_rapApi_(op, p, ss));
-    if (op === "testMail") { var TT = _indeTableau_(ss), M = _indeApercu_(TT, String(p.type || ""), String(p.ref || "")), pj = null; if (p.type === "rapport") { var bo = _rapBornes_("hebdo", TT.auj), fi = _rapFichiers_(_rapDonnees_(ss, TT, "hebdo", bo[0], bo[1])); pj = [fi.pdf, fi.xlsx]; } _indeEnvoyer_(INDE_MAITRE, "[TEST] " + M.objet, M.html, pj); return createJsonResponse_({ success: true }); }
+    if (op === "testMail") { var TT = _indeTableau_(ss), M = _indeApercu_(TT, String(p.type || ""), String(p.ref || "")), pj = null; if (p.type === "rapport") { var bo = _rapBornes_("hebdo", TT.auj), fi = _rapFichiers_(_rapDonnees_(ss, TT, "hebdo", bo[0], bo[1])); pj = [fi.pdf, fi.xlsx]; } if (p.type === "membre" && TT.cfg.mails.membre.rapports) pj = _rapExemple_(ss, TT, String(p.ref || "")); _indeEnvoyer_(INDE_MAITRE, "[TEST] " + M.objet, M.html, pj); return createJsonResponse_({ success: true }); }
     if (op === "lycee") {
       var uai = String(p.uai || ""), s = _indeJson_(p.suivi, null); if (!s) throw new Error("Données manquantes.");
       _indeVerrou_(function () {

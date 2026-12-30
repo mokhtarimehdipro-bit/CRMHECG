@@ -3,6 +3,11 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-30-4', date: '30/12/2026', titre: 'Page Entreprises : toutes les entreprises des secteurs',
+    points: [
+      'Nouvel onglet « Toutes les entreprises des secteurs » : 57 428 établissements employeurs avec leur SIRET, leur adresse, leur code postal, leur ville, leur activité et leur effectif (source : INSEE).',
+      'Cherchez par nom, SIRET, adresse, ville ou activité, puis cliquez sur « Créer » pour ouvrir la fiche HECG déjà remplie. Vous pouvez aussi cocher plusieurs entreprises, ou exporter la liste.'],
+    guides: ['entreprises'] },
   { id: '2026-12-30-3', date: '30/12/2026', titre: 'Entreprises autour de l\'étudiant, saisie guidée et suppléances',
     points: [
       'Carte du dossier étudiant : cochez « Afficher les autres entreprises du secteur » pour afficher en jaune les entreprises des secteurs HECG, avec leur activité et leur SIRET. L\'étudiant dispose de la même case. Zoomez pour les voir, et ajoutez-en une à la base HECG en un clic.',

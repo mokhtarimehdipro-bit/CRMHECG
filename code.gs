@@ -324,6 +324,7 @@ function doPostInner_(e) {
       case "assistant":          return handleAssistant_(params, ss);
       case "guideLu":            return handleGuideLu_(params, ss);   // guides.gs
       case "importCabinets":     return handleImportCabinets_(params, ss);     // cabinets.gs
+      case "importInsee":        return handleImportInsee_(params, ss);        // cabinets.gs
       case "itineraireCabinets": return handleItineraireCabinets_(params, ss); // cabinets.gs
 
       // --- APPARENCE : thèmes (niveau 14+ et compte maître, voir apparence.gs) ---

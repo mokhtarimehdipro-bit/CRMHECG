@@ -75,5 +75,5 @@ window.HecgAnnuaire = (function () {
     carte.on('moveend', plusTard); reglages(); dessiner();
     return { rafraichir: plusTard, points: function () { return calque.getLayers().length; } };
   }
-  return { brancher: brancher, norm: norm };
+  return { brancher: brancher, norm: norm, esc: esc, activite: activite, effectifs: EF, familles: FAM };
 })();

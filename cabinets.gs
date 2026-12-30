@@ -124,3 +124,39 @@ function handleItineraireCabinets_(p, ss) {
     String(p.targetId || p.refAuteur || ""), "Itinéraire depuis " + String(p.cp || "?") + " : " + String(p.nb || 0) + " cabinet(s), " + String(p.mode || "") + ", " + String(p.km || "?") + " km");
   return createJsonResponse_({ success: true });
 }
+// ── Fiches HECG créées depuis la liste INSEE des secteurs (partenaires.html, annuaire-liste.js) ──
+// { entreprises: [{ siret, nom, adresse, cp, ville, lat, lon, naf, activite, effectif }] } : une ligne sans interlocuteur par
+// entreprise absente de la base ; les autres sont retrouvées (SIRET, SIREN + code postal, nom + code postal). ids : { siret: id }.
+function handleImportInsee_(p, ss) {
+  var L = (Array.isArray(p.entreprises) ? p.entreprises : []).filter(function (c) { return /^\d{14}$/.test(String((c || {}).siret || "")) && String(c.nom || "").trim() && /^\d{5}$/.test(String(c.cp || "")); });
+  var admin = String(p.roleAuteurValide || "") === "Administrateur" || PARAM_MASTER_EMAILS.indexOf(String(p.emailAuteur || "").toLowerCase()) !== -1, max = admin ? 500 : 50;
+  if (!L.length) return createJsonResponse_({ success: false, message: "Aucune entreprise reçue." });
+  if (L.length > max) return createJsonResponse_({ success: false, message: "Au plus " + max + " fiches à la fois." });
+  var lock = LockService.getScriptLock(), pris = false;
+  try {
+    lock.waitLock(20000); pris = true;
+    var ws = getSheetSafe_(ss, "Partenariat"), adrC = _adrCols_(ws), cc = _cabCols_(ws), data = ws.getDataRange().getValues(), H = data[0].map(function (x) { return String(x || "").trim(); }), lec = _adrColsLecture_(data[0]);
+    var parSiret = {}, parSirenCp = {}, parNomCp = {}, ids = {}, rows = [], now = new Date(), cDate = H.indexOf(DATE_CREATION_HEADER), largeur = Math.max(ws.getLastColumn(), H.length);
+    for (var i = 1; i < data.length; i++) {
+      var id = String(data[i][1] || "").trim(); if (!id) continue;
+      var a = _adrDeLigne_(data[i], lec), cp = String(a.cp || "").trim(), nn = _cabNomNorm_(data[i][2]);
+      if (a.siret) { parSiret[a.siret] = id; parSirenCp[String(a.siret).slice(0, 9) + "|" + cp] = id; } else if (nn) parNomCp[nn + "|" + cp] = id;
+    }
+    var sur = function (s, n) { s = String(s || "").trim().slice(0, n || 150); return /^[=+\-@]/.test(s) ? "'" + s : s; };   // jamais interprété comme une formule
+    L.forEach(function (c) {
+      var ex = ids[c.siret] || parSiret[c.siret] || parSirenCp[c.siret.slice(0, 9) + "|" + c.cp] || parNomCp[_cabNomNorm_(c.nom) + "|" + c.cp]; if (ex) { ids[c.siret] = ex; return; }
+      var r = []; for (var k = 0; k < largeur; k++) r.push("");
+      r[1] = "ENTC" + c.siret; r[2] = sur(c.nom); r[10] = sur(c.adresse); r[11] = String(c.cp); r[12] = sur(c.ville);
+      if (adrC.lat >= 0) r[adrC.lat] = Number(c.lat) || ""; if (adrC.lon >= 0) r[adrC.lon] = Number(c.lon) || "";
+      if (adrC.statut >= 0) r[adrC.statut] = "SIRENE"; if (adrC.siret >= 0) r[adrC.siret] = "'" + c.siret; if (cDate >= 0) r[cDate] = now;
+      r[cc["Activité"]] = /^69\.?20/.test(String(c.naf || "")) ? CAB_ACTIVITE : sur(c.activite, 80); r[cc["Source"]] = "INSEE " + Utilities.formatDate(now, Session.getScriptTimeZone(), "dd/MM/yyyy"); r[cc["Effectif"]] = CAB_EFFECTIFS[c.effectif] || "";
+      rows.push(r); ids[c.siret] = r[1];
+    });
+    if (rows.length) {
+      ws.getRange(ws.getLastRow() + 1, 1, rows.length, largeur).setValues(rows); _invalidatePartnersCache_();
+      logAction_(p.nomAuteur || p.emailAuteur, p.roleAuteurValide, "Création", "Entreprises — Fiches depuis la liste INSEE", rows.length === 1 ? rows[0][1] : "", rows.length + " fiche(s) créée(s) : " + rows.slice(0, 10).map(function (r) { return r[2]; }).join(", ") + (rows.length > 10 ? "…" : ""));
+    }
+    return createJsonResponse_({ success: true, crees: rows.length, presents: L.length - rows.length, ids: ids });
+  } catch (e) { return createJsonResponse_({ success: false, message: String(e.message || e) }); }
+  finally { if (pris) lock.releaseLock(); }
+}

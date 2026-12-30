@@ -1552,7 +1552,7 @@
         }
         function _carteAnnuaireJs() {
             if (window.HecgAnnuaire) return Promise.resolve();
-            return new Promise((ok, ko) => { const j = document.createElement('script'); j.src = 'annuaire.js?v=1'; j.onload = ok; j.onerror = ko; document.head.appendChild(j); });
+            return new Promise((ok, ko) => { const j = document.createElement('script'); j.src = 'annuaire.js?v=2'; j.onload = ok; j.onerror = ko; document.head.appendChild(j); });
         }
         // Points jaunes : entreprises des secteurs hors base HECG, affichées seulement si l'étudiant le souhaite
         function _carteAnnuaireBrancher() {
