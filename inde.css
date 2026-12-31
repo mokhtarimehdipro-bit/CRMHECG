@@ -85,3 +85,5 @@ details.carte summary{cursor:pointer;font-weight:700;font-size:14px;color:#33415
 .ls{margin-top:6px}.ls summary,.rfh summary{cursor:pointer;font-size:13px;font-weight:600;color:#475569}.ls>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 0;border-top:1px solid #eef2f7}.ls>div>span{min-width:110px;font-weight:600;font-size:13px}.rfh{margin-top:16px}.cp .su,.ps .su{display:block;color:#64748b;font-weight:400}
 
 .pot .j{min-width:130px}.pot .pt td{background:#f1f5f9}.pot td a{color:#1A4E8A;font-weight:600;text-decoration:underline;white-space:nowrap}
+/* Appels en série */
+.ph table.t{min-width:860px}.ph .tel{white-space:nowrap;font-size:15px}.ph td input[type=text]{width:100%;min-width:170px}.ph .phb{width:150px;white-space:nowrap}.ph .phb small{white-space:normal}.ph tr.phok td{background:#f2fbf5}.phm{position:sticky;bottom:-22px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border-top:1px solid #cbd5e1;padding:12px 0;margin-top:8px}

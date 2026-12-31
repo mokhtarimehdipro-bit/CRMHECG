@@ -3,6 +3,22 @@
    « AAAA-MM-JJ-n »), avec les guides concernés (ids de guides.js, dont la version a été incrémentée).
    hecg-nav.js affiche une fois à chaque membre de l'équipe les entrées qu'il n'a pas encore lues. */
 window.HECG_NOUVEAUTES = [
+  { id: '2026-12-31-3', date: '31/12/2026', titre: 'Appels en série : un clic, l’appel est noté',
+    points: [
+      'Objectifs › Appels en série : la liste de vos entreprises, lycées ou étudiants avec leur numéro. Cliquez sur « Appel fait » : la date et l’heure sont inscrites dans la fiche.',
+      'Onglet « Liste INSEE » : appelez aussi les entreprises sans fiche HECG. « Appel fait » crée leur fiche et y note l’appel, sans vous faire attendre.',
+      'Cochez plusieurs lignes pour les valider ensemble. Le compte rendu est facultatif, et un appel noté par erreur peut être annulé.'],
+    guides: ['prise-en-main'] },
+  { id: '2026-12-31-2', date: '31/12/2026', titre: 'Carte et itinéraire dans Entreprises, objectifs des suppléants',
+    points: [
+      'Entreprises : le bouton « Carte et itinéraire » ouvre la même carte que le dossier étudiant, avec les autres entreprises des secteurs en jaune et l’itinéraire de démarchage.',
+      'Objectifs : votre périmètre attitré et votre périmètre en suppléance sont maintenant séparés, tout comme les entreprises potentielles.',
+      'Ce qu’un suppléant fait compte dans ses propres objectifs, et plus dans ceux du titulaire.',
+      'Offres : fond jaune clair pour les offres à qualifier, vert clair pour les offres vérifiées.'],
+    guides: ['entreprises', 'prise-en-main'] },
+  { id: '2026-12-31-1', date: '31/12/2026', titre: 'Tableau de pilotage : tous les responsables de secteur',
+    points: ['Vue d’ensemble de la direction : un membre qui suit uniquement des secteurs, sans classe, apparaît désormais avec les autres.'],
+    guides: ['prise-en-main'] },
   { id: '2026-12-30-7', date: '30/12/2026', titre: 'Objectifs, lycées et saisie guidée : ouverts à toute l’équipe',
     points: [
       'Objectifs : chaque référent voit ses chiffres, ses classes, ses secteurs et ce qui lui reste à faire. « Saisie guidée » fait défiler les fiches à traiter une par une.',

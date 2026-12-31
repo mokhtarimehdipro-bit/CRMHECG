@@ -17,6 +17,12 @@
     </style>
     <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
 <script src="hecg-nav.js?v=18"></script>
+<style>
+/* Teinte légère selon la qualité de l'offre, conservée dans la nouvelle présentation (qui met les autres cartes en blanc) */
+html[data-da] body:not(.no-theme) main .of-qualifier{background:#fffbeb!important;border:1px solid #f3dfa6!important;border-left:4px solid #e0a526!important}
+html[data-da] body:not(.no-theme) main .of-verifiee{background:#f2fbf5!important;border:1px solid #c3e6cf!important;border-left:4px solid #3f9d63!important}
+html[data-da] body:not(.no-theme) main .of-obsolete{background:#fdf6f6!important;border:1px solid #edd5d5!important;border-left:4px solid #c98a8a!important}
+</style>
 </head>
 <body class="bg-gray-50 min-h-screen">
     
@@ -707,15 +713,15 @@
                 let bgCarte = "bg-white border-gray-100"; 
                 let badgeQualite = "bg-gray-100 text-gray-600 border-gray-200";
 
-                if (qualiteTexte.includes("qualifier")) { bgCarte = "bg-yellow-50 border-yellow-400"; badgeQualite = "bg-yellow-100 text-yellow-800 border-yellow-300"; } 
-                else if (qualiteTexte.includes("obsolete") || qualiteTexte.includes("annule")) { bgCarte = "bg-red-50 border-red-300 opacity-80"; badgeQualite = "bg-red-100 text-red-800 border-red-200"; } 
-                else if (qualiteTexte.includes("valide") || qualiteTexte.includes("vérifiée")) { bgCarte = "bg-green-50 border-green-400"; badgeQualite = "bg-green-100 text-green-800 border-green-300"; }
+                if (qualiteTexte.includes("qualifier")) { bgCarte = "of-qualifier bg-yellow-50 border-yellow-300"; badgeQualite = "bg-yellow-100 text-yellow-800 border-yellow-300"; } 
+                else if (qualiteTexte.includes("obsolete") || qualiteTexte.includes("annule")) { bgCarte = "of-obsolete bg-red-50 border-red-200 opacity-80"; badgeQualite = "bg-red-100 text-red-800 border-red-200"; } 
+                else if (qualiteTexte.includes("valide") || qualiteTexte.includes("verifie")) { bgCarte = "of-verifiee bg-green-50 border-green-300"; badgeQualite = "bg-green-100 text-green-800 border-green-300"; }
 
                 let brutEtat = o.etat || "Non partagée";
                 let etatTexte = brutEtat.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
                 let estPartage = etatTexte.includes("partagee") || etatTexte.includes("partage");
                 if (etatTexte.includes("non")) estPartage = false;
-                if (estPartage) bgCarte = "bg-green-50 border-green-500";
+                // La couleur de la carte indique la qualité de l'offre ; le partage se lit sur son étiquette
                 let badgePartage = estPartage ? "bg-green-100 text-green-800 border-green-300" : "bg-slate-100 text-slate-500 border-slate-200";
 
                 const namesHTML = estPartage && o.destinataires && o.destinataires.length > 0 

@@ -8,7 +8,7 @@
 <title>HECG - Tableau de pilotage</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="hecg-theme.css?v=1"><link rel="stylesheet" href="hecg-da.css?v=2"><script src="hecg-da.js?v=2"></script>
-<link rel="stylesheet" href="inde.css?v=6">
+<link rel="stylesheet" href="inde.css?v=7">
 <script src="hecg-nav.js?v=18"></script>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -20,7 +20,7 @@
   <div id="app" style="display:none"></div>
 </main>
 <div id="vol"></div><div id="msg" role="status"></div>
-<script src="inde-commun.js?v=5"></script><script src="inde-mesures.js?v=6"></script><script src="inde-guide.js?v=2"></script>
+<script src="inde-commun.js?v=5"></script><script src="inde-mesures.js?v=7"></script><script src="inde-guide.js?v=3"></script><script src="annuaire.js?v=2"></script><script src="inde-appels.js?v=1"></script>
 <script>
 let C=null,modif=false;
 const V={vue:'ensemble',resp:'',classe:'',mode:'admission',etat:'',q:'',lq:'',lsec:'',letat:'',reg:'equipe',mel:'membre',per:'tout',mail:null};
@@ -29,10 +29,10 @@ async function charger(discret){
   const r=await api('getInde',{op:'tableau'});
   if(!r.success&&r.message==='Accès refusé.'){$('app').style.display='none';$('refus').style.display='block';return}
   if(!r.success){if(!T)$('app').innerHTML='<div class="carte vide">'+esc(r.message)+'<br><br><button class="b" onclick="charger()">Réessayer</button></div>';else if(!discret)msg(r.message,false);return}
-  await potPret;T=r;if(T.lecture)T.saisie=false;T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5],resp:a[6],der:a[7]||''}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);if(!modif)C=JSON.parse(JSON.stringify(T.cfg));T.secteurs.forEach(x=>SEC[x.id]=x);
+  await potPret;T=r;if(T.lecture)T.saisie=false;T.ents=T.ents.map(a=>({id:a[0],nom:a[1],cp:a[2],ville:a[3],sect:a[4],siret:a[5],resp:a[6],der:a[7]||'',o:a[8]||''}));NOM={};SEC={};T.equipe.forEach(m=>NOM[m.ref]=m.nom);if(!modif)C=JSON.parse(JSON.stringify(T.cfg));T.secteurs.forEach(x=>SEC[x.id]=x);
   if(!(discret&&V.vue==='reglages'))dessiner();if(!discret&&charger.deja)msg('Données à jour.');charger.deja=1;
 }
-function suivis(){const l=T.cfg.membres.map(m=>m.ref);return l.length?l:[...new Set(T.etus.map(e=>e.resp).filter(Boolean))]}
+function suivis(){const l=T.cfg.membres.map(m=>m.ref);return l.length?l:[...new Set(T.etus.map(e=>e.resp).concat(T.secteurs.map(x=>x.resp),...['c','s'].flatMap(k=>Object.values((T.cfg.suppleants||{})[k]||{}))).filter(Boolean))]}
 function alertes(){const f=e=>!V.resp||e.resp===V.resp,l0=T.auj;
   const kl={};Object.keys(T.classes).forEach(k=>{if(!T.cfg.classes[k])kl[k]=T.classes[k]});
   return{suivi:T.etus.filter(e=>e.alerteSuivi&&f(e)),cv:T.etus.filter(e=>e.cvDu&&(!e.cvCrm||!e.cvSite)&&f(e)),resp:T.etus.filter(e=>!e.resp),classes:V.resp?{}:kl,
@@ -69,23 +69,24 @@ async function etapeRapport(b,periode){const t=b.textContent;b.disabled=true;b.t
 // Une ligne par membre, un indicateur majeur par catégorie et ce qu'il reste à faire
 function comparaison(eq){
   const lu=lundi(T.auj),lig=r=>{const M=mesures(r),P=T.cfg.membres.find(m=>m.ref===r)||{},o=+P.objectif||0,w=T.creations.filter(c=>c.ok&&(r?c.ref===r:1)&&c.date>=lu).length,x=(g,l)=>M[g].l.findIndex(y=>y[0].startsWith(l)),nb=(g,i)=>M[g].l[i][1].length;
-    const pct=(g,fait,vide,l,suite,ok)=>{const j=M[g].j,p=pc(j[0],j[1]),i=x(g,l),k=nb(g,i);return p===null?{v:-1,vide}:{v:p,h:p+' %',s:j[0]+' sur '+j[1]+' '+fait,p,a:k?k+' '+suite:ok||'',al:k&&!ok,on:[g,i]}};
+    const pct=(g,fait,vide,l,suite,ok)=>{const j=M[g].j,p=pc(j[0],j[1]),i=x(g,l),k=nb(g,i),q=r?x(g,'Dont fait en'):-1,ds=q<0?'':', dont '+nb(g,q)+' en suppléance';return p===null?{v:-1,vide}:{v:p,h:p+' %',s:j[0]+' sur '+j[1]+' '+fait+ds,p,a:k?k+' '+suite:ok||'',al:k&&!ok,on:[g,i]}};
     const k=nb(5,x(5,'Contacts créés au total')),pl=nb(5,x(5,'Alternants dans une'));
     return{r,P,n:nb(0,0),c:[pct(1,'admis','Aucun préinscrit','Dossier','à compléter','Complet'),pct(2,'suivis','Aucun sans alternance','Sans contact','à contacter','À jour'),pct(3,'visités','Aucun alternant','Étudiants restants','à visiter','Terminé'),pct(4,'formés','Aucun sans alternance','Restent','à former','Terminé'),
       pct(5,'contactées','Aucun secteur attribué','Sans contact','à relancer'),{v:k,h:String(k),s:w+' cette semaine'+(o?', objectif '+o:''),p:o?Math.min(100,pc(w,o)):null,a:pl+' alternance'+s(pl)+' apportée'+s(pl),on:[5,x(5,'Contacts créés au total')]},pct(6,'contactés','Aucun lycée attribué','Présentations','présentation(s) obtenue(s)')]}};
   const L=eq.map(lig),t=V.tri;if(t!=null)L.sort((a,b)=>(a.c[t].v<0)-(b.c[t].v<0)||a.c[t].v-b.c[t].v);
   const H=['Admission','Suivi sans alternance','Visites','Ateliers','Entreprises relancées','Contacts ajoutés','Lycées'],IC=['circle-check','message-circle','map-pin','graduation-cap','phone','building-2','school'],ic=i=>window.HECG_DA&&HECG_DA.icone?HECG_DA.icone(IC[i]):'';
   const cel=(R,c,i)=>'<td data-l="'+H[i]+'">'+(c.vide?'<span class="cv">'+c.vide+'</span>':'<button class="cc" onclick="event.stopPropagation();detail(\''+esc(R.r)+'\','+c.on[0]+','+c.on[1]+')"><b>'+c.h+'</b><span>'+c.s+'</span>'+(c.p==null?'<i class="nu"></i>':'<i style="--p:'+c.p+'%;--c:'+(c.p>=80?'#15803d':c.p>=50?'#d97706':'#dc2626')+'"></i>')+'<em class="'+(/^(Complet|À jour|Terminé)$/.test(c.a)?'ok':i<5?'reste':'')+'">'+c.a.replace('présentation(s) obtenue(s)',c.a[0]>1||c.a.length>28?'présentations obtenues':'présentation obtenue')+(c.a?'':i===6?'0 présentation obtenue':'')+'</em></button>')+'</td>';
-  const tr=R=>'<tr class="'+(R.r?'clic':'tout')+'"'+(R.r?' onclick="V.resp=\''+esc(R.r)+'\';dessiner()"':'')+'><th scope="row">'+esc(R.r?nom(R.r):'Toute l’équipe')+'<small>'+portef(R.r).c+'<br>'+portef(R.r).s+'</small></th>'+R.c.map((c,i)=>cel(R,c,i)).join('')+'</tr>';
+  const tr=R=>'<tr class="'+(R.r?'clic':'tout')+'"'+(R.r?' onclick="V.resp=\''+esc(R.r)+'\';dessiner()"':'')+'><th scope="row">'+esc(R.r?nom(R.r):'Toute l’équipe')+'<small>'+portef(R.r).c+'<br>'+portef(R.r).s+portef(R.r).sup+'</small></th>'+R.c.map((c,i)=>cel(R,c,i)).join('')+'</tr>';
   return'<div class="carte cmp"><div class="barre" style="justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Où en est chacun</h3><p class="sous" style="margin:0">Cliquez sur une catégorie pour classer du moins avancé au plus avancé, sur un nom pour ouvrir sa fiche.</p></div><div class="def"><table><thead><tr><th></th>'+H.map((h,i)=>'<th><button class="'+(V.tri===i?'on':'')+'" onclick="V.tri=V.tri==='+i+'?null:'+i+';dessiner()">'+ic(i)+h+'</button></th>').join('')+'</tr></thead><tbody>'+tr(lig(''))+L.map(tr).join('')+'</tbody></table></div></div>'}
-const potSect=r=>cartePot(T.secteurs.filter(x=>!r||x.resp===r).map(x=>({n:x.nom,st:r?'':x.resp?nom(x.resp):'Non attribué',cps:x.cps,ents:T.ents.filter(e=>e.sect===x.id).length})),'Potentiel d’entreprises par secteur','Secteur','Ensemble des secteurs');
+const secSup=r=>r?T.secteurs.filter(x=>x.resp!==r&&supDe('s',x.id).includes(r)):[];
+const potSect=r=>cartePot(T.secteurs.filter(x=>!r||x.resp===r).map(x=>({n:x.nom,st:r?'':x.resp?nom(x.resp):'Non attribué',cps:x.cps,ents:T.ents.filter(e=>e.sect===x.id).length})),r?'Potentiel d’entreprises de ses secteurs attitrés':'Potentiel d’entreprises par secteur','Secteur','Ensemble des secteurs')+cartePot(secSup(r).map(x=>({n:x.nom,st:x.resp?'Titulaire : '+nom(x.resp):'Sans titulaire',cps:x.cps,ents:T.ents.filter(e=>e.sect===x.id).length})),'Potentiel d’entreprises de ses secteurs en suppléance','Secteur','Ensemble');
 function vEnsemble(){
   const eq=suivis();let h=(T.lecture?'':interrupteurs())+'<div class="barre puces"><button class="'+(V.resp?'':'on')+'" onclick="V.resp=\'\';dessiner()">Toute l’équipe</button>'+[...new Set(eq.concat(V.resp?[V.resp]:[]))].map(r=>'<button class="'+(V.resp===r?'on':'')+'" onclick="V.resp=\''+esc(r)+'\';dessiner()">'+esc(nom(r))+'</button>').join('')+'</div><p class="sous">Cliquez sur un chiffre pour voir la liste, puis sur une ligne pour ouvrir la fiche.</p>';
   if(!T.cfg.membres.length)h+='<div class="carte"><h3>Commencez par désigner votre équipe</h3><p class="sous">Choisissez les membres suivis, leur poste, leurs classes et leurs secteurs. En attendant, les chiffres s’appuient sur les référents actuels du CRM.</p><button class="b p" onclick="aller(\'reglages\')">Ouvrir les réglages</button></div>';
   const ba=(T.bascule||'').split('|');if(ba[1]&&T.auj<=plus(ba[0],7))h+='<div class="carte"><b>'+esc(ba[1])+' préinscrit(s) passé(s) en inscrit(s) le '+fr(ba[0])+'.</b> Les préinscrits ajoutés depuis sont les admis de la prochaine session.</div>';
   if(!V.resp)h+=comparaison(eq);
-  h+=V.resp?potSect(V.resp):cartePot(eq.map(r=>{const z=T.secteurs.filter(x=>x.resp===r);return{n:nom(r),st:z.length+' secteur'+s(z.length),cps:z.flatMap(x=>x.cps),ents:T.ents.filter(e=>e.resp===r).length,z:z.length}}).filter(x=>x.z),'Potentiel d’entreprises de chacun','Membre','Toute l’équipe');
-  if(V.resp)h+=carteGuide(V.resp);
+  h+=V.resp?potSect(V.resp):cartePot(eq.map(r=>{const z=T.secteurs.filter(x=>x.resp===r);return{n:nom(r),st:z.length+' secteur'+s(z.length)+' attitré'+s(z.length),cps:z.flatMap(x=>x.cps),ents:T.ents.filter(e=>e.resp===r).length,z:z.length}}).filter(x=>x.z),'Potentiel d’entreprises de chacun','Membre','Toute l’équipe');
+  if(V.resp)h+=carteAppels(V.resp)+carteGuide(V.resp);
   h+=(V.resp?[V.resp]:[''].concat(eq)).map(r=>fiche(r)).join('');
   const mv=T.mvts.filter(m=>!V.resp||m.resp===V.resp).slice().reverse().slice(0,12);
   h+='<div class="carte"><h3>Alternances gagnées et perdues</h3>'+(mv.length?'<div class="def"><table class="t">'+mv.map(m=>'<tr><td>'+fr(m.date)+'</td><td>'+lienE({id:m.id,prenom:m.etu,nom:''})+'<br><small class="gris">'+esc(m.classe)+' · '+esc(nom(m.resp))+'</small></td><td><span class="et '+(m.type==='Perte'?'r':m.type==='Gain'?'v':'bl')+'">'+(m.type==='Perte'?'Perdue':m.type==='Gain'?'Gagnée':'Changement')+'</span></td><td>'+esc(m.type==='Perte'?m.avant:m.apres)+'</td></tr>').join('')+'</table></div>':'<div class="vide">Aucun mouvement relevé pour l’instant.</div>')+'</div>';
@@ -158,7 +159,8 @@ function interrupteurs(){const o=T.cfg.ouvert,L=[['objectifs','Objectifs','Chaqu
 async function ouvrir(b,k){const v=!T.cfg.ouvert[k];b.disabled=true;const r=await api('inde',{op:'ouvrir',cle:k,val:v?1:0});if(!r.success){b.disabled=false;return msg(r.message,false)}T.cfg.ouvert=r.ouvert;C.ouvert=r.ouvert;dessiner();msg(k==='saisie'?(v?'Saisies ouvertes à l’équipe.':'Saisies fermées à l’équipe.'):k==='suppleants'?(v?'Chaque responsable voit le nom de ses suppléants.':'Les responsables ne voient plus leurs suppléants.'):(k==='objectifs'?'Objectifs ':'Périmètres ')+(v?'affichés à l’équipe.':'masqués à l’équipe.'))}
 // Portefeuille d'un membre : classes (étudiants) et secteurs (entreprises), avec leurs suppléants
 function portef(r){const E=T.etus.filter(e=>!r||e.resp===r),P=T.ents.filter(e=>r?e.resp===r:e.resp),cl=new Set(E.map(cle).concat(Object.keys(T.cfg.classes).filter(k=>k in T.classes&&(r?T.cfg.classes[k]===r:T.cfg.classes[k])))).size,Z=T.secteurs.filter(x=>r?x.resp===r:x.resp),se=Z.length,po=POT&&se?potDe(Z.flatMap(x=>x.cps))[0]:0;
-  return{actif:!!(cl||E.length||se),c:'<b>'+cl+' classe'+s(cl)+'</b> ('+E.length+' étudiant'+s(E.length)+')',s:'<b>'+se+' secteur'+s(se)+'</b> ('+P.length+' entreprise'+s(P.length)+(po?' sur '+nf(po)+' potentielles':'')+')'}}
+  const sc=r?Object.keys((T.cfg.suppleants||{}).c||{}).filter(k=>T.cfg.classes[k]!==r&&supDe('c',k).includes(r)).length:0,ss=secSup(r).length,sup=sc||ss?'<br><span class="gris">En suppléance : '+[sc&&sc+' classe'+s(sc),ss&&ss+' secteur'+s(ss)].filter(Boolean).join(', ')+'</span>':'';
+  return{actif:!!(cl||E.length||se||sup),sup,c:'<b>'+cl+' classe'+s(cl)+'</b> ('+E.length+' étudiant'+s(E.length)+')',s:'<b>'+se+' secteur'+s(se)+'</b> ('+P.length+' entreprise'+s(P.length)+(po?' sur '+nf(po)+' potentielles':'')+')'}}
 // Suppléants d'une classe (pt « c ») ou d'un secteur (pt « s »)
 const supDe=(pt,k)=>((T.cfg.suppleants||{})[pt]||{})[k]||[];
 function choixSup(pt,k,ti,lib){const l=supDe(pt,k);
@@ -167,7 +169,7 @@ function choixSup(pt,k,ti,lib){const l=supDe(pt,k);
 const cle=e=>e.classe+'|'+(e.campus==='HECG_AIX'?'HECG_AIX':'HECG');
 function listeSup(r,pt){const L=pt==='c'?[...new Set(Object.keys(T.cfg.classes).filter(k=>T.cfg.classes[k]===r).concat(T.etus.filter(e=>e.resp===r&&!T.cfg.classes[cle(e)]).map(cle)))].filter(k=>k[0]!=='|'&&(k in T.cfg.classes||k in T.classes)).sort().map(k=>[k,libC(k)]):T.secteurs.filter(x=>x.resp===r).map(x=>[x.id,x.nom]),n=L.filter(x=>supDe(pt,x[0]).length).length,c='sup'+pt+r;if(!L.length)return'';
   return'<details class="ls"'+(V[c]?' open':'')+' ontoggle="V[\''+esc(c)+'\']=this.open"><summary>Suppléants par '+(pt==='c'?'classe':'secteur')+(n?' ('+n+' sur '+L.length+')':'')+'</summary>'+L.map(x=>'<div><span>'+esc(x[1])+'</span>'+choixSup(pt,x[0],r,x[1])+'</div>').join('')+'</details>'}
-function entPort(r){const p=portef(r);return'<div class="port"><div>'+p.c+(r?listeSup(r,'c'):'')+'</div><div>'+p.s+(r?listeSup(r,'s'):'')+'</div></div>'}
+function entPort(r){const p=portef(r);return'<div class="port"><div>'+p.c+(r?listeSup(r,'c'):'')+'</div><div>'+p.s+(r?listeSup(r,'s'):'')+p.sup+'</div></div>'}
 async function majEq(b,d,t){if(b)b.disabled=true;const r=await api('inde',d);if(!r.success){if(b)b.disabled=false;return msg(r.message,false)}await charger(true);msg(t);return 1}
 async function suppl(pt,k,x,on){if(modif)return msg('Enregistrez d’abord vos modifications.',false);const l=supDe(pt,k).filter(y=>y!==x);if(on)l.push(x);if(await majEq(null,{op:'suppleants',part:pt,cle:k,liste:JSON.stringify(l)},nom(x)+(on?' est suppléant(e) pour ':' n’est plus suppléant(e) pour ')+(pt==='c'?libC(k):sec(k))+'.'))dessiner()}
 function vReglages(){
@@ -177,7 +179,7 @@ function vReglages(){
   return h+'<div class="bas" id="bas" style="display:'+(modif?'flex':'none')+'"><b>Modifications non enregistrées</b><div style="display:flex;gap:8px"><button class="b" onclick="C=JSON.parse(JSON.stringify(T.cfg));modif=false;dessiner()">Annuler</button><button class="b p" onclick="sauverCfg(this)">Enregistrer</button></div></div>'}
 async function sauverCfg(b){b.disabled=true;b.textContent='Enregistrement…';const r=await api('inde',{op:'config',config:JSON.stringify(C)});if(!r.success){b.disabled=false;b.textContent='Enregistrer';return msg(r.message,false)}modif=false;await charger(true);dessiner();msg('Réglages enregistrés.')}
 function rEquipe(){const A=T.equipe.filter(m=>portef(m.ref).actif),L=T.equipe.map((m,i)=>({m,i,c:C.membres.find(x=>x.ref===m.ref)})).sort((a,b)=>!a.c-!b.c);
-  return'<div class="carte"><h3>Portefeuilles de l’équipe</h3><p class="sous">Un suppléant se choisit pour une classe ou pour un secteur. Il les retrouve dans son onglet Objectifs, sous « Mes suppléances ». Les chiffres restent comptés pour le titulaire.</p>'+(A.length?'<div class="def"><table class="t eq"><tr><th>Membre</th><th>Classes</th><th>Secteurs</th></tr>'+A.map(m=>{const p=portef(m.ref);return'<tr><td><b>'+esc(m.nom)+'</b></td><td>'+p.c+listeSup(m.ref,'c')+'</td><td>'+p.s+listeSup(m.ref,'s')+'</td></tr>'}).join('')+'</table></div>':'<p class="vide">Aucun portefeuille pour l’instant. Attribuez des classes et des secteurs dans les onglets voisins.</p>')+'</div>'
+  return'<div class="carte"><h3>Portefeuilles de l’équipe</h3><p class="sous">Un suppléant se choisit pour une classe ou pour un secteur. Il les retrouve dans son onglet Objectifs, sous « Mes suppléances ». Ce qu’il y fait compte dans ses propres objectifs, pas dans ceux du titulaire.</p>'+(A.length?'<div class="def"><table class="t eq"><tr><th>Membre</th><th>Classes</th><th>Secteurs</th></tr>'+A.map(m=>{const p=portef(m.ref);return'<tr><td><b>'+esc(m.nom)+'</b></td><td>'+p.c+listeSup(m.ref,'c')+'</td><td>'+p.s+listeSup(m.ref,'s')+p.sup+'</td></tr>'}).join('')+'</table></div>':'<p class="vide">Aucun portefeuille pour l’instant. Attribuez des classes et des secteurs dans les onglets voisins.</p>')+'</div>'
   +'<details class="carte"'+(V.opt?' open':'')+' ontoggle="V.opt=this.open"><summary>Membres suivis, postes, objectif de contacts et mails</summary><div class="def"><table class="t"><tr><th>Suivi</th><th>Membre</th><th>Poste</th><th>Contacts par semaine</th><th>Reçoit les mails</th></tr>'+L.map(({m,i,c})=>'<tr><td><input type="checkbox" aria-label="Suivre '+esc(m.nom)+'" '+(c?'checked':'')+' onchange="membre('+i+',this.checked)"></td><td><b>'+esc(m.nom)+'</b></td>'+(c?'<td><input type="text" aria-label="Poste" value="'+esc(c.poste||'')+'" placeholder="'+esc(m.fonction||'Poste')+'" oninput="mb('+i+',\'poste\',this.value)"></td><td><input type="number" aria-label="Objectif" min="0" style="width:80px" value="'+esc(c.objectif||'')+'" oninput="mb('+i+',\'objectif\',+this.value||0)"></td><td><input type="checkbox" aria-label="Reçoit les mails" '+(c.mail===false?'':'checked')+' onchange="mb('+i+',\'mail\',this.checked)"></td>':'<td colspan="3"></td>')+'</tr>').join('')+'</table></div></details>'}
 function membre(i,on){const r=T.equipe[i].ref;C.membres=C.membres.filter(x=>x.ref!==r);if(on)C.membres.push({ref:r,poste:T.equipe[i].fonction||'',objectif:0,mail:true});modif=true;dessiner()}
 function mb(i,k,v){C.membres.find(x=>x.ref===T.equipe[i].ref)[k]=v;touche()}

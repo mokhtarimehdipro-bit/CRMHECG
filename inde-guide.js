@@ -6,6 +6,8 @@ const gCh=(l,x,a)=>'<div class="ch"><label>'+l+'</label>'+x+(a?'<p class="sous" 
 const gEtu=(e,x)=>'<p>'+esc(e.classe)+(e.campus==='HECG_AIX'?' (Aix)':'')+' · '+esc(e.statut||'Statut non renseigné')+(x?' · '+x:'')+'</p><p><a class="l" target="_blank" href="dossier.html?id='+encodeURIComponent(e.id)+'">Ouvrir le dossier étudiant</a></p>';
 // Une note ne compte comme contact que si elle vient du responsable de l'étudiant ou d'un suppléant (même règle que le serveur)
 const compteMoi=e=>{const m=T.moi||U.ref,S=((T.cfg||{}).suppleants||{}).c||{};return !!T.suppleance||(!!m&&(m===e.resp||(S[e.classe+'|'+(e.campus==='HECG_AIX'?'HECG_AIX':'HECG')]||[]).includes(m)))};
+// Visite saisie depuis « Mes suppléances » : c'est le suppléant qui l'a faite
+const enSup=e=>!!T.suppleance&&!!NOM[U.ref]&&e.rv!==U.ref;
 const GD={
  suivi:{n:'Étudiants à contacter',t:'Contacter les étudiants',p:'c',id:e=>e.id,nom:nE,
   l:r=>gE(r).filter(e=>e.sit==='sans'&&!e.dispense&&!e.suiviOk).sort((a,b)=>a.ech<b.ech?-1:1),
@@ -24,8 +26,8 @@ const GD={
   h:e=>{const a=e.rdvAtt;return gEtu(e,esc(e.ent||'entreprise non renseignée'))+(a?'<p>Rendez-vous prévu le <b>'+fr(a[1])+'</b>.</p>':'<p class="gris">Aucun rendez-vous prévu.</p>')+gCh('Que s’est-il passé ?','<select id="gQ" onchange="gQ()">'+(a?'<option value="fait">La visite a eu lieu</option><option value="rep">Le rendez-vous est reporté</option><option value="ann">Le rendez-vous est annulé</option>':'<option value="pris">J’ai pris rendez-vous</option><option value="fait">La visite a déjà eu lieu</option>')+'</select>')+'<div id="gZ">'+gCh('Date','<input type="date" id="gD" value="'+(a?a[1]:'')+'">')+'</div>'+gCh('Commentaire','<textarea id="gT" class="pl" rows="3"></textarea>','Enregistré dans Vie scolaire › Suivi des RDV.')},
   ap:()=>gQ(),
   async s(e){const q=$('gQ').value,d=$('gD').value,c=$('gT').value.trim(),a=e.rdvAtt;if(q!=='ann'&&!d)throw'Indiquez la date.';if(q==='fait'&&d>T.auj)throw'La date de la visite est dans le futur.';if(q==='rep'&&d<=a[1])throw'Indiquez la nouvelle date du rendez-vous.';
-   if(q==='pris'||(q==='fait'&&!a)){const r=await gApi('saveRdv',{rdv:{etuId:e.id,date:d,visiteur:e.rvNom||NOM[e.rv]||NOM[T.moi]||'',commentaire:c}});e.rdvAtt=[r.id,d];e.visPlan=d;if(q==='pris')return}
-   else if(q==='fait'&&d!==a[1]){await gApi('saveRdv',{rdv:{id:a[0],date:d}});a[1]=d}
+   if(q==='pris'||(q==='fait'&&!a)){const r=await gApi('saveRdv',{rdv:{etuId:e.id,date:d,visiteur:enSup(e)?NOM[U.ref]:e.rvNom||NOM[e.rv]||NOM[T.moi]||'',commentaire:c}});e.rdvAtt=[r.id,d];e.visPlan=d;if(q==='pris')return}
+   else if(q==='fait'&&(d!==a[1]||enSup(e))){await gApi('saveRdv',{rdv:Object.assign({id:a[0],date:d},enSup(e)?{visiteur:NOM[U.ref]}:{})});a[1]=d}
    const h=a?c:'';await gApi('statutRdv',{id:e.rdvAtt[0],statut:{fait:'Honoré',rep:'Reporté',ann:'Annulé'}[q],dateReport:q==='rep'?d:'',commentaire:h},'La date est enregistrée, mais seul un profil Administratif ou Super-admin peut confirmer une visite.');
    if(q==='fait'){e.visOk=1;e.vis=d;e.rdvAtt='';e.visPlan=''}else if(q==='rep'){e.rdvAtt[1]=d;e.visPlan=d}else{e.rdvAtt='';e.visPlan=''}}},
  ents:{n:'Entreprises à relancer',t:'Contacter ou relancer les entreprises',p:'s',id:e=>e.id,nom:e=>e.nom,l:r=>T.ents.filter(e=>(r?e.resp===r:dansS(e.sect))&&!recente(e)).sort((a,b)=>(a.der||'')<(b.der||'')?-1:1),

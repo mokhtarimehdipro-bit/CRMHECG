@@ -5,7 +5,7 @@
 window.HECG_GUIDES = [
 {
   id: 'prise-en-main', titre: 'Prise en main du CRM', public: 'Toute l\'équipe', page: 'dashboard.html',
-  version: '1.5', date: '30/12/2026',
+  version: '1.6', date: '31/12/2026',
   resume: 'Se connecter, se repérer dans le menu et utiliser les outils présents sur toutes les pages.',
   sections: [
     { t: 'À quoi sert le CRM', p: [
@@ -18,9 +18,10 @@ window.HECG_GUIDES = [
     { t: 'Le menu', l: [
       'Le même menu est présent sur toutes les pages : Étudiants, Entreprises, Alertes, Offres, Statistiques, Communication, Tâches, CV, Vie scolaire, puis les rubriques réservées (Pilotage Workspace, Historique, Paramètres) selon vos droits, Trophées et Guides.',
       'Nouvelle présentation : le menu est à gauche. En bas du menu, « Ancienne présentation » revient au menu du haut et aux thèmes d\'apparence ; le bouton « Nouvelle présentation » fait le chemin inverse. Le choix est gardé sur l\'ordinateur.',
-      'Objectifs : vos chiffres par catégorie (admission, suivi, visites, ateliers, entreprises, lycées). Survolez une ligne ou cliquez sur « ? » pour lire ce qui est attendu, cliquez sur un chiffre pour voir la liste. L\'encadré « Mon périmètre » rappelle vos classes, et vos secteurs ; un suppléant peut aussi y consulter les classes ou les secteurs du titulaire.',
+      'Objectifs : vos chiffres par catégorie (admission, suivi, visites, ateliers, entreprises, lycées). Survolez une ligne ou cliquez sur « ? » pour lire ce qui est attendu, cliquez sur un chiffre pour voir la liste. « Mon périmètre attitré » rappelle vos classes et vos secteurs ; « Mon périmètre en suppléance », ceux que vous suppléez. Ce que vous faites en suppléance compte dans vos objectifs (ligne « Dont fait en suppléance »), pas dans ceux du titulaire.',
       'Lycées : les fiches de tous les lycées des secteurs. Ouvrez-en une pour noter un échange, ajouter un contact ou programmer un rappel.',
-      'Suivi des étudiants sans alternance : un contact est compté quand le responsable de l\'étudiant, ou un suppléant de sa classe, écrit une note dans le carnet d\'échange. Les notes de l\'étudiant ou d\'un autre collègue restent visibles mais ne comptent pas.',
+      'Suivi des étudiants sans alternance : un contact est compté quand le responsable de l\'étudiant écrit une note dans le carnet d\'échange. La note d\'un suppléant de la classe compte dans les objectifs du suppléant. Les notes de l\'étudiant ou d\'un autre collègue restent visibles mais ne comptent pas.',
+      'Appels en série (dans Objectifs) : affichez toutes les entreprises, tous les lycées ou tous les étudiants de votre périmètre, avec leur numéro. Après chaque appel, cliquez sur « Appel fait » : la date et l\'heure sont inscrites dans la fiche. Vous pouvez aussi cocher plusieurs lignes, ajouter un compte rendu et annuler un appel pendant une heure. L\'onglet « Liste INSEE » montre les entreprises de vos secteurs qui n\'ont pas encore de fiche : « Appel fait » crée la fiche HECG et y note l\'appel, pendant que vous continuez.',
       'Saisie guidée (dans Objectifs) : choisissez une tâche, remplissez la fiche affichée, puis « Enregistrer et suivant ». L\'échange est ajouté au dossier de l\'étudiant, à la fiche de l\'entreprise ou à celle du lycée, et vos objectifs se mettent à jour. « Passer » laisse la fiche pour plus tard.',
       'Carte du dossier étudiant : la case « Afficher les autres entreprises du secteur » affiche en jaune les entreprises des secteurs HECG (source : INSEE). Elles ne sont pas dans la base HECG tant que vous ne les ajoutez pas depuis leur bulle.',
       'La rubrique où vous êtes est surlignée. Si une rubrique n\'apparaît pas, c\'est qu\'elle ne fait pas partie de vos accès.',
@@ -34,7 +35,7 @@ window.HECG_GUIDES = [
       'Après chaque appel ou rendez-vous : notez l\'échange dans le carnet de route de l\'étudiant ou l\'historique de l\'entreprise.',
       'Une question rapide (« qui est sans alternance en DCG 1 ? ») : posez-la à l\'Assistant IA.'] }
   ],
-  historique: [{ version: '1.5', date: '30/12/2026', changements: ['Objectifs, Lycées et saisie guidée ouverts à toute l\'équipe.'] }, { version: '1.4', date: '30/12/2026', changements: ['Contact avec un étudiant : seules les notes de son responsable comptent dans les indicateurs.'] }, { version: '1.3', date: '30/12/2026', changements: ['Saisie guidée, suppléances par classe ou par secteur et entreprises du secteur sur la carte.'] }, { version: '1.2', date: '30/12/2026', changements: ['Périmètre et suppléances dans Objectifs.'] }, { version: '1.1', date: '30/12/2026', changements: ['Nouvelle présentation au choix et onglet Objectifs.'] }, { version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
+  historique: [{ version: '1.6', date: '31/12/2026', changements: ['Appels en série : « Appel fait » en un clic, daté dans la fiche.', 'Suppléances : périmètre distinct, et chaque action compte dans les objectifs du suppléant.', 'Tableau de pilotage : les responsables de secteur sans classe apparaissent.'] }, { version: '1.5', date: '30/12/2026', changements: ['Objectifs, Lycées et saisie guidée ouverts à toute l\'équipe.'] }, { version: '1.4', date: '30/12/2026', changements: ['Contact avec un étudiant : seules les notes de son responsable comptent dans les indicateurs.'] }, { version: '1.3', date: '30/12/2026', changements: ['Saisie guidée, suppléances par classe ou par secteur et entreprises du secteur sur la carte.'] }, { version: '1.2', date: '30/12/2026', changements: ['Périmètre et suppléances dans Objectifs.'] }, { version: '1.1', date: '30/12/2026', changements: ['Nouvelle présentation au choix et onglet Objectifs.'] }, { version: '1.0', date: '18/12/2026', changements: ['Première version : menu commun, outils partagés, nouveautés.'] }]
 },
 {
   id: 'etudiants', titre: 'Étudiants : base et dossiers', public: 'Toute l\'équipe', page: 'dashboard.html',
@@ -75,12 +76,13 @@ window.HECG_GUIDES = [
 },
 {
   id: 'entreprises', titre: 'Entreprises partenaires', public: 'Toute l\'équipe', page: 'partenaires.html',
-  version: '1.6', date: '30/12/2026',
+  version: '1.7', date: '31/12/2026',
   resume: 'Gérer les entreprises, leurs interlocuteurs, les alternants placés et l\'historique des échanges.',
   sections: [
     { t: 'À quoi ça sert', p: ['La rubrique Entreprises regroupe toutes les entreprises en relation avec HECG : partenaires qui accueillent des alternants, prospects, entreprises qui publient des offres. Chaque entreprise a une note (score) qui reflète la relation.'] },
     { t: 'Ce que l\'on peut faire', l: [
-      'Rechercher, trier par note (meilleures ou moins bonnes d\'abord) ou par nom, afficher la carte.',
+      'Rechercher, trier par note (meilleures ou moins bonnes d\'abord) ou par nom.',
+      '« Carte et itinéraire » : les partenaires (en orange, ceux qui ont un alternant), les autres entreprises des secteurs en jaune, et un itinéraire de démarchage des cabinets comptables depuis un code postal. Les filtres de la page s\'appliquent aussi à la carte.',
       '« Nouvelle entreprise (SIRET) » : créer l\'entreprise à partir de son SIRET (adresse officielle récupérée automatiquement).',
       '« + Nouveau contact » : ajouter un interlocuteur (coordonnées pro et perso, poste, case « Maître d\'apprentissage »). Le CRM vérifie les doublons.',
       'Onglet « Toutes les entreprises des secteurs » : 57 428 établissements employeurs (source INSEE) avec SIRET, adresse, code postal, ville, activité et effectif. Filtrez, exportez, et cliquez sur « Créer » pour ouvrir une fiche HECG déjà remplie, ou cochez plusieurs lignes pour créer un lot (50 à la fois, 500 pour un administrateur). Une entreprise déjà présente n\'est jamais recréée.',
@@ -100,7 +102,7 @@ window.HECG_GUIDES = [
       'Un étudiant signe chez une nouvelle entreprise : créez-la par son SIRET, ajoutez le maître d\'apprentissage, puis liez l\'étudiant.',
       'Avant un salon : triez par note décroissante pour inviter vos meilleurs partenaires.'] }
   ],
-  historique: [{ version: '1.6', date: '30/12/2026', changements: ['Potentiel de chaque secteur dans l\'onglet Objectifs : entreprises référencées, potentielles et restantes, avec un lien vers la liste.'] },
+  historique: [{ version: '1.7', date: '31/12/2026', changements: ['Carte et itinéraire de démarchage, comme dans le dossier étudiant.'] }, { version: '1.6', date: '30/12/2026', changements: ['Potentiel de chaque secteur dans l\'onglet Objectifs : entreprises référencées, potentielles et restantes, avec un lien vers la liste.'] },
     { version: '1.5', date: '30/12/2026', changements: ['Onglet « Toutes les entreprises des secteurs » (INSEE) et création de fiches en un clic.'] },
     { version: '1.4', date: '18/12/2026', changements: ['Modifier un contact MA : les étudiants déjà rattachés à ce maître d\'apprentissage sont cochés et affichés en tête de liste.'] },
     { version: '1.3', date: '18/12/2026', changements: ['« Fermer la fiche » ramène désormais à l\'accueil des partenaires.'] },
